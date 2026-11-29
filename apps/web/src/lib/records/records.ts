@@ -10,6 +10,7 @@ import {
   type TeamRecordsResponse,
 } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
+import { latestRecordSwimDate } from "@/lib/records/record-sync"
 import { compareRecordRows, currentRecordRow, readRecordSwimmers, recordKey, toRecordItem, type RecordLinks } from "@/lib/records/record-rows"
 
 export class RecordInputError extends Error {}
@@ -41,7 +42,10 @@ export async function recordLinks(rows: Array<{ swimmers: unknown; meetId: strin
 
 /** Every event in the records table with its current women's, men's or mixed record. */
 export async function listTeamRecords(): Promise<TeamRecordsResponse> {
-  const rows = await prisma.teamRecord.findMany({ where: { course: "SCY", dismissed: false } })
+  const [rows, lastSwimDate] = await Promise.all([
+    prisma.teamRecord.findMany({ where: { course: "SCY", dismissed: false } }),
+    latestRecordSwimDate(),
+  ])
   const byKey = new Map<string, TeamRecord[]>()
   for (const row of rows) {
     const key = recordKey(row.gender, row.event)
@@ -62,7 +66,7 @@ export async function listTeamRecords(): Promise<TeamRecordsResponse> {
       })
     ),
   }))
-  return { rows: out, season: currentSeason() }
+  return { rows: out, season: currentSeason(), lastSwimDate }
 }
 
 export function requireEvent(gender: unknown, event: unknown): { gender: RecordGender; event: string } {

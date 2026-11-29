@@ -10,6 +10,8 @@ import { sanitizeRelaySplitTime } from "@/lib/meet/relay-results"
 import { formatDisplayTime, formatOrdinal, formatSeedTimeDelta, parseTime } from "@/lib/utils"
 import { useCanScrollDown } from "@/lib/use-can-scroll-down"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import ActionIcon from "@/components/ui/ActionIcon"
+import HoverDetail from "@/components/ui/HoverDetail"
 import { formatPoints } from "@swimbuzz/shared"
 import {
   HeatInputs,
@@ -985,9 +987,11 @@ export default function SwimDetailModal({
               type="button"
               onClick={() => removeTime.run(onClose)}
               disabled={removeTime.pending}
-              className="whitespace-nowrap rounded-lg border border-error-border bg-background px-4 py-2 text-sm font-medium text-error transition-colors hover:bg-error-bg disabled:opacity-50"
+              aria-label={removeTime.pending ? "Removing time…" : "Remove time"}
+              className="group relative inline-flex shrink-0 items-center justify-center rounded-lg border border-error-border bg-background p-2 text-error transition-colors hover:bg-error-bg disabled:opacity-50"
             >
-              {removeTime.pending ? "Removing…" : "Remove time"}
+              <ActionIcon kind="removeTime" className="h-5 w-5" />
+              <HoverDetail label={removeTime.pending ? "Removing time…" : "Remove time"} />
             </button>
           ) : null}
           {onEdit ? (

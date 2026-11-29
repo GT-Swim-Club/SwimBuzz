@@ -27,17 +27,18 @@ const MENU_ITEM =
  */
 export default function ShareRecordsButton({
   rows,
+  lastSwimDate,
   topTimes,
 }: {
   rows: TeamRecordRow[]
+  /** The latest imported swim's day: the PNG's "Rev." date. */
+  lastSwimDate: string | null
   /** `data` is the top 10 already on screen: the PDF is laid out from it in the browser, at once. */
   topTimes?: { gender: "F" | "M"; mode: TopTimesMode; data?: TeamAllTopTimesResponse }
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<"png" | "pdf" | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // The date as of opening the menu, so the image is laid out once while it's open.
-  const [asOf, setAsOf] = useState("")
   const rootRef = useRef<HTMLDivElement>(null)
   const captureRef = useRef<HTMLDivElement>(null)
 
@@ -117,7 +118,6 @@ export default function ShareRecordsButton({
         type="button"
         onClick={() => {
           if (!open) {
-            setAsOf(recordsAsOfLabel())
             setError(null)
           }
           setOpen((value) => !value)
@@ -153,7 +153,7 @@ export default function ShareRecordsButton({
       {!topTimes && (open || busy === "png") ? (
         <div aria-hidden className="pointer-events-none absolute left-[-10000px] top-0">
           <div ref={captureRef} className="w-fit">
-            <RecordsExportCapture rows={rows} asOf={asOf} />
+            <RecordsExportCapture rows={rows} asOf={recordsAsOfLabel(lastSwimDate)} />
           </div>
         </div>
       ) : null}

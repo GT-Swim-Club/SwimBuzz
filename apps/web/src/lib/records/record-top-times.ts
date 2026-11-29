@@ -27,7 +27,7 @@ import {
   relayKeyInMeet,
   type RecordLinks,
 } from "@/lib/records/record-rows"
-import { RECORD_SWIM_WHERE, relayCandidates, swimmerOf, type AthleteName, type Candidate } from "@/lib/records/record-sync"
+import { latestRecordSwimDate, RECORD_SWIM_WHERE, relayCandidates, swimmerOf, type AthleteName, type Candidate } from "@/lib/records/record-sync"
 import { RecordInputError, recordLinks, requireEvent } from "@/lib/records/records"
 import { TOP_TIMES_CACHE_TAG } from "@/lib/records/top-times-cache"
 
@@ -364,7 +364,7 @@ async function teamAllTopTimes(gender: unknown, mode: unknown): Promise<CachedAl
   const defs = topTimesEventDefs(gender)
   const individualEvents = defs.filter((def) => !def.relay).map((def) => def.event)
   // A few loads in all, whatever the number of events: record rows, athletes, swims, relay results.
-  const [rows, athletes, earliestMeet] = await Promise.all([
+  const [rows, athletes, earliestMeet, lastSwimDate] = await Promise.all([
     prisma.teamRecord.findMany({ where: { course: "SCY", gender: { in: [gender, "X"] } } }),
     loadAthletes(),
     // The earliest imported meet the top 10s draw from: the export's "Nov 1, 2017 – …" span.
@@ -373,6 +373,8 @@ async function teamAllTopTimes(gender: unknown, mode: unknown): Promise<CachedAl
       orderBy: { startsAt: "asc" },
       select: { startsAt: true },
     }),
+    // ... to the latest swim's day: where that span ends.
+    latestRecordSwimDate(),
   ])
   const [swims, relays] = await Promise.all([
     loadIndividualSwims(gender, individualEvents, athletes),
@@ -402,6 +404,7 @@ async function teamAllTopTimes(gender: unknown, mode: unknown): Promise<CachedAl
       times: toTopTimes(tops[i]!, links, season),
     })),
     since: earliestMeet?.startsAt.toISOString() ?? null,
+    lastSwimDate,
   }
 }
 
@@ -411,7 +414,7 @@ async function teamAllTopTimes(gender: unknown, mode: unknown): Promise<CachedAl
  * PDF. A day at most, so "this season" turns over with the season.
  */
 /** Bump when TeamAllTopTimesResponse's shape or an event label changes: cached entries outlive deploys. */
-const TOP_TIMES_CACHE_VERSION = "9"
+const TOP_TIMES_CACHE_VERSION = "10"
 
 const cachedAllTopTimes = unstable_cache(
   (gender: "F" | "M", mode: TopTimesMode) => teamAllTopTimes(gender, mode),

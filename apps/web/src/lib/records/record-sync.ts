@@ -52,6 +52,24 @@ export const RECORD_SWIM_WHERE = {
   meetRef: { is: { deletedAt: null, course: "SCY" } },
 } satisfies Prisma.SwimWhereInput
 
+/**
+ * Day of the latest swim that counts for records and top times, or null with none yet: the records
+ * sheet's "Rev." date and where a top 10 export's span ends. It's the last day of the latest meet
+ * with such swims, in the meet's own time zone, as a UTC calendar date ("2026-11-18T00:00:00.000Z").
+ * Not the swims' own `date`, which is the meet start's UTC day (an evening meet lands a day late).
+ */
+export async function latestRecordSwimDate(): Promise<string | null> {
+  const meet = await prisma.meet.findFirst({
+    where: { course: "SCY", deletedAt: null, swims: { some: RECORD_SWIM_WHERE } },
+    orderBy: { startsAt: "desc" },
+    select: { startsAt: true, endsAt: true, timeZone: true },
+  })
+  if (!meet) return null
+  // "en-CA" writes dates as YYYY-MM-DD.
+  const day = (meet.endsAt ?? meet.startsAt).toLocaleDateString("en-CA", { timeZone: meet.timeZone })
+  return `${day}T00:00:00.000Z`
+}
+
 /** A record holder: by legal name ("Samuel Wygonik"), as records and top 10s show them. */
 export function swimmerOf(athlete: Pick<AthleteName, "id" | "firstName" | "lastName">): TeamRecordSwimmer {
   return { name: `${athlete.firstName} ${athlete.lastName}`.trim(), athleteId: athlete.id }

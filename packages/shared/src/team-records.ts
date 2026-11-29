@@ -86,6 +86,8 @@ export type TeamRecordRow = RecordEventDef & {
 export type TeamRecordsResponse = {
   rows: TeamRecordRow[]
   season: string
+  /** Day of the latest imported SCY swim (ISO, a UTC calendar date), or null with none yet: the exports' "Rev." date. */
+  lastSwimDate: string | null
 }
 
 export type TeamRecordHistoryResponse = {
@@ -150,6 +152,8 @@ export type TeamAllTopTimesResponse = {
   events: TeamTopTimesEvent[]
   /** Start of the earliest imported meet the top 10s draw from (ISO), or null with none yet. */
   since: string | null
+  /** Day of the latest imported SCY swim (ISO, a UTC calendar date), or null with none yet: where the export's span ends. */
+  lastSwimDate: string | null
 }
 
 /** The events shown in a gender's top 10 view: its own, plus the mixed relay (both teams' event). */
@@ -173,15 +177,30 @@ export function topTimesTitle(gender: "F" | "M", mode: TopTimesMode): string {
   return `${gender === "F" ? "Women" : "Men"} Top 10 ${mode === "performers" ? "Performers" : "Performances"}`
 }
 
+/** "Nov 23, 2026": a meet's start in the team's time zone. */
+function teamDayLabel(date: Date): string {
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: DEFAULT_TIME_ZONE })
+}
+
+/**
+ * "Nov 23, 2026" for the latest imported swim's day (sent as a UTC calendar date), or today in the
+ * team's time zone when there's none yet (or an older server didn't send it).
+ */
+function lastSwimDayLabel(lastSwimDate: string | null | undefined): string {
+  const date = lastSwimDate ? new Date(lastSwimDate) : null
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+    : teamDayLabel(new Date())
+}
+
 /**
  * The span a top 10 export covers, under its title: "Nov 1, 2017 – Nov 23, 2026", from the earliest
- * imported meet (`since`) to today, in the team's time zone. Just today's date with no meets yet.
+ * imported meet (`since`) to the latest imported swim. Just the end date with no meets yet.
  */
-export function topTimesSpanLabel(since: string | null, today: Date = new Date()): string {
-  const day = (date: Date) =>
-    date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: DEFAULT_TIME_ZONE })
+export function topTimesSpanLabel(since: string | null, lastSwimDate: string | null | undefined): string {
   const start = since ? new Date(since) : null
-  return start && !Number.isNaN(start.getTime()) ? `${day(start)} – ${day(today)}` : day(today)
+  const end = lastSwimDayLabel(lastSwimDate)
+  return start && !Number.isNaN(start.getTime()) ? `${teamDayLabel(start)} – ${end}` : end
 }
 
 /** "Women Top 10 Performers - Georgia Tech Swim Club.pdf" */
@@ -255,13 +274,7 @@ export function recordsExportFilename(ext: "png" | "pdf"): string {
   return meetFileName(RECORDS_EXPORT.title, RECORDS_EXPORT.eyebrow, ext)
 }
 
-/** The export's date line, "Rev. Nov 9, 2026", in the team's time zone. */
-export function recordsAsOfLabel(date: Date = new Date()): string {
-  const day = date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: DEFAULT_TIME_ZONE,
-  })
-  return `Rev. ${day}`
+/** The export's date line, "Rev. Nov 9, 2026": the day of the latest imported swim. */
+export function recordsAsOfLabel(lastSwimDate: string | null | undefined): string {
+  return `Rev. ${lastSwimDayLabel(lastSwimDate)}`
 }

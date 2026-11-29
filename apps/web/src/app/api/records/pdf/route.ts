@@ -12,8 +12,8 @@ export async function GET() {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
-  const { rows } = await listTeamRecords()
-  const bytes = new Uint8Array(buildRecordsPdf({ rows, asOf: recordsAsOfLabel() }).output("arraybuffer"))
+  const { rows, lastSwimDate } = await listTeamRecords()
+  const bytes = new Uint8Array(buildRecordsPdf({ rows, asOf: recordsAsOfLabel(lastSwimDate) }).output("arraybuffer"))
 
   return new NextResponse(bytes, {
     headers: {

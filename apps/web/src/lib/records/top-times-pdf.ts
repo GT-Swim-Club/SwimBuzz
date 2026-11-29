@@ -119,7 +119,7 @@ export function buildTopTimesPdf({ data, logoPng = null }: TopTimesPdfInput): js
   const widthFor = (columns: number) => (right - left - M.columnGap * (columns - 1)) / columns
   const title = topTimesTitle(data.gender, data.mode)
   // "Nov 1, 2017 – Nov 23, 2026": from the earliest imported meet to today.
-  const details = topTimesSpanLabel(data.since)
+  const details = topTimesSpanLabel(data.since, data.lastSwimDate)
 
   doc.setProperties({ title: `${title} - ${RECORDS_EXPORT.eyebrow}`, author: "SwimBuzz", creator: "SwimBuzz" })
 

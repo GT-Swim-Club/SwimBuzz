@@ -60,12 +60,16 @@ SCRATCH_MARKER = re.compile(
 NAME_LETTERS = r"A-Za-zÀ-ÖØ-öø-ÿ'\-"
 # "St." is printed capitalized too ("St. Pierre, Richard").
 NAME_PARTICLE = r"(?:d[aeiou]|del|della|der|den|dos|das|la|le|van|von|ten|ter|y|[Ss]t\.?)"
-NAME_WORD = rf"[A-ZÀ-ÖØ-Þ][{NAME_LETTERS}]+"
+# A particle can be written onto the name it starts ("deBuchananne", "vanHorn").
+GLUED_NAME_PARTICLE = r"(?:(?:d[aeiou]|la|le|van|von)(?=[A-Z]))"
+NAME_WORD = rf"{GLUED_NAME_PARTICLE}?[A-ZÀ-ÖØ-Þ][{NAME_LETTERS}]+"
 # A given name can be a lone initial ("Lobitz, C") or dotted initials ("Reed, T.J.").
 FIRST_NAME = rf"(?:[A-Z](?:\.[A-Z])*\.(?=\s)|[A-ZÀ-ÖØ-Þ][{NAME_LETTERS}]*)"
 LAST_NAME = rf"(?:{NAME_PARTICLE}\s+)*{NAME_WORD}(?:\s+(?:{NAME_PARTICLE}\s+)*{NAME_WORD})*"
 # A dotted generational suffix ends it ("Ibarra Jr., Luis"); "Jerger IV" reads as words already.
-LAST_NAME = rf"{LAST_NAME}(?:\s+(?:Jr|Sr)\.)?"
+# Hy-Tek numbers a second swimmer of the same name ("Miller2, Mike"): kept, since it's a different
+# swimmer from "Miller, Mike".
+LAST_NAME = rf"{LAST_NAME}\d?(?:\s+(?:Jr|Sr)\.)?"
 SWIMMER_NAME = rf"{LAST_NAME},\s*{FIRST_NAME}"
 # A given name past the first ("Britton, Mary Grace", "Pietrowski, John Paul"): two letters or more,
 # so a middle initial ("Higdon, Calvin E") is never one.
@@ -139,8 +143,10 @@ RELAY_LEG = re.compile(
 # University Swim C A 1:59.07"): that letter is the team's when another follows it.
 # Hyphenated words ("Uw-Madison-WI", "Unc-Charlotte") and a lone "+" or "-" between words ("Sru
 # Swim + Dive", "Unattached - NC") are team words too.
+# A lone initial is a team word before "of" ("C of Charleston-SC", "C of C-SC").
 _RELAY_TEAM_WORD = (
-    r"(?:[A-Z][A-Za-z'’]+-[A-Z][A-Za-z]+|[A-Z][A-Za-z'’]+|(?-i:[A-Z]+&[A-Z]+)|(?-i:[A-Z])-[A-Z][A-Za-z]+),?\.?"
+    r"(?:[A-Z][A-Za-z'’]+-[A-Z][A-Za-z]+|[A-Z][A-Za-z'’]+|(?-i:[A-Z]+&[A-Z]+)|(?-i:[A-Z])-[A-Z][A-Za-z]+"
+    r"|(?-i:[A-Z])(?=\s+(?-i:of)\s)),?\.?"
 )
 RELAY_TEAM_RESULT = re.compile(
     r"^\*?(\d+|-{2,3})\s+"
@@ -149,13 +155,22 @@ RELAY_TEAM_RESULT = re.compile(
     rf"((?:(?:{_RELAY_TEAM_WORD}|&|\+|-)\s+)*{_RELAY_TEAM_WORD}(?:-[A-Z]{{0,2}})?"
     r"(?:\s+(?-i:[A-Z])(?=\s+(?-i:[A-Z])\s))?)\s+"
     # The letter is a lone capital ("A".."G"); never the "x" of an exhibition time.
-    r"(?:((?-i:[A-Z]))\s+)?"
+    # Results published on the web quote it ("James Madison-VA 'A' 1:53.00 1:53.69").
+    r"(?:'?((?-i:[A-Z]))'?\s+)?"
     r"(.+)$",
     re.I,
 )
 
 
 _HYTEK_BANNER = re.compile(r"hy-tek|meet manager", re.I)
+
+# A record line under an event header: "<record>: <time> <flag> <date> <holder>", or with the
+# flag first ("GTAC Pool: # 21.46 11/29/2007Natalie Coughlin, CAL-PC") and sometimes only a
+# year ("GTAC Pool: # 26.64 2007 Christine Chuang, GT-GA"). Its holder is never a swim here.
+RECORD_LINE = re.compile(
+    r"^[A-Za-z][\w .'&/-]{0,40}:\s*(?:[^\w\s]\s*)?(?:\d{1,2}:)?\d{1,2}\.\d{2}\b"
+    r"\s*(?:[^\w\s]\s*)?(?:\d{1,2}/\d{1,2}/\d{2,4}|(?:19|20)\d{2}\b)"
+)
 
 # A diving event ("#47 Women 3 mtr Diving"): its scores ("1 Oscar, Meagan CU 206.15") are
 # never swims, nor legs of the relay before it.
@@ -186,6 +201,20 @@ MEET_DATE_MONTH_NAME = re.compile(
 )
 # A redundant date prefix some clubs put in the meet name, e.g. "9-27-25 ".
 MEET_NAME_DATE_PREFIX = re.compile(r"^\d{1,2}-\d{1,2}-\d{2,4}\s+")
+# Lines a browser adds when results are printed from a web page (Swimming World's Hy-Tek
+# pages): the "1/31/24, 5:14 PM <page title>" header, the page's URL footer and the page's
+# own "Refresh" / "Print Result" buttons. None of them is ever part of the results.
+BROWSER_PRINT_LINE = re.compile(
+    r"^(?:\d{1,2}/\d{1,2}/\d{2,4},\s+\d{1,2}:\d{2}\s*[AP]M\b|https?://|Refresh$|Print Result$)",
+    re.I,
+)
+# Web-published results' license banner: "<Venue> - Site License Uploaded on 4/3/2011" or
+# "Georgia Tech Swim Club Uploaded on 4/23/2013".
+UPLOADED_ON_BANNER = re.compile(r"\bUploaded\s+on\b", re.I)
+# The second line of a meet title wrapped in two ("National Championships").
+MEET_NAME_CONTINUATION = re.compile(
+    r"^[A-Z][A-Za-z&' ]*\b(?:Championships?|Champs|Invitational|Invite|Classic|Nationals?)$"
+)
 
 DOC_PSYCH = re.compile(r"Psych\s+Sheet", re.I)
 DOC_HEAT = re.compile(r"Meet\s+Program", re.I)
@@ -212,15 +241,22 @@ PACKET_TABLE_HEADER_SHAPE = re.compile(
 )
 # A numbered order-of-events row: "<women's #> <event name with a stroke
 # keyword> <men's #>", e.g. "1 200 Freestyle Relay* 2" or "23 400 IM* 24".
-# Requires a stroke/relay keyword so results rows (which end in a time, not a
-# bare number) never match.
+# Requires a whole stroke/relay keyword and a bare trailing number, so results rows
+# ("17 Dulaney, Kaylea West Virginia-WV 27.08 26.10": a time, and "Kim" isn't "IM") never match.
 PACKET_EVENT_ROW_SHAPE = re.compile(
-    r"^\s*\d{1,3}\s+.*?(?:relay|freestyle|free|backstroke|back|breaststroke|breast|"
-    r"butterfly|fly|medley|individual\s+medley|im).*?\d{1,3}\*?\s*$",
+    r"^\s*\d{1,3}\s+.*?\b(?:relay|freestyle|free|backstroke|back|breaststroke|breast|"
+    r"butterfly|fly|medley|individual\s+medley|im)\b.*?\s\d{1,3}\*?\s*$",
     re.I,
 )
 RESULTS_TABLE_SHAPE_PLACE = re.compile(r"\bPlace\b", re.I)
 RESULTS_TABLE_SHAPE_FINALS = re.compile(r"Finals\s+Time", re.I)
+# Older Hy-Tek results never print "Results" or "Finals Time": their columns read
+# "Name Year School Seed Prelims" / "… Prelims Finals" / "School Seed Finals", and their rounds
+# are banners like "=== Preliminaries ===" or "=== A - Final ===".
+RESULTS_TABLE_SHAPE_ROUND_COLUMNS = re.compile(
+    r"^(?:.*\bSeed\s+(?:Prelims|Finals)|.*\bPrelims\s+Finals)\b|^=+\s*(?:Preliminaries|[A-D]\s*-\s*Final|Finals)\s*=+$",
+    re.I | re.M,
+)
 
 # Doc types in priority order — used both as scoring dict iteration order
 # (ties resolve to the first-listed type, preserving old first-match-wins
@@ -284,6 +320,8 @@ def detect_hytek_doc_type(text: str) -> str:
         scores["packet"] += _SHAPE_WEIGHT
     if RESULTS_TABLE_SHAPE_PLACE.search(text) and RESULTS_TABLE_SHAPE_FINALS.search(text):
         scores["results"] += _SHAPE_WEIGHT
+    if RESULTS_TABLE_SHAPE_ROUND_COLUMNS.search(text):
+        scores["results"] += _SHAPE_WEIGHT
 
     best_type = max(_DOC_TYPES, key=lambda doc_type: scores[doc_type])
     if scores[best_type] <= 0:
@@ -330,11 +368,14 @@ def parse_meet_header(lines: list[str]) -> tuple[str | None, str | None]:
       line 1: "<Venue> ... HY-TEK's MEET MANAGER ... <time> <M/D/YYYY> Page 1"
       line 2: "<Meet Name> - <M/D/YYYY>"   (start date; may be a range)
     """
-    candidates = [l.strip() for l in lines[:8] if l.strip()]
+    # Results printed from a web page (Swimming World) carry the browser's own lines first.
+    candidates = [
+        l.strip() for l in lines[:12] if l.strip() and not BROWSER_PRINT_LINE.match(l.strip())
+    ][:8]
     meet_name: str | None = None
     meet_date: str | None = None
 
-    for line in candidates:
+    for index, line in enumerate(candidates):
         low = line.lower()
         if "hy-tek" in low or "meet manager" in low:
             continue
@@ -342,6 +383,9 @@ def parse_meet_header(lines: list[str]) -> tuple[str | None, str | None]:
             continue
         # A licensed banner without the Hy-Tek name: "<Venue> <Club> - Results Page 1".
         if re.search(r"\bpage\s+\d+\s*$", low):
+            continue
+        # The web-published license banner: "<Venue> - Site License Uploaded on 4/3/2011".
+        if UPLOADED_ON_BANNER.search(line):
             continue
 
         # First plausible title line wins.
@@ -355,9 +399,15 @@ def parse_meet_header(lines: list[str]) -> tuple[str | None, str | None]:
             meet_date = iso
         else:
             meet_name = MEET_NAME_DATE_PREFIX.sub("", line).strip() or line.strip()
+            # A title wrapped onto a second line ("2013 East Coast Collegiate Swim & Dive
+            # Club" / "National Championships").
+            following = candidates[index + 1] if index + 1 < len(candidates) else ""
+            if MEET_NAME_CONTINUATION.match(following):
+                meet_name = f"{meet_name} {following}"
         break
 
-    # Fall back to any date in the header (e.g. the Meet Manager print timestamp).
+    # Fall back to any date in the header (e.g. the Meet Manager print timestamp, or the
+    # date the results were uploaded).
     if not meet_date:
         for line in candidates:
             iso = _iso_date(line)
@@ -807,10 +857,13 @@ def parse_team_from_line(line: str) -> str | None:
     # can carry "&", an apostrophe, a hyphen or a comma ("Texas A&M University Club Swim",
     # "Liberty University Men's Swimm", "A-State Swimming", "University of Tennessee, Knoxv").
     # "Uw-Madison-WI" and "Unc-Charlotte" hyphenate words, "George Mason Univ. Swim Club" abbreviates
-    # one, and "Sru Swim + Dive" / "Unattached - NC" join them with a lone "+" or "-".
+    # one, "Sru Swim + Dive" / "Unattached - NC" join them with a lone "+" or "-", and
+    # "C of Charleston-" starts with an initial.
     full_team_word = (
         rf"(?!(?:{INVALID_TIME_PATTERN})\b)"
-        r"(?:[A-Z][A-Za-z'’]+-[A-Z][A-Za-z]+|[A-Z][A-Za-z'’]+\.?|[A-Z]+&[A-Z]+|[A-Z]-[A-Z][A-Za-z]+),?"
+        r"(?:[A-Z][A-Za-z'’]+-[A-Z][A-Za-z]+|[A-Z][A-Za-z'’]+\.?|[A-Z]+&[A-Z]+|[A-Z]-[A-Z][A-Za-z]+"
+        # A lone initial before "of" ("C of Charleston-").
+        r"|[A-Z](?=\s+of\s)),?"
     )
     connector = r"(?:of|at|the|and|&|\+|-)"
     full_match = re.search(
@@ -822,7 +875,8 @@ def parse_team_from_line(line: str) -> str | None:
         # A name inverted around a comma can end on its connector with the LSC still attached
         # ("Rhode Island, University of-NE").
         # A name cut at the column's width can keep one letter of its LSC ("Aetonautical Univ-F").
-        rf"(?:{full_team_word}(?:-[A-Z]{{1,2}})?|{connector}(?:-[A-Z]{{2}})?|(?!(?:{INVALID_TIME_PATTERN})\b)[A-Z]))"
+        # Or all of it but the hyphen ("C of Charleston-").
+        rf"(?:{full_team_word}(?:-[A-Z]{{0,2}})?|{connector}(?:-[A-Z]{{2}})?|(?!(?:{INVALID_TIME_PATTERN})\b)[A-Z]))"
         rf"\s+(?:[xX]|J(?=\d))?(?:{INVALID_TIME_PATTERN}|{TIME_TOKEN_PATTERN})",
         line,
     )
@@ -948,7 +1002,9 @@ def parse_team_after_name(line: str) -> str | None:
 
 def parse_place_from_line(line: str) -> int | None:
     """Leading finish place on a Hy-Tek result row."""
-    match = re.match(rf"^\s*\*?\s*(\d{{1,3}})\s+(?=[A-ZÀ-ÖØ-Þ\"'(]|{NAME_PARTICLE}\s)", line)
+    match = re.match(
+        rf"^\s*\*?\s*(\d{{1,3}})\s+(?=[A-ZÀ-ÖØ-Þ\"'(]|{NAME_PARTICLE}\s|{GLUED_NAME_PARTICLE})", line
+    )
     if not match:
         return None
     place = int(match.group(1))
@@ -1552,6 +1608,9 @@ def parse_text_lines(lines: list[str], course: str) -> list[dict]:
             continue
 
         if not current_event:
+            continue
+
+        if RECORD_LINE.match(stripped):
             continue
 
         # Skip relay team result lines: they match "place  TEAM-CODE  [letter]  time"
@@ -2912,9 +2971,11 @@ def parse_meet_pdf_bytes(
         # Second pass: extract lines using the globally-detected split points.
         for page in pdf.pages:
             all_text.extend(
-                strip_reaction_times(
+                line
+                for line in strip_reaction_times(
                     extract_page_lines(page, forced_splits=pdf_splits, text_flow=True)
                 )
+                if not BROWSER_PRINT_LINE.match(line.strip())
             )
 
     # Store this flag in a context variable for use in extract_times_from_line

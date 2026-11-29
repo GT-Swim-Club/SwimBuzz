@@ -9,7 +9,7 @@ import { addAthlete } from "@/app/athletes/AddAthleteButton.actions"
 
 const LABEL = "mb-1 block text-xs font-medium text-foreground-secondary"
 const INPUT =
-  "w-full rounded-lg border border-border-secondary px-3 py-2 text-sm dark:bg-background-elevated"
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
 
 export type AddedAthlete = { id: string; firstName: string; lastName: string; seasons: string[] }
 

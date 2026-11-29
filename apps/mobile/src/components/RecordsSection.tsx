@@ -83,7 +83,6 @@ export function RecordsSection() {
   const [shareOpen, setShareOpen] = useState(false)
   const [shareBusy, setShareBusy] = useState<"photos" | "pdf" | null>(null)
   const [saved, setSaved] = useState(false)
-  const [asOf, setAsOf] = useState(() => recordsAsOfLabel())
   const captureRef = useRef<View>(null)
   const shareSheetDismissRef = useRef<(() => void) | null>(null)
   const savedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -204,7 +203,6 @@ export function RecordsSection() {
             accessibilityLabel={shareTitle}
             hitSlop={6}
             onPress={() => {
-              setAsOf(recordsAsOfLabel())
               setShareOpen(true)
             }}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
@@ -315,7 +313,7 @@ export function RecordsSection() {
       {/* Off-screen sheet captured to PNG — never shown in the layout. */}
       {data && shareOpen && view === "records" ? (
         <View pointerEvents="none" style={styles.offscreen}>
-          <RecordsExportCapture ref={captureRef} rows={data.rows} asOf={asOf} />
+          <RecordsExportCapture ref={captureRef} rows={data.rows} asOf={recordsAsOfLabel(data.lastSwimDate)} />
         </View>
       ) : null}
 

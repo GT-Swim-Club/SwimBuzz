@@ -75,7 +75,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
   const recordsShare = (
     <>
       <UnverifiedNote />
-      <ShareRecordsButton rows={initial.rows} />
+      <ShareRecordsButton rows={initial.rows} lastSwimDate={initial.lastSwimDate} />
     </>
   )
 
@@ -138,7 +138,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
             </SegmentedToggle>
             <div className="ml-auto flex items-center gap-1">
               <UnverifiedNote />
-              <ShareRecordsButton rows={initial.rows} topTimes={{ gender, mode, data: topTimes.data }} />
+              <ShareRecordsButton rows={initial.rows} lastSwimDate={initial.lastSwimDate} topTimes={{ gender, mode, data: topTimes.data }} />
             </div>
           </>
         ) : (

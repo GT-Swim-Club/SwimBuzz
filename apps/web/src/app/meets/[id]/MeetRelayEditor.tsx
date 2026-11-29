@@ -20,6 +20,8 @@ import {
 } from "@/lib/meet/relay-results"
 import { useCanScrollDown } from "@/lib/use-can-scroll-down"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import ActionIcon from "@/components/ui/ActionIcon"
+import HoverDetail from "@/components/ui/HoverDetail"
 import { DetailEventBadge } from "./SwimDetailModal"
 
 const RELAY_EVENTS = RELAY_SWIM_EVENTS
@@ -477,9 +479,11 @@ function RelayModal({
                 type="button"
                 onClick={handleRemoveTime}
                 disabled={loading}
-                className="whitespace-nowrap rounded-lg border border-error-border px-4 py-2.5 text-sm font-medium text-error hover:bg-error-bg disabled:opacity-50"
+                aria-label="Remove time"
+                className="group relative inline-flex shrink-0 items-center justify-center rounded-lg border border-error-border p-2.5 text-error hover:bg-error-bg disabled:opacity-50"
               >
-                Remove time
+                <ActionIcon kind="removeTime" className="h-5 w-5" />
+                <HoverDetail label="Remove time" />
               </button>
             )}
             <button

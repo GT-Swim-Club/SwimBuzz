@@ -1,4 +1,4 @@
-export type ActionKind = "edit" | "reply" | "check" | "close" | "publish" | "delete" | "export" | "share" | "pdf" | "image" | "attendance" | "scan" | "record" | "restore"
+export type ActionKind = "edit" | "reply" | "check" | "close" | "publish" | "delete" | "export" | "share" | "pdf" | "image" | "attendance" | "scan" | "record" | "restore" | "removeTime"
 
 const svgProps = {
   xmlns: "http://www.w3.org/2000/svg",
@@ -118,6 +118,16 @@ export default function ActionIcon({ kind, className }: { kind: ActionKind, clas
         <svg {...svgProps} className={`${svgProps.className} ${className ?? ""}`}>
           <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
           <polyline points="3 3 3 8 8 8" />
+        </svg>
+      )
+    case "removeTime":
+      return (
+        <svg {...svgProps} className={`${svgProps.className} ${className ?? ""}`}>
+          <path d="M10 2h4" />
+          <path d="M4.6 11a8 8 0 0 0 1.7 8.7 8 8 0 0 0 8.7 1.7" />
+          <path d="M7.4 7.4a8 8 0 0 1 10.3 1 8 8 0 0 1 .9 10.2" />
+          <path d="m2 2 20 20" />
+          <path d="M12 12v-2" />
         </svg>
       )
   }
