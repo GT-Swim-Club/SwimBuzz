@@ -36,10 +36,20 @@ const M = {
   heatsGap: px(12),
   /** A lone session's table, centered: this much wider than a half-page column. */
   soloScale: 1.15,
+  /** A full-width times table's rows: three times a side leave room for bigger type than the two-up tables'. */
+  timesRowHeight: px(26),
+  timesRowSize: px(15),
   /** Between a full-width table's number, heats and time columns. */
-  timesGap: px(16),
-  captionSize: px(11),
-  captionGap: px(8),
+  timesGap: px(10),
+  /** A full-width table's times, a step under its events. */
+  timesSize: px(14),
+  /** A full-width table's session strip and column heads, a step up to sit with its bigger rows. */
+  timesSessionHeight: px(31),
+  timesSessionSize: px(12.5),
+  timesHeadHeight: px(22),
+  timesHeadSize: px(10),
+  /** Between full-width tables, a touch more than the two-up ones'. */
+  timesTableGap: px(16),
 }
 
 type Fit = (value: string, maxWidth: number, charSpace?: number) => string
@@ -60,17 +70,25 @@ const labelled = (label: string) => label.trim().toLowerCase() !== "order of eve
  * like the event badges), its label in gold capitals centered over the table. Returns the strip's
  * bottom.
  */
-function drawSessionStrip(doc: jsPDF, label: string, x: number, top: number, width: number, fit: Fit): number {
+function drawSessionStrip(
+  doc: jsPDF,
+  label: string,
+  x: number,
+  top: number,
+  width: number,
+  fit: Fit,
+  { height = M.sessionHeight, size = M.sessionSize }: { height?: number; size?: number } = {}
+): number {
   doc.setFillColor(...ACCENT_BG)
-  doc.roundedRect(x, top, width, M.sessionHeight + M.radius, M.radius, M.radius, "F")
+  doc.roundedRect(x, top, width, height + M.radius, M.radius, M.radius, "F")
   doc.setFillColor(...WHITE)
-  doc.rect(x, top + M.sessionHeight, width, M.radius, "F")
+  doc.rect(x, top + height, width, M.radius, "F")
   const charSpace = px(0.8)
-  setTypeOn(doc, "bold", M.sessionSize, ACCENT)
+  setTypeOn(doc, "bold", size, ACCENT)
   const title = fit(label.toUpperCase(), width - M.padX * 2, charSpace)
   const titleWidth = doc.getTextWidth(title) + title.length * charSpace
-  doc.text(title, x + (width - titleWidth) / 2, centeredBaseline(top, M.sessionHeight, M.sessionSize), { charSpace })
-  const bottom = top + M.sessionHeight
+  doc.text(title, x + (width - titleWidth) / 2, centeredBaseline(top, height, size), { charSpace })
+  const bottom = top + height
   doc.setDrawColor(...ACCENT_BORDER)
   doc.setLineWidth(0.75)
   doc.line(x, bottom, x + width, bottom)
@@ -212,21 +230,46 @@ export type EventOrderTimesPdfLayout = {
   fit: Fit
   /** A row's times for one side (F = the women's numbers, M = the men's), or null for none. */
   placeTimes?: ((gender: "F" | "M", event: string) => PlaceTimes | null) | null
-  /** A line over the tables saying where the times are from. */
-  caption?: string | null
+  /** A row's Nationals cut for one side ("25.99"), in the column next to the event; null for none. */
+  cutTime?: ((gender: "F" | "M", event: string) => string | null) | null
+  /** Marks last season's place-time heads with a "*" (CHAMP* 8TH* …), for a footnote saying where they're from. */
+  markPlaceTimes?: boolean
 }
 
-/** Each side's time columns, outside in: Women # … CHAMP 8TH 24TH | EVENT | 24TH 8TH CHAMP … Men #. */
+/** "400 Individual Medley" → "400 IM", "4x200 Freestyle Relay" → "4x200 Free Relay". */
+function shortEventName(event: string): string {
+  return event
+    .replace(/\bIndividual Medley\b/i, "IM")
+    .replace(/\bFreestyle\b/i, "Free")
+    .replace(/\bBackstroke\b/i, "Back")
+    .replace(/\bBreaststroke\b/i, "Breast")
+    .replace(/\bButterfly\b/i, "Fly")
+}
+
+/** One side's times for a row: last season's place times and this season's Nationals cut. */
+type SideTimes = PlaceTimes & { cut: string | null }
+
+/**
+ * Each side's time columns, outside in: Women # … CHAMP 24TH CUT | EVENT | CUT 24TH CHAMP … Men #.
+ * The champion's is last season's final, 24th its prelims' (`markPlaceTimes` footnotes them): the
+ * last spot in the C final; the cut, this season's and the slowest, sits next to the event.
+ */
 const TIME_COLUMNS = [
-  { head: "CHAMP", pick: (t: PlaceTimes) => t.champion },
-  { head: "8TH", pick: (t: PlaceTimes) => t.eighth },
-  { head: "24TH", pick: (t: PlaceTimes) => t.twentyFourth },
+  { head: "CHAMP", place: true, pick: (t: PlaceTimes) => t.champion },
+  { head: "24TH", place: true, pick: (t: PlaceTimes) => t.twentyFourth },
+  { head: "CUT", place: false, pick: (t: SideTimes) => t.cut },
 ] as const
+
+/** In a time column without a time, like the qualifiers' rank column's "—". */
+const MISSING_TIME = "—"
+
+/** The footnote mark after a place-time head. */
+const PLACE_TIMES_MARK = "*"
 
 /**
  * A meet's order of events one session per row, each a full-width bordered table mirrored around
  * the event: the women's number (and heat count, when a heat sheet gives any) then `placeTimes`'
- * champion, 8th and 24th place times on the left, the men's the other way round on the right.
+ * champion and 24th place times and the cut on the left, the men's the other way round on the right.
  * Every table shares its columns so they line up down the page; a missing time stays blank. A
  * session that doesn't fit what's left of a page starts the next. Returns the y just below the
  * section (`top` when there's nothing to draw).
@@ -243,7 +286,7 @@ export function drawEventOrderTimesPdf(
   const width = pageRight - pageLeft
   const headSpace = px(1)
   const headWidth = (head: string) => {
-    setType("bold", M.headSize)
+    setType("bold", M.timesHeadSize)
     return doc.getTextWidth(head) + head.length * headSpace
   }
 
@@ -251,7 +294,18 @@ export function drawEventOrderTimesPdf(
   const rows = sessions.flatMap((session) => session.rows)
   const timesFor = (row: Row, gender: "F" | "M") => {
     const number = gender === "F" ? row.women : row.men
-    return number != null ? (layout.placeTimes?.(gender, row.event) ?? null) : null
+    if (number == null) return null
+    const times = layout.placeTimes?.(gender, row.event) ?? null
+    const cut = layout.cutTime?.(gender, row.event) ?? null
+    if (!times && !cut) return null
+    return {
+      champion: null,
+      eighth: null,
+      sixteenth: null,
+      twentyFourth: null,
+      ...times,
+      cut,
+    } satisfies SideTimes
   }
   const allTimes = rows.flatMap((row) => [timesFor(row, "F"), timesFor(row, "M")])
   const showTimes = allTimes.some((t) => t && TIME_COLUMNS.some((column) => column.pick(t)))
@@ -259,15 +313,18 @@ export function drawEventOrderTimesPdf(
 
   // Column widths, shared by every session: each as wide as its head or widest entry.
   const widestNumberHead = Math.max(headWidth("WOMEN"), headWidth("MEN"))
-  setType("bold", M.rowSize)
+  setType("bold", M.timesRowSize)
   const numberWidth = Math.max(
     widestNumberHead,
     ...rows.flatMap((row) => [row.women, row.men]).map((n) => (n != null ? doc.getTextWidth(String(n)) : 0))
   )
   const heatsWidth = headWidth("HEATS")
+  const marked = (column: (typeof TIME_COLUMNS)[number]) => Boolean(layout.markPlaceTimes && column.place)
   // Heads measured first: headWidth switches to the head font, and times are measured in the row's.
-  const widestTimeHead = Math.max(...TIME_COLUMNS.map((column) => headWidth(column.head)))
-  setType("normal", M.rowSize)
+  const widestTimeHead = Math.max(
+    ...TIME_COLUMNS.map((column) => headWidth(column.head + (marked(column) ? PLACE_TIMES_MARK : "")))
+  )
+  setType("normal", M.timesSize)
   const timeWidth = Math.max(
     widestTimeHead,
     ...allTimes.flatMap((t) =>
@@ -286,19 +343,17 @@ export function drawEventOrderTimesPdf(
       ? heatsCenter + heatsWidth / 2 + gap
       : numberInset + M.numberWidth
   const eventWidth = width - sideWidth * 2
+  // Events by their short names ("400 IM", "4x200 Free Relay") when any full name runs out of room.
+  setType("normal", M.timesRowSize)
+  const shortEvents = rows.some((row) => doc.getTextWidth(cleanEventName(row.event)) > eventWidth - M.padX)
+  const eventName = (event: string) => (shortEvents ? shortEventName(cleanEventName(event)) : cleanEventName(event))
 
   const boxHeight = (session: (typeof sessions)[number]) =>
-    (labelled(session.label) ? M.sessionHeight : 0) + M.headHeight + session.rows.length * M.rowHeight
+    (labelled(session.label) ? M.timesSessionHeight : 0) + M.timesHeadHeight + session.rows.length * M.timesRowHeight
 
   let y = top
-  if (layout.caption) {
-    setType("normal", M.captionSize, INK_SECONDARY)
-    doc.text(fit(layout.caption, width), pageLeft, y + M.captionSize * 0.75)
-    y += M.captionSize + M.captionGap
-  }
-
   sessions.forEach((session, index) => {
-    if (index > 0) y += M.gap
+    if (index > 0) y += M.timesTableGap
     const height = boxHeight(session)
     if (y + height > contentBottom && y > pageTop) {
       doc.addPage()
@@ -307,14 +362,18 @@ export function drawEventOrderTimesPdf(
     const x = pageLeft
     const left = (inset: number) => x + inset
     const right = (inset: number) => x + width - inset
-    let rowTop = labelled(session.label) ? drawSessionStrip(doc, session.label, x, y, width, fit) : y
+    let rowTop = labelled(session.label)
+      ? drawSessionStrip(doc, session.label, x, y, width, fit, {
+          height: M.timesSessionHeight,
+          size: M.timesSessionSize,
+        })
+      : y
 
     // Column heads like the "SEED" tag.
-    const headBaseline = centeredBaseline(rowTop, M.headHeight, M.headSize)
-    setType("bold", M.headSize, INK_TERTIARY)
+    const headBaseline = centeredBaseline(rowTop, M.timesHeadHeight, M.timesHeadSize)
     const centered = (head: string, cx: number) =>
       doc.text(head, cx - headWidth(head) / 2, headBaseline, { charSpace: headSpace })
-    setType("bold", M.headSize, INK_TERTIARY)
+    setType("bold", M.timesHeadSize, INK_TERTIARY)
     doc.text("WOMEN", left(numberInset), headBaseline, { charSpace: headSpace })
     doc.text("MEN", right(numberInset) - headWidth("MEN"), headBaseline, { charSpace: headSpace })
     centered("EVENT", x + width / 2)
@@ -324,11 +383,14 @@ export function drawEventOrderTimesPdf(
     }
     if (showTimes) {
       TIME_COLUMNS.forEach((column, i) => {
-        centered(column.head, left(timeCenters[i]))
-        centered(column.head, right(timeCenters[i]))
+        for (const cx of [left(timeCenters[i]), right(timeCenters[i])]) {
+          centered(column.head, cx)
+          // The mark hangs after the centered head, so marked and unmarked heads line up over their times.
+          if (marked(column)) doc.text(PLACE_TIMES_MARK, cx + headWidth(column.head) / 2, headBaseline)
+        }
       })
     }
-    rowTop += M.headHeight
+    rowTop += M.timesHeadHeight
     doc.setDrawColor(...BORDER)
     doc.setLineWidth(0.75)
     doc.line(x, rowTop, x + width, rowTop)
@@ -339,29 +401,35 @@ export function drawEventOrderTimesPdf(
         doc.setLineWidth(0.5)
         doc.line(x, rowTop, x + width, rowTop)
       }
-      const baseline = centeredBaseline(rowTop, M.rowHeight, M.rowSize)
+      const baseline = centeredBaseline(rowTop, M.timesRowHeight, M.timesRowSize)
       // Event numbers in the badges' gold, events like row labels.
-      setType("bold", M.rowSize, ACCENT)
+      setType("bold", M.timesRowSize, ACCENT)
       if (row.women != null) doc.text(String(row.women), left(numberInset), baseline)
       if (row.men != null) doc.text(String(row.men), right(numberInset), baseline, { align: "right" })
-      setType("normal", M.rowSize, INK_SECONDARY)
+      setType("normal", M.timesRowSize, INK_SECONDARY)
       if (row.womenHeats != null) doc.text(String(row.womenHeats), left(heatsCenter), baseline, { align: "center" })
       if (row.menHeats != null) doc.text(String(row.menHeats), right(heatsCenter), baseline, { align: "center" })
       if (showTimes) {
         for (const [gender, at] of [["F", left], ["M", right]] as const) {
+          // A side without the event stays blank; one with it shows a dash for each missing time.
+          if ((gender === "F" ? row.women : row.men) == null) continue
           const times = timesFor(row, gender)
-          if (!times) continue
           TIME_COLUMNS.forEach((column, i) => {
-            const value = column.pick(times)
-            // The champion's time reads first, a touch darker than the cutoffs.
-            setType("normal", M.rowSize, i === 0 ? INK : INK_SECONDARY)
-            if (value) doc.text(value, at(timeCenters[i]), baseline, { align: "center" })
+            const value = times ? column.pick(times) : null
+            // Every time in the same ink; only a missing one's dash is muted.
+            setType("normal", M.timesSize, value ? INK : INK_TERTIARY)
+            doc.text(value || MISSING_TIME, at(timeCenters[i]), baseline, { align: "center" })
           })
         }
       }
-      setType("normal", M.rowSize, INK)
-      doc.text(fit(cleanEventName(row.event), eventWidth), x + width / 2, baseline, { align: "center" })
-      rowTop += M.rowHeight
+      // A name a little too long shrinks (to 85%) before it's cut short.
+      const name = eventName(row.event)
+      setType("normal", M.timesRowSize, INK)
+      const room = eventWidth - M.padX
+      const nameWidth = doc.getTextWidth(name)
+      if (nameWidth > room) setType("normal", Math.max(M.timesRowSize * 0.85, (M.timesRowSize * room) / nameWidth), INK)
+      doc.text(fit(name, room), x + width / 2, baseline, { align: "center" })
+      rowTop += M.timesRowHeight
     })
     doc.setDrawColor(...ACCENT_BORDER)
     doc.setLineWidth(0.75)

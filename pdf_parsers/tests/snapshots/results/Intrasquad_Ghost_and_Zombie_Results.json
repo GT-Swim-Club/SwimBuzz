@@ -92,120 +92,285 @@
       "champion": "2:06.07",
       "eighth": null,
       "event": "200 IM",
+      "field": [
+        "2:06.07",
+        "2:09.56",
+        "2:09.83",
+        "2:10.16",
+        "2:17.22",
+        "2:31.00"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "24.34",
       "eighth": "27.80",
       "event": "50 Fly",
+      "field": [
+        "24.34",
+        "24.65",
+        "24.95",
+        "25.24",
+        "25.46",
+        "26.72",
+        "27.19",
+        "27.80",
+        "28.01",
+        "28.75",
+        "29.26",
+        "29.48",
+        "29.50",
+        "29.77",
+        "30.00",
+        "32.31",
+        "32.34",
+        "32.72"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": "32.31",
       "twentyFourth": null
     },
     {
       "champion": "1:57.40",
       "eighth": null,
       "event": "200 Free",
+      "field": [
+        "1:57.40",
+        "2:00.09",
+        "2:11.97",
+        "2:13.90",
+        "2:15.58",
+        "2:21.69",
+        "2:29.14"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "58.25",
       "eighth": null,
       "event": "100 Back",
+      "field": [
+        "58.25",
+        "1:17.53"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "29.02",
       "eighth": "38.07",
       "event": "50 Breast",
+      "field": [
+        "29.02",
+        "30.38",
+        "30.41",
+        "30.44",
+        "35.63",
+        "35.63",
+        "36.94",
+        "38.07"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "2:35.50",
       "eighth": null,
       "event": "200 Fly",
+      "field": [
+        "2:35.50"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "50.21",
       "eighth": "57.41",
       "event": "100 Free",
+      "field": [
+        "50.21",
+        "51.56",
+        "51.96",
+        "52.51",
+        "53.71",
+        "55.47",
+        "55.70",
+        "57.41",
+        "57.69",
+        "58.53",
+        "1:00.13",
+        "1:00.32",
+        "1:00.34",
+        "1:00.41",
+        "1:00.44",
+        "1:00.94",
+        "1:01.15",
+        "1:02.46",
+        "1:06.51"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": "1:00.94",
       "twentyFourth": null
     },
     {
       "champion": "4:40.09",
       "eighth": null,
       "event": "400 IM",
+      "field": [
+        "4:40.09",
+        "5:07.69",
+        "5:13.00",
+        "5:38.45",
+        "5:46.60"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "6:02.57",
       "eighth": null,
       "event": "500 Free",
+      "field": [
+        "6:02.57",
+        "6:12.62",
+        "6:14.34",
+        "6:19.33"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "1:02.90",
       "eighth": null,
       "event": "100 Breast",
+      "field": [
+        "1:02.90",
+        "1:05.63",
+        "1:10.06",
+        "1:10.45",
+        "1:13.72",
+        "1:21.44"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "23.58",
       "eighth": "26.88",
       "event": "50 Free",
+      "field": [
+        "23.58",
+        "23.83",
+        "24.01",
+        "24.14",
+        "24.38",
+        "25.08",
+        "25.92",
+        "26.88",
+        "27.00",
+        "27.32",
+        "27.53",
+        "27.56",
+        "27.82",
+        "28.62",
+        "29.00",
+        "32.31"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": "32.31",
       "twentyFourth": null
     },
     {
       "champion": "54.82",
       "eighth": "1:09.91",
       "event": "100 Fly",
+      "field": [
+        "54.82",
+        "57.26",
+        "57.52",
+        "59.96",
+        "1:03.83",
+        "1:05.27",
+        "1:05.42",
+        "1:09.91",
+        "1:18.03"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "28.57",
       "eighth": null,
       "event": "50 Back",
+      "field": [
+        "28.57",
+        "33.03",
+        "36.53"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "2:18.09",
       "eighth": null,
       "event": "200 Breast",
+      "field": [
+        "2:18.09",
+        "2:38.01",
+        "2:38.58",
+        "2:45.19",
+        "2:59.96"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "57.78",
       "eighth": "1:12.82",
       "event": "100 IM",
+      "field": [
+        "57.78",
+        "58.22",
+        "1:02.77",
+        "1:03.31",
+        "1:07.44",
+        "1:08.88",
+        "1:11.45",
+        "1:12.82",
+        "1:15.51",
+        "1:17.47",
+        "1:19.78"
+      ],
       "gender": "X",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     }
   ],

@@ -72,7 +72,7 @@ async function applyParsedMeetPdf(input: {
     team_scores?: unknown
     /** The results' own order of events ("Event 1 …" headers). */
     event_order?: unknown
-    /** Every event's champion, 8th and 24th place times, across all teams. */
+    /** Every event's champion, 8th, 16th and 24th place times, across all teams. */
     place_times?: unknown
   }
   season: string
@@ -182,7 +182,7 @@ async function applyParsedMeetPdf(input: {
           teamScores: teamScores
             ? ({ ...teamScores, importedAt: new Date().toISOString() } as Prisma.InputJsonValue)
             : Prisma.DbNull,
-          // The field's champion, 8th and 24th place times (a Nationals meet's show on next
+          // The field's champion, 8th, 16th and 24th place times (a Nationals meet's show on next
           // season's qualifiers PDF).
           placeTimes:
             placeTimes.length > 0

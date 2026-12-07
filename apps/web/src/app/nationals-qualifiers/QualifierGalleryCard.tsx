@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { athletePreferredInitials, athletePreferredName } from "@swimbuzz/shared"
 import type { QualifierAthlete } from "@/lib/qualifiers/nationals-qualifiers"
-import { qualifierMarginLabel } from "@/lib/qualifiers/qualifier-events"
+import { lastNationalsPlaceDetail, qualifierMarginLabel } from "@/lib/qualifiers/qualifier-events"
 import { athletePath } from "@/lib/slug"
 import { EventBadge } from "@/components/meet/EventBadge"
 import { GallerySwimTime, QualifierSwimRow, SwimDetailPanel } from "./QualifierSwimRow"
@@ -23,12 +23,15 @@ export default function QualifierGalleryCard({
   isMe,
   showGender,
   anchorId,
+  lastNationalsYear,
 }: {
   athlete: QualifierAthlete
   isMe: boolean
   showGender: boolean
   /** The A–Z rail's target id, on the first athlete under each letter. */
   anchorId?: string
+  /** The year of last season's Nationals that a swim's rank is against. */
+  lastNationalsYear: number | null
 }) {
   const [showAll, setShowAll] = useState(false)
   const events = showAll ? athlete.events : athlete.events.slice(0, VISIBLE_EVENTS)
@@ -74,6 +77,7 @@ export default function QualifierGalleryCard({
                 ["Time", event.time || "—"],
                 ["Standard", event.cut || "—"],
                 ["Margin", qualifierMarginLabel(event)],
+                ...lastNationalsPlaceDetail(event, lastNationalsYear),
               ]}
             />
           </QualifierSwimRow>

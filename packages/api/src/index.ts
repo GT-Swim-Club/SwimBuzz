@@ -17,6 +17,7 @@ import type {
   RecordGender,
   SetHeatLaneInput,
   SessionUser,
+  TeamAllRecordHistoryResponse,
   TeamAllTopTimesResponse,
   TeamRecordHistoryResponse,
   TeamRecordsResponse,
@@ -534,6 +535,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
         courses?: string[]
         /** The signed-in user's athlete, when they have one. */
         viewerAthleteId?: string | null
+        /** The year of last season's Nationals each swim's `lastNationalsPlace` ranks against. */
+        lastNationalsYear?: number | null
       }>(`/api/qualifiers?${sp}`)
     },
 
@@ -544,6 +547,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
     getRecordHistory(gender: RecordGender, event: string) {
       const sp = new URLSearchParams({ gender, event })
       return request<TeamRecordHistoryResponse>(`/api/records/history?${sp}`)
+    },
+
+    /** Every record event's history (SCY) for women or men, the mixed relay included; newest first. */
+    getAllRecordHistory(gender: "F" | "M") {
+      const sp = new URLSearchParams({ gender })
+      return request<TeamAllRecordHistoryResponse>(`/api/records/history/all?${sp}`)
     },
 
     /** An event's top 10 (SCY): performers (each swimmer's best) or performances; relays are performances only. */

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState, type ComponentRef } from "react"
 import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
@@ -8,6 +8,7 @@ import {
   athletePreferredInitials,
   athletePreferredName,
   defaultSeason,
+  formatOrdinal,
   formatSeasonLabel,
   formatTime,
   nationalsQualifiersPdfFilename,
@@ -28,6 +29,8 @@ type QualifierSwim = {
   event: string
   /** The event's number at Nationals for the athlete's gender, once a coach links the Nationals meet. */
   eventNumber?: number | null
+  /** Where the time would have placed in last year's Nationals prelims, when that's known. */
+  lastNationalsPlace?: number | null
   time?: string
   timeMs?: number
   cut?: string
@@ -154,6 +157,9 @@ export default function NationalsScreen() {
   const refresh = () => Promise.all([refetchSeasons(), season ? refetchQualifiers() : null])
 
   const viewerAthleteId = qualifiersData?.viewerAthleteId ?? null
+  // "’26": the year of last season's Nationals each swim's place ranks against.
+  const lastNationalsYear = qualifiersData?.lastNationalsYear ?? null
+  const rankYear = lastNationalsYear ? `’${String(lastNationalsYear).slice(-2)}` : null
   // Offer a course switch only when the season has standards in a course other than SCY.
   const courses = useMemo(() => {
     const list = qualifiersData?.courses ?? []
@@ -190,6 +196,10 @@ export default function NationalsScreen() {
       (a, b) => Number(b.athleteId === viewerAthleteId) - Number(a.athleteId === viewerAthleteId),
     )
   }, [genderQualifiers, needle, viewerAthleteId])
+
+  // The records view's scroller, and where RecordsSection sits in it, so a record can scroll to its history card.
+  const recordsScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const recordsSectionYRef = useRef(0)
 
   const standardRows = useMemo<StandardsRow[]>(() => {
     const rows = Array.isArray(qualifiersData?.standards) ? qualifiersData.standards : []
@@ -242,11 +252,21 @@ export default function NationalsScreen() {
     return (
       <Screen style={styles.screen}>
         <ScrollView
+          ref={recordsScrollRef}
           contentContainerStyle={[styles.content, { paddingBottom: tabBarPad }]}
           showsVerticalScrollIndicator={false}
         >
           {viewSwitch}
-          <RecordsSection />
+          <View onLayout={(e) => (recordsSectionYRef.current = e.nativeEvent.layout.y)}>
+            <RecordsSection
+              onScrollTo={(y) =>
+                recordsScrollRef.current?.scrollTo({
+                  y: Math.max(0, recordsSectionYRef.current + y - spacing.sm),
+                  animated: true,
+                })
+              }
+            />
+          </View>
         </ScrollView>
       </Screen>
     )
@@ -367,6 +387,12 @@ export default function NationalsScreen() {
                       <Text style={styles.cutTimeText}>
                         {swimTime(swim)}
                         {margin ? <Text style={styles.cutMargin}>{`  ${margin}`}</Text> : null}
+                        {swim.lastNationalsPlace && rankYear ? (
+                          <Text style={styles.cutPlace}>
+                            <Text style={styles.cutPlaceLabel}>{`  ${rankYear} Rank `}</Text>
+                            {formatOrdinal(swim.lastNationalsPlace)}
+                          </Text>
+                        ) : null}
                       </Text>
                     </View>
                   )
@@ -646,6 +672,10 @@ function makeStyles(c: ColorPalette) {
       fontWeight: "700",
     },
     cutMargin: { color: c.successText, fontSize: 12, fontWeight: "600" },
+    // Last year's Nationals place, like a result's place after its time.
+    cutPlace: { color: c.textSecondary, fontSize: 12, fontWeight: "500" },
+    // "’26 Rank" names the place, lighter than it.
+    cutPlaceLabel: { color: c.textTertiary, fontSize: 11, fontWeight: "400" },
     group: { marginBottom: spacing.md },
     groupTitle: {
       color: c.accent,

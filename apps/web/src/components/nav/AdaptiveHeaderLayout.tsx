@@ -4,13 +4,16 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import AthleteViewToggle from "@/components/athlete/AthleteViewToggle"
-import HoverDetail from "@/components/ui/HoverDetail"
 import RunScraperButton from "@/components/scraper/RunScraperButton"
 import MobileNavMenu from "@/components/nav/MobileNavMenu"
 import type { StaffTitle } from "@swimbuzz/shared"
 
 type NavLink = { href: string; label: string; icon: ReactNode; prefetch?: boolean }
-type HeaderMode = "full" | "staff-compact" | "links-compact" | "logo-only" | "medium" | "tight" | "menu"
+/**
+ * Widest first: everything with text; the staff controls compact; then the compact logo too. Nav
+ * links always show their labels; when even that doesn't fit, they move into the hamburger menu.
+ */
+type HeaderMode = "full" | "staff-compact" | "logo-only" | "menu"
 
 type Props = {
   brand: ReactNode
@@ -38,40 +41,27 @@ export default function AdaptiveHeaderLayout({
   const containerRef = useRef<HTMLDivElement>(null)
   const fullRef = useRef<HTMLDivElement>(null)
   const staffCompactRef = useRef<HTMLDivElement>(null)
-  const linksCompactRef = useRef<HTMLDivElement>(null)
   const logoOnlyRef = useRef<HTMLDivElement>(null)
-  const mediumRef = useRef<HTMLDivElement>(null)
-  const tightRef = useRef<HTMLDivElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<HeaderMode>("full")
 
   useLayoutEffect(() => {
     const container = containerRef.current
     const full = fullRef.current
     const staffCompact = staffCompactRef.current
-    const linksCompact = linksCompactRef.current
     const logoOnly = logoOnlyRef.current
-    const medium = mediumRef.current
-    const tight = tightRef.current
-    const menu = menuRef.current
-    if (!container || !full || !staffCompact || !linksCompact || !logoOnly || !medium || !tight || !menu) return
+    if (!container || !full || !staffCompact || !logoOnly) return
 
     const updateMode = () => {
       const width = container.clientWidth
-      const nextMode: HeaderMode = full.scrollWidth <= width
-        ? "full"
-        : staffCompact.scrollWidth <= width
-          ? "staff-compact"
-          : linksCompact.scrollWidth <= width
-            ? "links-compact"
+      const nextMode: HeaderMode =
+        full.scrollWidth <= width
+          ? "full"
+          : staffCompact.scrollWidth <= width
+            ? "staff-compact"
             : logoOnly.scrollWidth <= width
-          ? "logo-only"
-          : medium.scrollWidth <= width
-            ? "medium"
-            : tight.scrollWidth <= width
-              ? "tight"
+              ? "logo-only"
               : "menu"
-      setMode((current) => current === nextMode ? current : nextMode)
+      setMode((current) => (current === nextMode ? current : nextMode))
     }
 
     updateMode()
@@ -79,32 +69,37 @@ export default function AdaptiveHeaderLayout({
     observer.observe(container)
     observer.observe(full)
     observer.observe(staffCompact)
-    observer.observe(linksCompact)
     observer.observe(logoOnly)
-    observer.observe(medium)
-    observer.observe(tight)
-    observer.observe(menu)
     void document.fonts?.ready.then(updateMode)
     return () => observer.disconnect()
   }, [links, staffTitle, athleteViewEnabled, showAthleteView, showScraper])
 
   const staffCompact = mode !== "full"
-  const linksCompact = mode === "links-compact" || mode === "logo-only" || mode === "medium" || mode === "tight"
-  const medium = mode === "medium"
-  const tight = mode === "tight"
   const menu = mode === "menu"
-  const activeBrand = mode === "logo-only" || medium || tight ? compactBrand : brand
+  const activeBrand = mode === "logo-only" ? compactBrand : brand
+  const staffControls = (compact: boolean) => (
+    <StaffControls
+      staffTitle={staffTitle}
+      athleteViewEnabled={athleteViewEnabled}
+      showAthleteView={showAthleteView}
+      showScraper={showScraper}
+      compact={compact}
+    />
+  )
+  // Off-screen copies of each layout, measured to pick the widest that fits.
+  const measureClass =
+    "pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-3 whitespace-nowrap text-[15px]"
 
   return (
     <div ref={containerRef} className="flex min-w-0 w-full items-center justify-between gap-3">
       <div className={menu ? "hidden" : "flex min-w-0 flex-1 items-center gap-6"}>
         <div className="shrink-0">{activeBrand}</div>
         <div className="min-w-0 flex-1">
-          <PrimaryLinks links={links} compact={linksCompact} medium={medium} tight={tight} />
+          <PrimaryLinks links={links} />
         </div>
       </div>
-      <div className={menu ? "hidden" : "flex shrink-0 items-center " + (tight ? "gap-1" : medium ? "gap-2" : "gap-3")}>
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact={staffCompact} medium={medium} tight={tight} />
+      <div className={menu ? "hidden" : "flex shrink-0 items-center gap-3"}>
+        {staffControls(staffCompact)}
         {utilities}
       </div>
 
@@ -112,66 +107,38 @@ export default function AdaptiveHeaderLayout({
         <div className="flex w-full items-center justify-between gap-3">
           <div className="shrink-0">{compactBrand}</div>
           <div className="flex shrink-0 items-center gap-2">
-            <MobileNavMenu
-              links={[...links]}
-              staffTools={<StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact={false} />}
-            />
+            <MobileNavMenu links={[...links]} staffTools={staffControls(false)} />
             {utilities}
           </div>
         </div>
       ) : null}
 
-      <div ref={fullRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-3 whitespace-nowrap text-[15px]">
+      <div ref={fullRef} aria-hidden="true" className={measureClass}>
         <div>{brand}</div>
-        <PrimaryLinks links={links} compact={false} />
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact={false} />
+        <PrimaryLinks links={links} />
+        {staffControls(false)}
         <div className="flex items-center gap-3">{utilities}</div>
       </div>
-      <div ref={staffCompactRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-3 whitespace-nowrap text-[15px]">
+      <div ref={staffCompactRef} aria-hidden="true" className={measureClass}>
         <div>{brand}</div>
-        <PrimaryLinks links={links} compact={false} />
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact />
+        <PrimaryLinks links={links} />
+        {staffControls(true)}
         <div className="flex items-center gap-3">{utilities}</div>
       </div>
-      <div ref={linksCompactRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-3 whitespace-nowrap">
-        <div>{brand}</div>
-        <PrimaryLinks links={links} compact />
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact />
+      <div ref={logoOnlyRef} aria-hidden="true" className={measureClass}>
+        <div>{compactBrand}</div>
+        <PrimaryLinks links={links} />
+        {staffControls(true)}
         <div className="flex items-center gap-3">{utilities}</div>
-      </div>
-      <div ref={logoOnlyRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-3 whitespace-nowrap">
-        <div>{compactBrand}</div>
-        <PrimaryLinks links={links} compact />
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact />
-        <div className="flex items-center gap-3">{utilities}</div>
-      </div>
-      <div ref={mediumRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-2 whitespace-nowrap">
-        <div>{compactBrand}</div>
-        <PrimaryLinks links={links} compact medium />
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact medium />
-        <div className="flex items-center gap-2">{utilities}</div>
-      </div>
-      <div ref={tightRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-1 whitespace-nowrap">
-        <div>{compactBrand}</div>
-        <PrimaryLinks links={links} compact tight />
-        <StaffControls staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} showAthleteView={showAthleteView} showScraper={showScraper} compact tight />
-        <div className="flex items-center gap-1">{utilities}</div>
-      </div>
-      <div ref={menuRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[10000px] top-0 flex w-max items-center gap-2 whitespace-nowrap">
-        <div>{compactBrand}</div>
-        <div className="flex items-center gap-2">
-          <MobileNavMenu links={[...links]} />
-          <div className="flex items-center gap-2">{utilities}</div>
-        </div>
       </div>
     </div>
   )
 }
 
-function PrimaryLinks({ links, compact, medium = false, tight = false }: { links: readonly NavLink[]; compact: boolean; medium?: boolean; tight?: boolean }) {
+function PrimaryLinks({ links }: { links: readonly NavLink[] }) {
   const pathname = usePathname()
   return (
-    <div className={"flex shrink-0 items-center text-[15px] text-foreground-secondary " + (compact ? (tight ? "gap-1" : medium ? "gap-2" : "gap-3") : "gap-5")}>
+    <div className="flex shrink-0 items-center gap-5 text-[15px] text-foreground-secondary">
       {links.map((link) => {
         const active = pathname === link.href || pathname.startsWith(`${link.href}/`)
         return (
@@ -179,19 +146,16 @@ function PrimaryLinks({ links, compact, medium = false, tight = false }: { links
             key={link.href}
             href={link.href}
             prefetch={link.prefetch}
-            aria-label={link.label}
             aria-current={active ? "page" : undefined}
             className={
-              "group relative inline-flex h-9 shrink-0 items-center transition-colors " +
-              (active ? "font-medium text-foreground" : "text-foreground-secondary hover:text-foreground") +
-              " " +
-              (compact
-                ? "w-9 justify-center rounded-lg " + (active ? "bg-primary-bg" : "hover:bg-fill-secondary")
-                : "gap-1.5 border-b-2 pb-4 -mb-4 " + (active ? "border-primary" : "border-transparent"))
+              "group relative -mb-4 inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 pb-4 transition-colors " +
+              (active
+                ? "border-primary font-medium text-foreground"
+                : "border-transparent text-foreground-secondary hover:text-foreground")
             }
           >
             {link.icon}
-            {compact ? <HoverDetail label={link.label} /> : <span>{link.label}</span>}
+            <span>{link.label}</span>
           </Link>
         )
       })}
@@ -199,18 +163,16 @@ function PrimaryLinks({ links, compact, medium = false, tight = false }: { links
   )
 }
 
-function StaffControls({ staffTitle, athleteViewEnabled, showAthleteView, showScraper, compact, medium = false, tight = false }: {
+function StaffControls({ staffTitle, athleteViewEnabled, showAthleteView, showScraper, compact }: {
   staffTitle: StaffTitle | null
   athleteViewEnabled: boolean
   showAthleteView: boolean
   showScraper: boolean
   compact: boolean
-  medium?: boolean
-  tight?: boolean
 }) {
   if (!showAthleteView && !showScraper) return null
   return (
-    <div className={"flex shrink-0 items-center " + (tight ? "gap-1" : medium ? "gap-2" : "gap-3")}>
+    <div className="flex shrink-0 items-center gap-3">
       {showAthleteView && staffTitle ? (
         <AthleteViewToggle staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} compact={compact} />
       ) : null}

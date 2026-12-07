@@ -1,6 +1,7 @@
 /**
- * Fill Meet.placeTimes (every event's champion, 8th and 24th place times across all teams) for
- * meets imported before results imports kept them, by re-parsing each meet's stored results PDF.
+ * Fill Meet.placeTimes (every event's champion, 8th, 16th and 24th place times across all teams, and each
+ * individual event's whole field) for meets imported before results imports kept them, by
+ * re-parsing each meet's stored results PDF.
  * Read-only unless --apply.
  *
  *   node --env-file=.env scripts/backfill-place-times.mjs
@@ -36,15 +37,21 @@ function coerceEvents(value) {
   if (!Array.isArray(value)) return []
   return value
     .filter((r) => r && (r.gender === "F" || r.gender === "M" || r.gender === "X") && typeof r.event === "string")
-    .map((r) => ({
-      gender: r.gender,
-      event: r.event.trim(),
-      relay: r.relay === true,
-      champion: time(r.champion),
-      eighth: time(r.eighth),
-      twentyFourth: time(r.twentyFourth),
-    }))
-    .filter((r) => r.event && (r.champion || r.eighth || r.twentyFourth))
+    .map((r) => {
+      const field = Array.isArray(r.field) ? r.field.map(time).filter(Boolean) : []
+      return {
+        gender: r.gender,
+        event: r.event.trim(),
+        relay: r.relay === true,
+        champion: time(r.champion),
+        eighth: time(r.eighth),
+        sixteenth: time(r.sixteenth),
+        twentyFourth: time(r.twentyFourth),
+        // An individual event's whole field, to rank next season's qualifiers against.
+        ...(field.length > 0 ? { field } : {}),
+      }
+    })
+    .filter((r) => r.event && (r.champion || r.eighth || r.sixteenth || r.twentyFourth))
 }
 
 async function parseResults(url, course) {
@@ -88,7 +95,10 @@ async function main() {
       const events = coerceEvents(parsed.place_times)
       console.log(`${label}: ${events.length} event(s) with place times`)
       for (const e of events.slice(0, 4)) {
-        console.log(`    ${e.gender} ${e.event}: ${e.champion ?? "—"} / ${e.eighth ?? "—"} / ${e.twentyFourth ?? "—"}`)
+        console.log(
+          `    ${e.gender} ${e.event}: ${e.champion ?? "—"} / ${e.eighth ?? "—"} / ${e.sixteenth ?? "—"} / ${e.twentyFourth ?? "—"}` +
+            (e.field ? ` · field of ${e.field.length}` : "")
+        )
       }
       if (apply && events.length > 0) {
         await prisma.meet.update({

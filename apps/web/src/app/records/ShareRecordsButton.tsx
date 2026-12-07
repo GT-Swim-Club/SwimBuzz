@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react"
 import { toPng } from "html-to-image"
 import {
+  recordHistoryExportFilename,
   recordsAsOfLabel,
   recordsExportFilename,
   topTimesExportFilename,
+  type TeamAllRecordHistoryResponse,
   type TeamAllTopTimesResponse,
   type TeamRecordRow,
   type TopTimesMode,
@@ -21,21 +23,34 @@ const IMAGE_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAE
 const MENU_ITEM =
   "flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
 
+/** Where the PDF's logo comes from in the browser; the PDF goes without it if it can't be fetched. */
+async function fetchLogoPng(path: string): Promise<Uint8Array | null> {
+  return fetch(path)
+    .then((res) => (res.ok ? res.arrayBuffer() : null))
+    .then((buffer) => (buffer ? new Uint8Array(buffer) : null))
+    .catch(() => null)
+}
+
 /**
  * Share menu for the records sheet: Download PNG and Download PDF, both genders whichever is shown.
- * With `topTimes` (the Top 10 view) it offers just Download PDF of that gender's top 10 in that mode.
+ * With `topTimes` (the Top 10 view) it offers just Download PDF of that gender's top 10 in that mode,
+ * and with `history` (the History view) just Download PDF of that gender's record history.
  */
 export default function ShareRecordsButton({
   rows,
   lastSwimDate,
   topTimes,
+  history,
 }: {
   rows: TeamRecordRow[]
   /** The latest imported swim's day: the PNG's "Rev." date. */
   lastSwimDate: string | null
   /** `data` is the top 10 already on screen: the PDF is laid out from it in the browser, at once. */
   topTimes?: { gender: "F" | "M"; mode: TopTimesMode; data?: TeamAllTopTimesResponse }
+  /** `data` is the history already on screen, laid out the same way. */
+  history?: { gender: "F" | "M"; data?: TeamAllRecordHistoryResponse }
 }) {
+  const pdfOnly = Boolean(topTimes || history)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<"png" | "pdf" | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -82,26 +97,34 @@ export default function ShareRecordsButton({
     try {
       if (topTimes?.data) {
         const { buildTopTimesPdf, TOP_TIMES_LOGO_PATH } = await import("@/lib/records/top-times-pdf")
-        // The club logo for the header; the PDF goes without it if it can't be fetched.
-        const logoPng = await fetch(TOP_TIMES_LOGO_PATH)
-          .then((res) => (res.ok ? res.arrayBuffer() : null))
-          .then((buffer) => (buffer ? new Uint8Array(buffer) : null))
-          .catch(() => null)
-        const doc = buildTopTimesPdf({ data: topTimes.data, logoPng })
+        const doc = buildTopTimesPdf({ data: topTimes.data, logoPng: await fetchLogoPng(TOP_TIMES_LOGO_PATH) })
         downloadBlob(doc.output("blob"), topTimesExportFilename(topTimes.gender, topTimes.mode))
         return
       }
+      if (history?.data) {
+        const [{ buildRecordHistoryPdf }, { RECORDS_LOGO_PATH }] = await Promise.all([
+          import("@/lib/records/record-history-pdf"),
+          import("@/lib/records/records-card-pdf"),
+        ])
+        const doc = buildRecordHistoryPdf({ data: history.data, logoPng: await fetchLogoPng(RECORDS_LOGO_PATH) })
+        downloadBlob(doc.output("blob"), recordHistoryExportFilename(history.gender))
+        return
+      }
       // Laid out server-side, like the mobile app's Share PDF.
-      const res = await fetch(
-        topTimes
-          ? `/api/records/top/pdf?${new URLSearchParams({ gender: topTimes.gender, mode: topTimes.mode })}`
-          : "/api/records/pdf"
-      )
+      const [url, filename] = topTimes
+        ? [
+            `/api/records/top/pdf?${new URLSearchParams({ gender: topTimes.gender, mode: topTimes.mode })}`,
+            topTimesExportFilename(topTimes.gender, topTimes.mode),
+          ]
+        : history
+          ? [
+              `/api/records/history/pdf?${new URLSearchParams({ gender: history.gender })}`,
+              recordHistoryExportFilename(history.gender),
+            ]
+          : ["/api/records/pdf", recordsExportFilename("pdf")]
+      const res = await fetch(url)
       if (!res.ok) throw new Error("Could not export PDF")
-      downloadBlob(
-        await res.blob(),
-        topTimes ? topTimesExportFilename(topTimes.gender, topTimes.mode) : recordsExportFilename("pdf")
-      )
+      downloadBlob(await res.blob(), filename)
     } catch {
       setError("Could not export PDF")
     } finally {
@@ -109,7 +132,7 @@ export default function ShareRecordsButton({
     }
   }
 
-  const shareLabel = topTimes ? "Share top 10" : "Share records"
+  const shareLabel = topTimes ? "Share top 10" : history ? "Share record history" : "Share records"
   const label = busy === "png" ? "Exporting image…" : busy === "pdf" ? "Exporting PDF…" : shareLabel
 
   return (
@@ -136,7 +159,7 @@ export default function ShareRecordsButton({
           role="menu"
           className="export-menu-fade-in absolute right-0 top-full z-40 mt-1 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
         >
-          {topTimes ? null : (
+          {pdfOnly ? null : (
             <button type="button" role="menuitem" onClick={() => void downloadPng()} className={MENU_ITEM}>
               <PngMenuIcon className="h-4 w-4 shrink-0" />
               Download PNG
@@ -150,7 +173,7 @@ export default function ShareRecordsButton({
       )}
       {error && <p className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-error">{error}</p>}
       {/* Mounted while the menu is open (and through an export) so Download PNG can capture at once. */}
-      {!topTimes && (open || busy === "png") ? (
+      {!pdfOnly && (open || busy === "png") ? (
         <div aria-hidden className="pointer-events-none absolute left-[-10000px] top-0">
           <div ref={captureRef} className="w-fit">
             <RecordsExportCapture rows={rows} asOf={recordsAsOfLabel(lastSwimDate)} />

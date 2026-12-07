@@ -31,6 +31,8 @@ export type Candidate = {
   leadoff: boolean
   meetId: string
   meetName: string
+  /** The meet's slug, for links (relay candidates only). */
+  meetSlug?: string | null
   swimId: string | null
   relayKey: string | null
 }
@@ -122,12 +124,19 @@ async function individualCandidates(): Promise<Candidate[]> {
 
 /**
  * Our relay teams' results in imported SCY meets (relayResultsSummary), skipping lineups with no
- * result time and DQ'd (or otherwise statused) teams.
+ * result time and DQ'd (or otherwise statused) teams. By default only record events count (an
+ * unofficial meet's only for 25s), as records and top times need; `filter` narrows the meets to a
+ * season, course and official meets instead, counting every relay event (the Nationals page's).
  */
-export async function relayCandidates(athletes: Map<string, AthleteName>): Promise<Candidate[]> {
+export async function relayCandidates(
+  athletes: Map<string, AthleteName>,
+  filter?: { season: string; course: Prisma.MeetWhereInput["course"] }
+): Promise<Candidate[]> {
   const meets = await prisma.meet.findMany({
-    where: { course: "SCY", deletedAt: null },
-    select: { id: true, name: true, startsAt: true, unofficial: true, relayResultsSummary: true },
+    where: filter
+      ? { season: filter.season, course: filter.course, unofficial: false, deletedAt: null }
+      : { course: "SCY", deletedAt: null },
+    select: { id: true, name: true, slug: true, startsAt: true, unofficial: true, relayResultsSummary: true },
   })
   const withRelays = meets.filter((meet) => isRelayResultsSummary(meet.relayResultsSummary))
   if (withRelays.length === 0) return []
@@ -147,9 +156,11 @@ export async function relayCandidates(athletes: Map<string, AthleteName>): Promi
       const gender = effectiveRelayGender(entry, genders)
       if (!gender) continue
       const event = relayEventKey(entry.event)
-      if (!recordEventDef(event, gender)) continue
-      // Unofficial meets set no relay records (only 25s count).
-      if (!countsForRecords({ event, unofficial: meet.unofficial })) continue
+      if (!filter) {
+        if (!recordEventDef(event, gender)) continue
+        // Unofficial meets set no relay records (only 25s count).
+        if (!countsForRecords({ event, unofficial: meet.unofficial })) continue
+      }
       const timeMs = parseSwimTime(relayTeamTime(entry) ?? "")
       if (!timeMs || relayRoundStatus(entry)?.trim()) continue
       const round = effectiveRelayRound(entry)
@@ -172,6 +183,7 @@ export async function relayCandidates(athletes: Map<string, AthleteName>): Promi
         leadoff: false,
         meetId: meet.id,
         meetName: meet.name,
+        meetSlug: meet.slug,
         swimId: null,
         relayKey: `${meet.id}|${relayTeamKey(entry.event, entry.relayLetter, round, gender)}`,
       })

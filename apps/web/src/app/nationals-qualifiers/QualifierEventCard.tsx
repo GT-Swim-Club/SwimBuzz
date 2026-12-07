@@ -5,6 +5,7 @@ import { athletePreferredName } from "@swimbuzz/shared"
 import { EventBadge } from "@/components/meet/EventBadge"
 import {
   eventGroupTitle,
+  lastNationalsPlaceDetail,
   qualifierCountLabel,
   qualifierMarginLabel,
   type QualifierEventGroup,
@@ -17,18 +18,24 @@ const VISIBLE_SWIMS = 4
 /** Qualifiers by event in the gallery layout: the event, then its fastest qualifiers (expandable). */
 export default function QualifierEventCard({
   group,
+  anchorId,
   splitGender,
   currentAthleteId,
+  lastNationalsYear,
 }: {
   group: QualifierEventGroup
+  /** The jump rail's target id, on a numbered event. */
+  anchorId?: string
   splitGender: boolean
   currentAthleteId: string | null
+  /** The year of last season's Nationals that a swim's rank is against. */
+  lastNationalsYear: number | null
 }) {
   const [showAll, setShowAll] = useState(false)
   const swims = showAll ? group.swims : group.swims.slice(0, VISIBLE_SWIMS)
 
   return (
-    <div className={`${galleryCardClass} bg-background`}>
+    <div id={anchorId} className={`scroll-mt-3 ${galleryCardClass} bg-background`}>
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {group.eventNumber ? <EventBadge number={group.eventNumber} /> : null}
@@ -65,6 +72,7 @@ export default function QualifierEventCard({
                   ["Time", swim.time || "—"],
                   ["Standard", swim.cut || "—"],
                   ["Margin", qualifierMarginLabel(swim)],
+                  ...lastNationalsPlaceDetail(swim, lastNationalsYear),
                 ]}
               />
             </QualifierSwimRow>

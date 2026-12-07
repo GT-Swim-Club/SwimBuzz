@@ -7,6 +7,7 @@ import {
   formatRecordTime,
   MANUAL_RECORD_LABEL,
   MANUAL_RECORD_MARK,
+  recordHistoryExportFilename,
   recordsAsOfLabel,
   recordsExportFilename,
   recordSwimmerLabel,
@@ -23,7 +24,8 @@ import { saveCaptureToPhotos } from "../lib/roster-summary-share"
 import { Icon } from "./Icon"
 import { SegmentedOption, SegmentedToggle } from "./SegmentedToggle"
 import { RecordsExportCapture } from "./RecordsExportCapture"
-import { RecordHistorySheet, recordsErrorMessage, recordTitle, type RecordTarget } from "./RecordSheets"
+import { recordsErrorMessage, recordTitle, type RecordTarget } from "./RecordSheets"
+import { RecordHistoryBoard, recordHistoryCardKey } from "./RecordHistoryBoard"
 import { RecordTopTimesBoard } from "./RecordTopTimesBoard"
 
 const GENDERS = [
@@ -31,12 +33,19 @@ const GENDERS = [
   { value: "M", label: "Men" },
 ] as const
 
-type SectionView = "records" | "top"
+type SectionView = "records" | "top" | "history"
 
 const VIEWS: Array<{ value: SectionView; label: string }> = [
   { value: "records", label: "Records" },
   { value: "top", label: "Top 10" },
+  { value: "history", label: "History" },
 ]
+
+/** How long a card jumped to from the records list stays outlined. */
+const HIGHLIGHT_MS = 1600
+
+/** What a PDF export covers: the records sheet, a gender's top 10 in a mode, or a gender's record history. */
+type PdfExport = { kind: "records" } | { kind: "top"; gender: "F" | "M"; mode: TopTimesMode } | { kind: "history"; gender: "F" | "M" }
 
 const MODES: Array<{ value: TopTimesMode; label: string }> = [
   { value: "performers", label: "Performers" },
@@ -45,22 +54,25 @@ const MODES: Array<{ value: TopTimesMode; label: string }> = [
 
 /**
  * A PDF laid out by the API (like the web's Download PDF), ready for the share sheet: the records
- * sheet, or with `topTimes` that gender's top 10 in that mode.
+ * sheet, a gender's top 10 in a mode, or a gender's record history.
  */
-async function recordsPdfFile(topTimes?: { gender: "F" | "M"; mode: TopTimesMode }): Promise<File> {
+async function recordsPdfFile(pdf: PdfExport): Promise<File> {
   const token = await getAccessToken()
-  const path = topTimes
-    ? `/api/records/top/pdf?${new URLSearchParams({ gender: topTimes.gender, mode: topTimes.mode })}`
-    : "/api/records/pdf"
+  const [path, filename] =
+    pdf.kind === "top"
+      ? [
+          `/api/records/top/pdf?${new URLSearchParams({ gender: pdf.gender, mode: pdf.mode })}`,
+          topTimesExportFilename(pdf.gender, pdf.mode),
+        ]
+      : pdf.kind === "history"
+        ? [`/api/records/history/pdf?${new URLSearchParams({ gender: pdf.gender })}`, recordHistoryExportFilename(pdf.gender)]
+        : ["/api/records/pdf", recordsExportFilename("pdf")]
   const res = await fetch(`${API_URL}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
   if (!res.ok) throw new Error("Could not create PDF")
   const bytes = new Uint8Array(await res.arrayBuffer())
-  const file = new File(
-    Paths.cache,
-    topTimes ? topTimesExportFilename(topTimes.gender, topTimes.mode) : recordsExportFilename("pdf")
-  )
+  const file = new File(Paths.cache, filename)
   if (file.exists) file.delete()
   file.write(bytes)
   return file
@@ -68,18 +80,25 @@ async function recordsPdfFile(topTimes?: { gender: "F" | "M"; mode: TopTimesMode
 
 /**
  * Team records (SCY) in the Nationals tab: one gender at a time, an event per row, grouped by stroke.
- * Read-only: records come from imported meet results and the records sheet. Tapping a record shows its
- * history. Share saves the whole sheet (both genders) to Photos or shares it as a PDF.
- * Top 10 shows every event's top 10 for the gender (performers or performances), shared as a PDF.
+ * Read-only: records come from imported meet results and the records sheet. Tapping a record jumps to
+ * its card in History (scrolled to through `onScrollTo`, given a y within this section). Share saves
+ * the whole sheet (both genders) to Photos or shares it as a PDF.
+ * Top 10 shows every event's top 10 for the gender (performers or performances), shared as a PDF;
+ * History shows every event's records newest first, shared as a PDF.
  */
-export function RecordsSection() {
+export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => void }) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const { data, isPending, error } = useQuery({ queryKey: ["records"], queryFn: () => api.getRecords() })
   const [view, setView] = useState<SectionView>("records")
   const [gender, setGender] = useState<"F" | "M">("F")
   const [mode, setMode] = useState<TopTimesMode>("performers")
-  const [historyTarget, setHistoryTarget] = useState<Pick<RecordTarget, "def" | "gender"> | null>(null)
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null)
+  // The history card to scroll to once it's laid out, and where the board and its cards sit.
+  const jumpKeyRef = useRef<string | null>(null)
+  const boardYRef = useRef<number | null>(null)
+  const cardYsRef = useRef(new Map<string, number>())
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
   const [shareBusy, setShareBusy] = useState<"photos" | "pdf" | null>(null)
   const [saved, setSaved] = useState(false)
@@ -90,8 +109,35 @@ export function RecordsSection() {
   useEffect(() => {
     return () => {
       if (savedTimeoutRef.current) clearTimeout(savedTimeoutRef.current)
+      if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
     }
   }, [])
+
+  /** Scroll to the jumped-to card once both the board and the card have been laid out. */
+  function scrollToJumpedCard() {
+    const key = jumpKeyRef.current
+    const boardY = boardYRef.current
+    const cardY = key ? cardYsRef.current.get(key) : undefined
+    if (!key || boardY === null || cardY === undefined) return
+    jumpKeyRef.current = null
+    onScrollTo?.(boardY + cardY)
+    setHighlightedKey(key)
+    if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
+    highlightTimeoutRef.current = setTimeout(() => setHighlightedKey(null), HIGHLIGHT_MS)
+  }
+
+  /** Tapping a record: its card in History, for the record's gender (the page's for the mixed relay). */
+  function openHistory(recordGender: RecordGender, event: string) {
+    jumpKeyRef.current = recordHistoryCardKey(recordGender, event)
+    boardYRef.current = null
+    cardYsRef.current.clear()
+    setView("history")
+  }
+
+  function changeView(next: SectionView) {
+    jumpKeyRef.current = null
+    setView(next)
+  }
 
   /**
    * Closes the share sheet and waits for it to finish dismissing — iOS won't present
@@ -131,7 +177,9 @@ export function RecordsSection() {
   async function sharePdf() {
     setShareBusy("pdf")
     try {
-      const file = await recordsPdfFile(view === "top" ? { gender, mode } : undefined)
+      const file = await recordsPdfFile(
+        view === "top" ? { kind: "top", gender, mode } : view === "history" ? { kind: "history", gender } : { kind: "records" }
+      )
       if (!(await Sharing.isAvailableAsync())) {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
@@ -156,7 +204,7 @@ export function RecordsSection() {
     }, [])
   }, [data, gender])
 
-  const shareTitle = view === "top" ? "Share top 10" : "Share records"
+  const shareTitle = view === "top" ? "Share top 10" : view === "history" ? "Share record history" : "Share records"
   const pdfItem: ActionSheetItem = {
     key: "pdf",
     label: "Share PDF",
@@ -175,7 +223,7 @@ export function RecordsSection() {
             flex
             selected={v.value === view}
             accessibilityLabel={v.label}
-            onPress={() => setView(v.value)}
+            onPress={() => changeView(v.value)}
           >
             <Text style={[styles.toggleText, v.value === view && styles.toggleTextOn]}>{v.label}</Text>
           </SegmentedOption>
@@ -190,7 +238,10 @@ export function RecordsSection() {
                 flex
                 selected={g.value === gender}
                 accessibilityLabel={`${g.label}'s records`}
-                onPress={() => setGender(g.value)}
+                onPress={() => {
+                  jumpKeyRef.current = null
+                  setGender(g.value)
+                }}
               >
                 <Text style={[styles.toggleText, g.value === gender && styles.toggleTextOn]}>{g.label}</Text>
               </SegmentedOption>
@@ -231,6 +282,24 @@ export function RecordsSection() {
         </>
       ) : null}
 
+      {view === "history" ? (
+        <View
+          onLayout={(e) => {
+            boardYRef.current = e.nativeEvent.layout.y
+            scrollToJumpedCard()
+          }}
+        >
+          <RecordHistoryBoard
+            gender={gender}
+            highlightedKey={highlightedKey}
+            onCardLayout={(key, y) => {
+              cardYsRef.current.set(key, y)
+              if (key === jumpKeyRef.current) scrollToJumpedCard()
+            }}
+          />
+        </View>
+      ) : null}
+
       {view === "records" && error ? <ErrorBlock message={recordsErrorMessage(error, "Couldn't load records")} /> : null}
       {view === "records" && isPending ? (
         <View style={styles.card}>
@@ -253,7 +322,7 @@ export function RecordsSection() {
                   key={`${row.genders.join("")}|${row.event}`}
                   accessibilityRole="button"
                   accessibilityLabel={`${recordTitle(target)} history`}
-                  onPress={() => setHistoryTarget({ def: row, gender: recordGender })}
+                  onPress={() => openHistory(recordGender, row.event)}
                   style={({ pressed }) => [styles.row, index > 0 && styles.rowDivider, pressed && styles.rowPressed]}
                 >
                   <View style={styles.rowMain}>
@@ -294,7 +363,7 @@ export function RecordsSection() {
         onDismiss={() => shareSheetDismissRef.current?.()}
         title={shareTitle}
         groups={[
-          view === "top"
+          view !== "records"
             ? [pdfItem]
             : [
                 {
@@ -315,10 +384,6 @@ export function RecordsSection() {
         <View pointerEvents="none" style={styles.offscreen}>
           <RecordsExportCapture ref={captureRef} rows={data.rows} asOf={recordsAsOfLabel(data.lastSwimDate)} />
         </View>
-      ) : null}
-
-      {historyTarget ? (
-        <RecordHistorySheet target={historyTarget} onClose={() => setHistoryTarget(null)} />
       ) : null}
     </View>
   )

@@ -57,96 +57,236 @@
       "champion": "27.68",
       "eighth": "33.46",
       "event": "50 Fly",
+      "field": [
+        "27.68",
+        "29.37",
+        "29.37",
+        "29.87",
+        "30.06",
+        "31.34",
+        "32.02",
+        "33.46",
+        "34.33"
+      ],
       "gender": "F",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "24.28",
       "eighth": "26.90",
       "event": "50 Fly",
+      "field": [
+        "24.28",
+        "24.59",
+        "25.26",
+        "25.30",
+        "25.47",
+        "25.78",
+        "26.30",
+        "26.90",
+        "26.96",
+        "27.46",
+        "28.03",
+        "28.03",
+        "28.41",
+        "28.69",
+        "29.31",
+        "30.44"
+      ],
       "gender": "M",
       "relay": false,
+      "sixteenth": "30.44",
       "twentyFourth": null
     },
     {
       "champion": "1:01.39",
       "eighth": null,
       "event": "100 Free",
+      "field": [
+        "1:01.39",
+        "1:03.28",
+        "1:05.13",
+        "1:08.06",
+        "1:09.47",
+        "1:26.28"
+      ],
       "gender": "F",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "49.28",
       "eighth": "55.89",
       "event": "100 Free",
+      "field": [
+        "49.28",
+        "50.38",
+        "51.47",
+        "51.88",
+        "52.30",
+        "53.09",
+        "53.44",
+        "55.89",
+        "59.34",
+        "1:00.13",
+        "1:00.40",
+        "1:02.00"
+      ],
       "gender": "M",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "33.00",
       "eighth": null,
       "event": "50 Back",
+      "field": [
+        "33.00",
+        "33.46",
+        "33.87",
+        "46.66"
+      ],
       "gender": "F",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "24.28",
       "eighth": null,
       "event": "50 Back",
+      "field": [
+        "24.28",
+        "26.21",
+        "28.18",
+        "28.51",
+        "29.21",
+        "29.90",
+        "34.51"
+      ],
       "gender": "M",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "34.38",
       "eighth": null,
       "event": "50 Breast",
+      "field": [
+        "34.38",
+        "36.47",
+        "38.10",
+        "39.50",
+        "41.00"
+      ],
       "gender": "F",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "28.47",
       "eighth": null,
       "event": "50 Breast",
+      "field": [
+        "28.47",
+        "28.57",
+        "30.70",
+        "32.40",
+        "33.59",
+        "33.89",
+        "34.31"
+      ],
       "gender": "M",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "1:05.22",
       "eighth": null,
       "event": "100 IM",
+      "field": [
+        "1:05.22",
+        "1:15.51",
+        "1:20.13",
+        "1:28.20"
+      ],
       "gender": "F",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "56.89",
       "eighth": "1:02.50",
       "event": "100 IM",
+      "field": [
+        "56.89",
+        "57.13",
+        "57.20",
+        "58.44",
+        "58.81",
+        "1:02.01",
+        "1:02.07",
+        "1:02.50",
+        "1:02.63",
+        "1:14.06"
+      ],
       "gender": "M",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "26.33",
       "eighth": null,
       "event": "50 Free",
+      "field": [
+        "26.33",
+        "27.25",
+        "28.72",
+        "29.81",
+        "30.52"
+      ],
       "gender": "F",
       "relay": false,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
       "champion": "22.70",
       "eighth": "24.71",
       "event": "50 Free",
+      "field": [
+        "22.70",
+        "22.96",
+        "23.51",
+        "23.65",
+        "23.95",
+        "24.28",
+        "24.39",
+        "24.71",
+        "24.81",
+        "25.31",
+        "25.40",
+        "25.46",
+        "25.51",
+        "25.63",
+        "25.69",
+        "27.02",
+        "27.81",
+        "28.71",
+        "29.00"
+      ],
       "gender": "M",
       "relay": false,
+      "sixteenth": "27.02",
       "twentyFourth": null
     },
     {
@@ -155,6 +295,7 @@
       "event": "200 Free Relay",
       "gender": "F",
       "relay": true,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
@@ -163,6 +304,7 @@
       "event": "200 Free Relay",
       "gender": "M",
       "relay": true,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
@@ -171,6 +313,7 @@
       "event": "200 Medley Relay",
       "gender": "F",
       "relay": true,
+      "sixteenth": null,
       "twentyFourth": null
     },
     {
@@ -179,6 +322,7 @@
       "event": "200 Medley Relay",
       "gender": "M",
       "relay": true,
+      "sixteenth": null,
       "twentyFourth": null
     }
   ],

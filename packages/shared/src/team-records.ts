@@ -95,6 +95,35 @@ export type TeamRecordHistoryResponse = {
   records: TeamRecordItem[]
 }
 
+/** One event's record history in the all-events History view. */
+export type TeamRecordHistoryEvent = Pick<RecordEventDef, "event" | "label" | "group" | "relay"> & {
+  /** The gender this history is for: the page's, or "X" for the mixed relay. */
+  gender: RecordGender
+  /** Newest first; the first one is the current record. */
+  records: TeamRecordItem[]
+}
+
+/** Every record event's history for one gender (the mixed relay included), in records-table order. */
+export type TeamAllRecordHistoryResponse = {
+  gender: "F" | "M"
+  events: TeamRecordHistoryEvent[]
+  /** Day of the latest imported SCY swim (ISO, a UTC calendar date), or null with none yet: the export's "Rev." date. */
+  lastSwimDate: string | null
+}
+
+/** The pill on an event's current record in its history. */
+export const RECORD_HISTORY_CURRENT = "Current"
+
+/** "Women Record History", "Men Record History" */
+export function recordHistoryTitle(gender: "F" | "M"): string {
+  return `${gender === "F" ? "Women" : "Men"} Record History`
+}
+
+/** "Women Record History - Georgia Tech Swim Club.pdf" */
+export function recordHistoryExportFilename(gender: "F" | "M"): string {
+  return meetFileName(recordHistoryTitle(gender), RECORDS_EXPORT.eyebrow, "pdf")
+}
+
 /** An event's top 10: each swimmer once at their best (performers) or the ten fastest swims (performances). */
 export type TopTimesMode = "performers" | "performances"
 
@@ -258,11 +287,16 @@ export const MANUAL_RECORD_NOTE = "Unverified"
 /** Footnote for exports that list any manually added record: "*Unverified". */
 export const MANUAL_RECORD_FOOTNOTE = `${MANUAL_RECORD_MARK}${MANUAL_RECORD_NOTE}`
 
-/** Year, or the full date when known, for a record's hover/press detail. */
-export function recordSetLabel(record: Pick<TeamRecordItem, "year" | "date" | "meetName">): string {
-  const when = record.date
+/** When a record was set: its full date ("Mar 8, 2025") when known, else its year ("2019"). */
+export function recordDateLabel(record: Pick<TeamRecordItem, "year" | "date">): string {
+  return record.date
     ? new Date(record.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
     : String(record.year)
+}
+
+/** Year, or the full date when known, for a record's hover/press detail. */
+export function recordSetLabel(record: Pick<TeamRecordItem, "year" | "date" | "meetName">): string {
+  const when = recordDateLabel(record)
   return record.meetName ? `${when} · ${record.meetName}` : when
 }
 

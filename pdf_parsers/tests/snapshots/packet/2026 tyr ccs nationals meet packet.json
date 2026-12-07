@@ -1,7 +1,7 @@
 {
   "sessions": [
     {
-      "label": "Friday (Prelim/Final)",
+      "label": "Friday",
       "rows": [
         {
           "event": "4x200 Freestyle Relay",
@@ -41,7 +41,7 @@
       ]
     },
     {
-      "label": "Saturday (Prelim/Final)",
+      "label": "Saturday",
       "rows": [
         {
           "event": "4x50 Medley Relay",
@@ -86,7 +86,7 @@
       ]
     },
     {
-      "label": "Sunday (Prelim/Final)",
+      "label": "Sunday",
       "rows": [
         {
           "event": "4x50 Freestyle Relay",

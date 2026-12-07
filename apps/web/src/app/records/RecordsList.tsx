@@ -66,7 +66,7 @@ export default function RecordsList({
               const recordGender: RecordGender = row.genders.includes("X") ? "X" : gender
               const side: SideProps = { def: row, gender: recordGender, record: row.records[recordGender] }
               // A record with an imported swim or relay opens it on its meet page (the whole row, like
-              // a Top 10 row); the event name above it still opens the record history.
+              // a Top 10 row); the event name above it jumps to its card in the History view.
               const href = recordHref(side.record)
               return (
                 <div

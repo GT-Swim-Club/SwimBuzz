@@ -46,7 +46,7 @@ export async function GET(req: Request) {
   const gender =
     genderRaw === "M" || genderRaw === "F" ? (genderRaw as "M" | "F") : null
 
-  const [{ set, qualifiers, qualifierCount, standards, cuts, courses }, viewerAthleteId] = await Promise.all([
+  const [{ set, qualifiers, qualifierCount, standards, cuts, courses, lastNationalsYear }, viewerAthleteId] = await Promise.all([
     computeNationalsQualifiers({
       season,
       course,
@@ -78,6 +78,8 @@ export async function GET(req: Request) {
     qualifiers,
     qualifierCount,
     standards,
+    // The year of last season's Nationals each swim's lastNationalsPlace ranks against.
+    lastNationalsYear,
   })
 }
 

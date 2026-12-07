@@ -9,7 +9,8 @@ import {
 import { isRelayLeadoffSwimTag } from "@/lib/meet/relay-results"
 import { isRelaySignupEvent } from "@/lib/meet/meet-signup"
 import { formatDisplayTime, formatTime, formatSwimDate } from "@/lib/utils"
-import { loadNationalsMeet, type NationalsMeetRef } from "@/lib/qualifiers/nationals-meet"
+import { loadLastNationalsPlace, loadNationalsMeet, type NationalsMeetRef } from "@/lib/qualifiers/nationals-meet"
+import { compareEventNumbers } from "@/lib/qualifiers/qualifier-events"
 
 export type NqtParsedCut = {
   event: string
@@ -40,6 +41,8 @@ export type QualifierRow = {
   event: string
   /** The event's number at Nationals for the athlete's gender (the season's linked Nationals meet), if known. */
   eventNumber: number | null
+  /** Where the time would have placed in last season's Nationals prelims (or timed final), if known. */
+  lastNationalsPlace: number | null
   timeMs: number
   time: string
   cutMs: number
@@ -246,6 +249,8 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
   courses: Course[]
   /** The meet linked as the season's Nationals, whose order of events numbers the events. */
   nationalsMeet: NationalsMeetRef | null
+  /** The year of last season's Nationals that `lastNationalsPlace` ranks against ("’26 Rank"). */
+  lastNationalsYear: number | null
 }> {
   const [sets, nationals] = await Promise.all([
     prisma.nationalsStandardSet.findMany({
@@ -273,6 +278,7 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
       cuts: [],
       courses,
       nationalsMeet,
+      lastNationalsYear: null,
     }
   }
 
@@ -292,13 +298,16 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
     cutByKey.set(`${cut.gender}:${canonicalizeStrokeEvent(cut.event).toLowerCase()}`, cut)
   }
 
-  const athletes = await prisma.athlete.findMany({
-    where: {
-      seasons: { has: opts.season },
-      ...(opts.gender ? { gender: opts.gender } : {}),
-    },
-    select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true },
-  })
+  const [athletes, lastNationals] = await Promise.all([
+    prisma.athlete.findMany({
+      where: {
+        seasons: { has: opts.season },
+        ...(opts.gender ? { gender: opts.gender } : {}),
+      },
+      select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true },
+    }),
+    loadLastNationalsPlace(opts.season, set.course),
+  ])
   if (athletes.length === 0 || cuts.length === 0) {
     return {
       set: {
@@ -318,6 +327,7 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
       cuts: allCuts,
       courses,
       nationalsMeet,
+      lastNationalsYear: lastNationals?.year ?? null,
     }
   }
 
@@ -395,6 +405,7 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
       gender: athlete.gender,
       event: cut.event,
       eventNumber: nationals.eventNumber(athlete.gender, cut.event),
+      lastNationalsPlace: lastNationals?.place(athlete.gender, cut.event, best.timeMs) ?? null,
       timeMs: best.timeMs,
       time: formatDisplayTime(formatTime(best.timeMs)),
       cutMs: cut.timeMs,
@@ -427,7 +438,10 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
   const qualifiers = [...byAthlete.values()]
     .map((a) => ({
       ...a,
-      events: a.events.sort((x, y) => compareSwimEvents(x.event, y.event)),
+      // In the Nationals meet's order when it numbers the events, the usual swim order otherwise.
+      events: a.events.sort(
+        (x, y) => compareEventNumbers(x.eventNumber, y.eventNumber) || compareSwimEvents(x.event, y.event)
+      ),
     }))
     .sort((a, b) => {
       const name = a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName)
@@ -453,6 +467,7 @@ export const computeNationalsQualifiers = cache(async function computeNationalsQ
     cuts: allCuts,
     courses,
     nationalsMeet,
+    lastNationalsYear: lastNationals?.year ?? null,
   }
 })
 

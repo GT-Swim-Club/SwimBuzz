@@ -174,13 +174,13 @@ export function formatSeasonLabel(season: string): string {
   return season.replace(/^(\d{4})-(\d{4})$/, "$1–$2")
 }
 
-/** "2027 Nationals Qualifiers" for the 2026-2027 season: Nationals is always in the season's second calendar year. */
+/** "2027 Nationals Events & Qualifiers" for the 2026-2027 season: Nationals is always in the season's second calendar year. */
 export function nationalsQualifiersTitle(season: string): string {
   const year = /^\d{4}-(\d{4})$/.exec(season)?.[1]
-  return year ? `${year} Nationals Qualifiers` : "Nationals Qualifiers"
+  return year ? `${year} Nationals Events & Qualifiers` : "Nationals Events & Qualifiers"
 }
 
-/** "2027 Nationals Qualifiers - Georgia Tech Swim Club.pdf" */
+/** "2027 Nationals Events & Qualifiers - Georgia Tech Swim Club.pdf" */
 export function nationalsQualifiersPdfFilename(season: string): string {
   return meetFileName(nationalsQualifiersTitle(season), "Georgia Tech Swim Club", "pdf")
 }

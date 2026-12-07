@@ -202,9 +202,9 @@ const ONE_PAGE_PRECISION = 0.01
 
 
 /** Stroke width (pt) that makes regular Helvetica read as a medium weight. */
-const MEDIUM_STROKE = 0.18
+export const MEDIUM_STROKE = 0.18
 /** Letter spacing (pt) that gives back some of the gap the stroke takes from between glyphs. */
-const MEDIUM_CHAR_SPACE = 0.15
+export const MEDIUM_CHAR_SPACE = 0.15
 
 // ---- request validation ----------------------------------------------------
 

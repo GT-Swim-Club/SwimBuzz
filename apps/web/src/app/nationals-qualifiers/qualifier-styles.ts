@@ -9,12 +9,6 @@
 export const meTintClass =
   "bg-[color-mix(in_oklab,var(--color-accent)_4%,var(--color-background))] [--qualifier-row-hover:color-mix(in_oklab,var(--color-accent)_4%,var(--color-background-hover))]"
 
-/**
- * A list section's header row fill: the page background, a shade off the card, so the headers stand
- * apart from the swim rows without a divider under them.
- */
-export const qualifierHeaderBgClass = "bg-background-layout"
-
 /** The initials avatar beside an athlete, in both layouts — styled like the header's profile menu avatar. */
 export const qualifierAvatarClass =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border-secondary bg-primary/10 text-sm font-medium text-accent transition-colors"

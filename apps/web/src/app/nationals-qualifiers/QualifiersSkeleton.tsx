@@ -1,6 +1,5 @@
 import { Skeleton } from "@/components/ui/Skeleton"
 import type { ListLayout } from "@/lib/list-layout"
-import { qualifierHeaderBgClass } from "./qualifier-styles"
 
 const boxClass = "flex h-[42px] items-center rounded-lg border border-border-secondary bg-background"
 const galleryGridClass = "grid grid-cols-[repeat(auto-fill,minmax(max(min(300px,100%),calc((100%-36px)/4)),1fr))] gap-3"
@@ -9,7 +8,7 @@ const NAME_WIDTHS = ["w-28", "w-36", "w-24", "w-32", "w-28", "w-20", "w-36", "w-
 const LINE_COUNTS = [2, 4, 1, 3, 1, 2, 3, 1]
 
 /**
- * Mirrors the Nationals toolbar: search box, View standards, the Gender,
+ * Mirrors the Nationals toolbar: search box, Events & Cuts, the Gender,
  * Season and Group by selects, the List/Gallery toggle, then Download PDF. Phones get
  * FluidToolbar's collapsed search button instead of the box (the real switch
  * is measured; sm approximates it).
@@ -45,66 +44,82 @@ function ToolbarSkeleton() {
   )
 }
 
-const LIST_COLS = {
-  athlete: "md:grid-cols-[minmax(7rem,10rem)_6.5rem_6.5rem_7rem_minmax(0,1fr)_7.5rem]",
-  event: "md:grid-cols-[minmax(10rem,15rem)_6.5rem_6.5rem_7rem_minmax(0,1fr)_7.5rem]",
+// QualifiersList's columns (qualifierRowCols without the rank column, athleteGroupCols / eventGroupCols).
+const LIST_COLS =
+  "md:grid-cols-[minmax(8rem,12rem)_5rem_5rem_minmax(0,1fr)_7rem] xl:grid-cols-[minmax(10rem,1.5fr)_minmax(5rem,1fr)_minmax(5rem,1fr)_minmax(10rem,3fr)_minmax(7rem,1fr)]"
+const GROUP_COLS = {
+  athlete: "lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]",
+  event: "lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)]",
 }
 const rowGridClass = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 max-sm:px-3 md:gap-x-2"
 
 /**
- * A swim line: lead, time, margin, standard, meet and date (QualifiersList's columns). Phones: lead
- * and time (with margin), then meet · date and the cut.
+ * A swim line: lead, time, margin, meet and date (QualifiersList's columns). Phones: lead and time
+ * (with margin), then meet · date.
  */
-function SwimLineSkeleton({ lead, cols, badge }: { lead: string; cols: string; badge: boolean }) {
+function SwimLineSkeleton({ lead, badge }: { lead: string; badge: boolean }) {
   return (
-    <div className={`${rowGridClass} ${cols} gap-y-1.5 border-t border-border-subtle py-2.5 first:border-t-0`}>
+    <div className={`${rowGridClass} ${LIST_COLS} gap-y-1.5 border-t border-border-subtle py-2.5 first:border-t-0`}>
       <div className="flex min-w-0 items-center gap-2">
         {badge ? <Skeleton className="h-5 w-5 shrink-0 rounded-full" /> : null}
         <Skeleton className={`h-4 max-w-full ${lead}`} />
       </div>
       <Skeleton className="h-4 w-14 justify-self-end max-md:col-start-2 max-md:row-start-1 max-md:w-24" />
       <Skeleton className="h-4 w-12 justify-self-end max-md:hidden" />
-      <Skeleton className="h-4 w-14 justify-self-end max-md:col-start-2 max-md:row-start-2" />
       <Skeleton className="h-4 w-40 max-w-full max-md:col-start-1 max-md:row-start-2 md:ml-12" />
       <Skeleton className="h-4 w-24 max-md:hidden" />
     </div>
   )
 }
 
+/** The list: column labels atop it, then each group's name beside (lg+) or above its swims. */
 function ListSkeleton({ byEvent }: { byEvent: boolean }) {
-  const cols = byEvent ? LIST_COLS.event : LIST_COLS.athlete
+  const groupCols = byEvent ? GROUP_COLS.event : GROUP_COLS.athlete
   return (
     <div className="overflow-hidden rounded-xl border border-border-secondary bg-background">
-      {NAME_WIDTHS.map((name, i) => (
-        <div key={i} className="border-t border-border-secondary first:border-t-0">
-          <div className={`flex min-h-12 items-center gap-2.5 px-4 py-2 max-sm:px-3 ${qualifierHeaderBgClass}`}>
-            <Skeleton className={`shrink-0 rounded-full ${byEvent ? "h-[26px] w-[26px]" : "h-8 w-8"}`} />
-            <Skeleton className={`h-4 ${byEvent ? "w-28" : name}`} />
-            <Skeleton className="ml-auto h-3 w-20" />
-          </div>
-          <div>
-            {Array.from({ length: LINE_COUNTS[i] }, (_, j) => (
-              <SwimLineSkeleton
-                key={j}
-                cols={cols}
-                badge={!byEvent}
-                lead={byEvent ? NAME_WIDTHS[(i + j + 3) % NAME_WIDTHS.length] : "w-16"}
-              />
-            ))}
-          </div>
+      <div className={`border-b border-border-secondary max-md:hidden lg:grid ${groupCols}`}>
+        <div className="py-3 pl-4 max-lg:hidden">
+          <Skeleton className="h-2.5 w-14" />
         </div>
-      ))}
+        <div className={`${rowGridClass} ${LIST_COLS} py-3`}>
+          <Skeleton className="h-2.5 w-12" />
+          <Skeleton className="h-2.5 w-9 justify-self-end" />
+          <Skeleton className="h-2.5 w-12 justify-self-end" />
+          <Skeleton className="h-2.5 w-9 md:ml-12" />
+          <Skeleton className="h-2.5 w-9 justify-self-end" />
+        </div>
+      </div>
+      <div>
+        {NAME_WIDTHS.map((name, i) => (
+          <div key={i} className={`border-t border-border-secondary first:border-t-0 lg:grid ${groupCols}`}>
+            <div className="flex h-[22px] box-content items-center gap-2.5 px-4 pb-1.5 pt-3.5 max-sm:px-3 lg:py-2.5">
+              <Skeleton className={`shrink-0 rounded-full ${byEvent ? "h-[26px] w-[26px]" : "h-8 w-8"}`} />
+              <Skeleton className={`h-4 ${byEvent ? "w-28" : name}`} />
+              {byEvent ? <Skeleton className="h-3 w-12" /> : null}
+            </div>
+            <div className="min-w-0">
+              {Array.from({ length: LINE_COUNTS[i] }, (_, j) => (
+                <SwimLineSkeleton
+                  key={j}
+                  badge={!byEvent}
+                  lead={byEvent ? NAME_WIDTHS[(i + j + 3) % NAME_WIDTHS.length] : "w-16"}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
 
 /** Same slot as QualifiersView's JumpRail: just right of the list, out in the page's right margin. */
-function RailSkeleton() {
+function RailSkeleton({ count = 26 }: { count?: number }) {
   return (
     <div className="jump-rail-slot">
       <div className="flex flex-col items-center gap-[7px] py-[5px]">
-        {Array.from({ length: 26 }, (_, i) => (
-          <Skeleton key={i} className="h-2.5 w-2.5 rounded-sm" />
+        {Array.from({ length: count }, (_, i) => (
+          <Skeleton key={i} className={`h-2.5 rounded-sm ${count === 26 ? "w-2.5" : "w-3.5"}`} />
         ))}
       </div>
     </div>
@@ -159,21 +174,14 @@ export default function QualifiersSkeleton({ layout, byEvent = false }: { layout
   return (
     <>
       <ToolbarSkeleton />
-      {byEvent ? (
-        layout === "list" ? (
-          <ListSkeleton byEvent />
-        ) : (
-          <GallerySkeleton byEvent />
-        )
-      ) : (
-        // JumpRail's JUMP_RAIL_LAYOUT_CLASS (a client module's exports aren't values here).
-        <div className="jump-rail-layout">
-          <div className="min-w-0 flex-1">
-            {layout === "list" ? <ListSkeleton byEvent={false} /> : <GallerySkeleton byEvent={false} />}
-          </div>
-          <RailSkeleton />
+      {/* JumpRail's JUMP_RAIL_LAYOUT_CLASS (a client module's exports aren't values here): A–Z by
+          athlete, event numbers by event. */}
+      <div className="jump-rail-layout">
+        <div className="min-w-0 flex-1">
+          {layout === "list" ? <ListSkeleton byEvent={byEvent} /> : <GallerySkeleton byEvent={byEvent} />}
         </div>
-      )}
+        <RailSkeleton count={byEvent ? 20 : 26} />
+      </div>
     </>
   )
 }

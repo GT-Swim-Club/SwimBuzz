@@ -1,5 +1,6 @@
 import type { QualifierAthlete, QualifierRow } from "@/lib/qualifiers/nationals-qualifiers"
 import { meetSwimPath } from "@/lib/slug"
+import { formatOrdinal, type NationalsRelay } from "@swimbuzz/shared"
 
 // Client-safe helpers for the Nationals page (nationals-qualifiers.ts pulls in Prisma).
 
@@ -42,8 +43,8 @@ export function qualifierMarginLabel(swim: Pick<QualifierRow, "timeMs" | "cutMs"
 }
 
 /**
- * Regroups qualifying swims by event (and gender, when both are shown), in
- * `eventRank` order with women first within an event. `includeSwim` filters
+ * Regroups qualifying swims by event (and gender, when both are shown), in the Nationals
+ * meet's event-number order, then `eventRank` order with women first within an event. `includeSwim` filters
  * individual swims, e.g. by search.
  */
 export function groupQualifiersByEvent(
@@ -74,9 +75,71 @@ export function groupQualifiersByEvent(
   for (const group of groups.values()) group.swims.sort((a, b) => a.swim.timeMs - b.swim.timeMs)
   return [...groups.values()].sort(
     (a, b) =>
+      compareEventNumbers(a.eventNumber, b.eventNumber) ||
       (eventRank[a.event] ?? Number.MAX_SAFE_INTEGER) - (eventRank[b.event] ?? Number.MAX_SAFE_INTEGER) ||
       (a.gender === b.gender ? 0 : a.gender === "F" ? -1 : 1)
   )
+}
+
+/** The By event view's entries: an event's qualifiers, or a relay event and our fastest relay in it. */
+export type QualifierEventItem =
+  | { kind: "event"; key: string; group: QualifierEventGroup }
+  | { kind: "relay"; key: string; relay: NationalsRelay }
+
+/**
+ * The event groups with the relays slotted in where they're swum: by Nationals event number, each
+ * list's own order kept otherwise (unnumbered events, then unnumbered relays, last).
+ */
+export function mergeRelaysByEventNumber(
+  groups: QualifierEventGroup[],
+  relays: NationalsRelay[]
+): QualifierEventItem[] {
+  const out: QualifierEventItem[] = []
+  let r = 0
+  for (const group of groups) {
+    while (r < relays.length && relays[r].eventNumber && compareEventNumbers(relays[r].eventNumber, group.eventNumber) < 0) {
+      out.push({ kind: "relay", key: `relay:${relays[r].key}`, relay: relays[r] })
+      r++
+    }
+    out.push({ kind: "event", key: group.key, group })
+  }
+  for (; r < relays.length; r++) out.push({ kind: "relay", key: `relay:${relays[r].key}`, relay: relays[r] })
+  return out
+}
+
+/** "12th": where the swim would have placed in last year's Nationals prelims, or null if unknown. */
+export function lastNationalsPlaceLabel(swim: Pick<QualifierRow, "lastNationalsPlace">): string | null {
+  return swim.lastNationalsPlace ? formatOrdinal(swim.lastNationalsPlace) : null
+}
+
+/** "’26": a year's last two digits, as the place column names last year's Nationals. */
+export function shortYear(year: number): string {
+  return `’${String(year).slice(-2)}`
+}
+
+/** The place column's name: "’26 Rank", for last year's Nationals swum in 2026. */
+export function lastNationalsRankLabel(year: number): string {
+  return `${shortYear(year)} Rank`
+}
+
+/** Explains the place column. */
+export function lastNationalsPlaceHint(year: number): string {
+  return `Where this time would have placed in the ${year} Nationals prelims`
+}
+
+/** A swim's hover-detail line for that place ("’26 Rank · 9th"), or none when unknown. */
+export function lastNationalsPlaceDetail(
+  swim: Pick<QualifierRow, "lastNationalsPlace">,
+  year: number | null
+): [string, string][] {
+  const place = lastNationalsPlaceLabel(swim)
+  return place && year ? [[lastNationalsRankLabel(year), place]] : []
+}
+
+/** Numbered events (the Nationals meet's order) first, by number; unnumbered ones tie. */
+export function compareEventNumbers(a: number | null | undefined, b: number | null | undefined): number {
+  if (a && b) return a - b
+  return Number(!a) - Number(!b)
 }
 
 export type QualifierGenderFilter = "all" | "M" | "F"

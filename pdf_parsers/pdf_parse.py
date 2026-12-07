@@ -105,6 +105,24 @@ RELAY_HEADER = re.compile(
     re.I,
 )
 
+# A page that continues an event repeats its header after the round: "Preliminaries ...
+# (#27 Women 4x100 Yard Free Relay)". A long one runs past its column's edge and is cut
+# ("Preliminaries ... (#27 Women 4x100 Yard Free"), losing the "Relay" that marks it.
+CONTINUED_EVENT_HEADER = re.compile(r"\.\.\.\s*\(\s*(?:#|Event\s+)(\d{1,3})[A-Z]?\b", re.I)
+
+
+def header_event_number(line: str) -> int | None:
+    """The event number on an event header ("#27 Women …", "Event 27 …") or on a page's
+    "Preliminaries ... (#27 …)" continuation of it."""
+    match = EVENT_NUMBER_HEADER.match(line) or CONTINUED_EVENT_HEADER.search(line)
+    return int(match.group(1)) if match else None
+
+
+def continues_event(line: str, number: int | None) -> bool:
+    """A "<round> ... (#N …" header continuing event N, even cut off at the column edge."""
+    match = CONTINUED_EVENT_HEADER.search(line)
+    return number is not None and match is not None and int(match.group(1)) == number
+
 # Combined results: A/B/C finals in one column, prelims in another.
 _ROUND_PRELIM_SECTION = re.compile(
     r"Preliminar(?:y|ies)\b|\bPrelims?\b|Prelim(?:s)?\s*Time|TeamPrelim",
@@ -1516,6 +1534,8 @@ def parse_text_lines(lines: list[str], course: str) -> list[dict]:
     pending_cumulative = False
     # Each individual event's number → (gender, event), to spot unlabeled lead-off events.
     individual_events: dict[int, tuple[str, str]] = {}
+    # The relay event being skipped, so a cut-off continuation of it stays skipped.
+    relay_number: int | None = None
 
     def attach_splits(tokens: list[str]) -> None:
         if not tokens or not last_result_indices:
@@ -1558,7 +1578,11 @@ def parse_text_lines(lines: list[str], course: str) -> list[dict]:
         if relay_header_match(stripped):
             flush_pending_splits()
             in_relay_section = True
+            relay_number = header_event_number(stripped)
             last_result_indices = []
+            continue
+
+        if in_relay_section and continues_event(stripped, relay_number):
             continue
 
         if LEAD_OFF_EVENT_HEADER.search(stripped) or DIVING_EVENT_HEADER.search(stripped):
@@ -1977,6 +2001,7 @@ def parse_relay_results(lines: list[str], course: str) -> list[dict[str, Any]]:
     current_event: str | None = None
     current_gender: str = ""
     current_round: str | None = None
+    current_number: int | None = None
     block: dict[str, Any] | None = None
 
     def flush_block() -> None:
@@ -2025,8 +2050,14 @@ def parse_relay_results(lines: list[str], course: str) -> list[dict[str, Any]]:
             flush_block()
             current_event = event
             current_gender = relay_gender_from_header(line)
+            current_number = header_event_number(line)
             if round_tag is None:
                 current_round = None
+            continue
+
+        # The same relay continued on a new page, its header cut off before "Relay".
+        if current_event and continues_event(line, current_number):
+            flush_block()
             continue
 
         # The team standings after the last event end any relay block — their
@@ -2846,17 +2877,27 @@ def strip_reaction_times(lines: list[str]) -> list[str]:
 _PLACE_TIME = re.compile(r"^\d{1,2}(?::\d{2})?\.\d{2}$|^\d{1,2}:\d{2}:\d{2}\.\d{2}$")
 
 
+def _time_hundredths(time: str) -> int:
+    """"1:02.33" → 6233, for ordering times."""
+    seconds = 0.0
+    for part in time.split(":"):
+        seconds = seconds * 60 + float(part)
+    return round(seconds * 100)
+
+
 def build_place_times(
     results: list[dict[str, Any]], relay_results: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Every event's champion, 8th and 24th place times across all teams (not just ours).
+    """Every event's champion, 8th, 16th and 24th place times across all teams (not just ours).
 
-    The champion is the finals winner (a timed final's when there are no finals); 8th and 24th
-    are prelims places — the times it took to make the A final and to make finals at all — or a
-    timed final's. Swim-offs don't count. One entry per gender + event (mixed relays under "X"),
-    left out when none of the three places parsed.
+    The champion is the finals winner (a timed final's when there are no finals); 8th, 16th and
+    24th are prelims places — the times it took to make the A, B and C finals — or a timed
+    final's. Swim-offs don't count. One entry per gender + event (mixed relays under "X"),
+    left out when none of the three places parsed. An individual event also keeps its whole field:
+    every placed time from that same round, fastest first, to rank other swims against.
     """
     rounds: dict[tuple[str, str, bool], dict[str, dict[int, str]]] = {}
+    fields: dict[tuple[str, str, bool], dict[str, list[str]]] = {}
     for row in [*results, *relay_results]:
         place = row.get("place")
         time = (row.get("time") or "").strip()
@@ -2871,6 +2912,7 @@ def build_place_times(
         key = ((row.get("gender") or "").strip().upper(), event, relay)
         # A tie keeps the first time printed at that place.
         rounds.setdefault(key, {}).setdefault(round_key, {}).setdefault(place, time)
+        fields.setdefault(key, {}).setdefault(round_key, []).append(time)
 
     out: list[dict[str, Any]] = []
     for (gender, event, relay), by_round in rounds.items():
@@ -2882,9 +2924,14 @@ def build_place_times(
             "relay": relay,
             "champion": finals.get(1),
             "eighth": cutoffs.get(8),
+            "sixteenth": cutoffs.get(16),
             "twentyFourth": cutoffs.get(24),
         }
-        if entry["champion"] or entry["eighth"] or entry["twentyFourth"]:
+        if not relay:
+            by_round_field = fields.get((gender, event, relay)) or {}
+            field = by_round_field.get("P") or by_round_field.get("T") or []
+            entry["field"] = sorted(field, key=_time_hundredths)
+        if entry["champion"] or entry["eighth"] or entry["sixteenth"] or entry["twentyFourth"]:
             out.append(entry)
     return out
 

@@ -5,6 +5,8 @@ import {
   isRecordGender,
   recordEventDef,
   RECORD_EVENTS,
+  topTimesEventDefs,
+  type TeamAllRecordHistoryResponse,
   type TeamRecordHistoryResponse,
   type TeamRecordRow,
   type TeamRecordsResponse,
@@ -84,6 +86,35 @@ export async function teamRecordHistory(gender: unknown, event: unknown): Promis
   })
   const links = await recordLinks(rows)
   return { records: rows.sort(compareRecordRows).map((row) => toRecordItem(row, links)) }
+}
+
+/**
+ * Every record event's history for women or men (the mixed relay included), in records-table order:
+ * each event's records newest first, the first one the current record. One query for the whole page.
+ */
+export async function teamAllRecordHistory(gender: unknown): Promise<TeamAllRecordHistoryResponse> {
+  if (gender !== "F" && gender !== "M") throw new RecordInputError("Unknown gender")
+  const [rows, lastSwimDate] = await Promise.all([
+    prisma.teamRecord.findMany({ where: { course: "SCY", dismissed: false, gender: { in: [gender, "X"] } } }),
+    latestRecordSwimDate(),
+  ])
+  const links = await recordLinks(rows)
+  const byKey = new Map<string, TeamRecord[]>()
+  for (const row of rows) {
+    const key = recordKey(row.gender, row.event)
+    byKey.set(key, [...(byKey.get(key) ?? []), row])
+  }
+  const events = topTimesEventDefs(gender).map((def) => ({
+    event: def.event,
+    label: def.label,
+    group: def.group,
+    relay: def.relay,
+    gender: def.gender,
+    records: (byKey.get(recordKey(def.gender, def.event)) ?? [])
+      .sort(compareRecordRows)
+      .map((row) => toRecordItem(row, links)),
+  }))
+  return { gender, events, lastSwimDate }
 }
 
 /**

@@ -115,6 +115,11 @@ EVENT_KEYWORDS = re.compile(
 
 # Trailing footnote markers from meet packets (*, ^, **, ***, †, etc.)
 EVENT_NAME_SUFFIX = re.compile(r"[\*^\†‡]+(?:\s*)$")
+# "(Prelim/Final)", "[Prelims & Finals]": a session label's note that it holds both rounds.
+BOTH_ROUNDS_SUFFIX = re.compile(
+    r"\s*[(\[]\s*(?:prelims?\s*[/&,]\s*finals?|finals?\s*[/&,]\s*prelims?|prelims?\s+(?:and|&)\s+finals?)\s*[)\]]\s*$",
+    re.IGNORECASE,
+)
 
 
 def _restore_spaces_in_event(name: str) -> str:
@@ -139,7 +144,10 @@ def _clean_session_label(label: str) -> str:
     cleaned = re.sub(r"^women['’]?s?\s+(.*?)\s+men['’]?s?$", r"\1", label, flags=re.IGNORECASE)
     cleaned = re.sub(r"^(women['’]?s?|men['’]?s?)\s+", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s+(women['’]?s?|men['’]?s?)$", "", cleaned, flags=re.IGNORECASE)
-    return cleaned.strip()
+    # A session holding both rounds says nothing by naming them: "Friday (Prelim/Final)" → "Friday".
+    # A single round ("Day 1 Prelims") stays, since it tells the sessions apart.
+    without_rounds = BOTH_ROUNDS_SUFFIX.sub("", cleaned).strip()
+    return (without_rounds or cleaned).strip()
 
 
 def _clean_event_name(name: str) -> str:

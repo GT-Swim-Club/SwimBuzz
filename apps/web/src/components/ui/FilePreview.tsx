@@ -378,6 +378,8 @@ export function FilePreviewDialog({
   } | null>(null)
   const kind = forcePdf ? "pdf" : getPreviewKind(url, title)
   const showingPdf = kind === "pdf"
+  // The header names the file as it downloads ("Results - CCS Nationals"), not just its label.
+  const headerTitle = downloadName?.trim() || title
 
   const fitZoomPercent =
     pageWidthAt100Percent && availableWidth
@@ -806,7 +808,7 @@ export function FilePreviewDialog({
       className="fixed inset-0 z-[60] flex flex-col bg-background/80 text-foreground"
       role="dialog"
       aria-modal="true"
-      aria-label={`${title} preview`}
+      aria-label={`${headerTitle} preview`}
     >
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 sm:px-4">
         <IconButton label="Close preview" hoverLabel="Close (Esc)" onClick={onClose}>
@@ -814,7 +816,7 @@ export function FilePreviewDialog({
         </IconButton>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-foreground">{title}</p>
+          <p className="truncate text-sm font-medium text-foreground">{headerTitle}</p>
           <p className="hidden text-xs text-foreground-tertiary sm:block">
             {showingPdf
               ? "PDF document"

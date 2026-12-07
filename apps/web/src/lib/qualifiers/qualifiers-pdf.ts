@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf"
 import { MEET_HEADER } from "@swimbuzz/shared"
 import { HELVETICA_CAP_HEIGHT } from "@/lib/meet/meet-pdf-details"
-import { pdfText } from "@/lib/meet/roster-summary-pdf"
+import { MEDIUM_CHAR_SPACE, MEDIUM_STROKE, pdfText } from "@/lib/meet/roster-summary-pdf"
 import { drawEventOrderTimesPdf } from "@/lib/meet/event-order-pdf"
 import type { EventOrderWithHeats } from "@/lib/meet/event-heats"
 import type { PlaceTimes } from "@/lib/meet/place-times"
@@ -14,21 +14,30 @@ export type QualifiersPdfRow = {
   eventNumber?: number | null
   time: string
   margin: string
+  /** "12th": where the time would have placed in last year's Nationals prelims ("" for a relay). */
+  place?: string | null
   meet: string
   date: string
+  /** A relay over its cut: the margin ("+0.45") in grey instead of the under-the-cut green. */
+  marginOver?: boolean
+  /** Cut short to fit the lead column instead of widening it (a relay's swimmers, by event). */
+  squeezeLead?: boolean
+  /** A second, grey line under the row from the lead on: a relay's four swimmers. */
+  subline?: string | null
 }
 
-/** An event (its swimmers, fastest first) or an athlete (their events). */
+/** An event (its swimmers, fastest first) or an athlete (their events): a group of rows. */
 export type QualifiersPdfSection = {
   title: string
-  /** The event's number at Nationals, as a gold badge before the title (an event's section). */
+  /** The event's number at Nationals, as a gold badge before the title (an event's group). */
   eventNumber?: number | null
-  meta: string
+  /** An event's cut ("25.99"), in grey after its name; athletes have none. */
+  meta?: string
   rows: QualifiersPdfRow[]
 }
 
 export type QualifiersPdfInput = {
-  /** "2027 Nationals Qualifiers" */
+  /** "2027 Nationals Events & Qualifiers" */
   title: string
   /** "Women · 12 qualifiers · 19 cuts" */
   details: string
@@ -37,10 +46,22 @@ export type QualifiersPdfInput = {
   emptyMessage: string
   /** The Nationals meet's order of events, drawn under the header before the qualifiers. */
   eventOrder?: EventOrderWithHeats | null
-  /** Last season's Nationals champion, 8th and 24th place times beside each event, by side. */
+  /** Last season's Nationals champion and 24th place times beside each event, by side (its 8th and 16th go unused). */
   placeTimes?: ((gender: "F" | "M", event: string) => PlaceTimes | null) | null
-  /** Where those times are from, over the order of events. */
-  placeTimesCaption?: string | null
+  /** This season's Nationals cut beside each event, by side. */
+  cutTime?: ((gender: "F" | "M", event: string) => string | null) | null
+  /** Where those times are from ("2026 Nationals"): the footnote, with a "*", to their heads' "*". */
+  placeTimesNote?: string | null
+  /** The place column's label ("’26 Rank"), with the others atop each page's table. */
+  rankLabel?: string | null
+  /** Where the places are from ("2026 Nationals Prelims"): the qualifier pages' footnote to a "*" on the rank label. */
+  rankNote?: string | null
+  /** The Nationals meet's icon as a square PNG (logo fitted whole), beside the header; null for none. */
+  iconPng?: Uint8Array | null
+  /** The first column's label, naming the groups: "Athlete" or "Event". */
+  groupLabel: string
+  /** The second column's label, naming the rows: "Event" or "Athlete". */
+  leadLabel: string
 }
 
 type RGB = [number, number, number]
@@ -53,10 +74,10 @@ const INK: RGB = [31, 31, 31]
 const INK_SECONDARY: RGB = [89, 89, 89]
 const INK_TERTIARY: RGB = [140, 140, 140]
 const BORDER: RGB = [234, 234, 234]
+/** --brand-color-primary-border: the rule between groups, a step up from the rows' BORDER. */
+const GROUP_RULE: RGB = [217, 213, 202]
 /** --brand-color-success-text: the margin under the cut, green like the page. */
 const SUCCESS: RGB = [21, 128, 61]
-/** A section's heading band: --brand-color-fill-secondary at 60% on white, like the list header. */
-const HEADER_BG: RGB = [246, 246, 246]
 
 /** CSS px → PDF pt at 96dpi. */
 const px = (n: number) => n * 0.75
@@ -72,36 +93,43 @@ const M = {
   detailsSize: px(15),
   titleGapAbove: TITLE_SIZE * MEET_HEADER.gapAboveTitle,
   titleGapBelow: TITLE_SIZE * MEET_HEADER.gapBelowTitle,
+  iconGap: TITLE_SIZE * MEET_HEADER.iconGap,
+  iconOvershoot: TITLE_SIZE * MEET_HEADER.iconOvershoot,
   headerGap: px(20),
-  sectionGap: px(12),
-  sectionHeight: px(28),
-  sectionTitleSize: px(13),
-  sectionMetaSize: px(11),
-  sectionMetaGap: px(10),
-  rowHeight: px(22),
-  textSize: px(11.5),
-  cellPadX: px(8),
-  timeWidth: px(72),
-  marginWidth: px(80),
-  dateWidth: px(96),
-  leadMin: px(130),
+  /** Extra room between the header and the order of events under it. */
+  orderGapAbove: px(14),
+  /** A table row, an athlete's event (or an event's athlete); tight, so more fit a page. */
+  rowHeight: px(21.5),
+  /** A relay's swimmers, on a line of their own under its row. */
+  sublineHeight: px(12.5),
+  sublineSize: px(10.25),
+  textSize: px(12),
+  /** The least room between two columns; the page's spare width widens every gap alike. */
+  columnGap: px(16),
+  /** Past these the group's name and the lead are cut short; the meet is cut down to meetMin first. */
+  groupMax: px(220),
   leadMax: px(220),
-  radius: px(6),
-  /** Event number badges, like the roster summary PDF's: a heading's, then a row's. */
-  sectionBadgeSize: px(20),
-  sectionBadgeTextSize: px(10),
-  rowBadgeSize: px(16),
-  rowBadgeTextSize: px(8.5),
+  meetMin: px(110),
+  /** Between an event's name and its cut. */
+  metaGap: px(8),
+  /** The column labels atop each page's table, in small grey caps. */
+  labelRowHeight: px(23),
+  columnLabelSize: px(9.25),
+  columnLabelCharSpace: px(0.6),
+  /** Event number badges, like the roster summary PDF's, sized to fit a row. */
+  badgeSize: px(15.75),
+  badgeTextSize: px(8.25),
   badgeGap: px(6),
   footerSize: px(10),
 }
 
 /**
- * Nationals qualifiers as a Letter PDF, matching the page's view: a section per event (its
- * qualifiers fastest first) or per athlete (their cuts), each swim's time, margin under the cut,
- * meet and date in columns, unlabeled, after the Nationals order of events when the season has one.
- * Sections run down the pages, and a section that breaks across
- * pages carries its heading over with "(cont.)".
+ * Nationals qualifiers as a Letter PDF, matching the page's view: one table, after the Nationals
+ * order of events when the season has one, grouped per athlete (their cuts) or per event (its
+ * qualifiers fastest first). The group's name sits in the first column on its first row, then each
+ * swim's event (or athlete), time, margin under the cut, last year's rank, meet and date, under
+ * labels atop each page. A group stays on one page unless it's taller than a page, when it carries
+ * its name over with "(cont.)".
  */
 export function buildQualifiersPdf(input: QualifiersPdfInput): jsPDF {
   const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait" })
@@ -128,7 +156,8 @@ export function buildQualifiersPdf(input: QualifiersPdfInput): jsPDF {
   function fit(raw: string, maxWidth: number, charSpace = 0): string {
     const text = pdfText(raw)
     const width = (value: string) => doc.getTextWidth(value) + Math.max(0, value.length - 1) * charSpace
-    if (width(text) <= maxWidth) return text
+    // A hair of slack: columns sized exactly to their widest entry lose a little to rounding.
+    if (width(text) <= maxWidth + 0.01) return text
     let cut = text
     while (cut.length > 0 && width(`${cut}…`) > maxWidth) cut = cut.slice(0, -1)
     return `${cut.trimEnd()}…`
@@ -150,51 +179,136 @@ export function buildQualifiersPdf(input: QualifiersPdfInput): jsPDF {
     return width
   }
 
-  /** Room a row's badge takes before its lead text. */
-  const rowBadgeRoom = (row: QualifiersPdfRow) => (row.eventNumber ? M.rowBadgeSize + M.badgeGap : 0)
+  /** Room a badge takes before the text after it. */
+  const badgeRoom = (eventNumber: number | null | undefined) => (eventNumber ? M.badgeSize + M.badgeGap : 0)
 
-  // ---- columns: the lead as wide as its longest entry (within limits), the meet takes the rest ----
+  /** Regular Helvetica stroked a touch, to read as a medium weight; the group's name. */
+  const mediumWidth = (value: string) => doc.getTextWidth(value) + value.length * MEDIUM_CHAR_SPACE
+  function drawMedium(value: string, x: number, baseline: number) {
+    doc.setDrawColor(...INK)
+    doc.setLineWidth(MEDIUM_STROKE)
+    doc.text(value, x, baseline, { renderingMode: "fillThenStroke", charSpace: MEDIUM_CHAR_SPACE })
+  }
 
+  // ---- columns: each as wide as its widest entry or label, the room left spread between them ----
+
+  const allRows = input.sections.flatMap((section) => section.rows)
+  // The rows the lead column is sized to: a squeezed lead is cut to fit rather than widen it.
+  const sizingRows = allRows.filter((row) => !row.squeezeLead)
+  // Last year's Nationals place after the margin, when any row has one.
+  const showPlace = allRows.some((row) => row.place)
+  const rankHead = (input.rankLabel || "Rank") + (input.rankNote ? "*" : "")
+  const labelWidth = (text: string) => {
+    setType("bold", M.columnLabelSize)
+    const label = pdfText(text.toUpperCase())
+    return doc.getTextWidth(label) + Math.max(0, label.length - 1) * M.columnLabelCharSpace
+  }
+  const widest = (label: string, values: string[], style: "normal" | "bold" = "normal", extra: number[] = []) => {
+    const labelRoom = labelWidth(label)
+    setType(style, M.textSize)
+    return Math.max(labelRoom, ...values.map((value, i) => doc.getTextWidth(pdfText(value)) + (extra[i] ?? 0)))
+  }
   setType("normal", M.textSize)
-  const widestLead = Math.max(
-    0,
-    ...input.sections.flatMap((section) =>
-      section.rows.map((row) => doc.getTextWidth(pdfText(row.lead)) + rowBadgeRoom(row))
-    )
-  )
-  const leadWidth = Math.min(M.leadMax, Math.max(M.leadMin, widestLead + M.cellPadX * 2))
-  const timeX = left + leadWidth
-  const marginX = timeX + M.timeWidth
-  const meetX = marginX + M.marginWidth
-  const dateX = right - M.dateWidth
-  const meetWidth = dateX - meetX
+  const groupWidths = input.sections.map((section) => {
+    const meta = section.meta ? M.metaGap + doc.getTextWidth(pdfText(section.meta)) : 0
+    return badgeRoom(section.eventNumber) + mediumWidth(pdfText(section.title)) + meta
+  })
+  const columns = {
+    group: Math.min(M.groupMax, Math.max(labelWidth(input.groupLabel), ...groupWidths)),
+    lead: Math.min(
+      M.leadMax,
+      widest(
+        input.leadLabel,
+        sizingRows.map((row) => row.lead),
+        "normal",
+        sizingRows.map((row) => badgeRoom(row.eventNumber))
+      )
+    ),
+    time: widest("Time", allRows.map((row) => row.time), "bold"),
+    margin: widest("Margin", allRows.map((row) => row.margin)),
+    place: showPlace ? widest(rankHead, allRows.map((row) => row.place || "—")) : 0,
+    meet: widest("Meet", allRows.map((row) => row.meet)),
+    date: widest("Date", allRows.map((row) => row.date)),
+  }
+  const gapCount = showPlace ? 6 : 5
+  let slack = right - left - Object.values(columns).reduce((sum, width) => sum + width, 0) - gapCount * M.columnGap
+  if (slack < 0) {
+    // Too wide: the meet gives up room first, then the group and lead share the rest (cut short).
+    const meetGive = Math.min(-slack, Math.max(0, columns.meet - M.meetMin))
+    columns.meet -= meetGive
+    slack += meetGive
+    if (slack < 0) {
+      const both = columns.group + columns.lead
+      columns.group += (slack * columns.group) / both
+      columns.lead += (slack * columns.lead) / both
+      slack = 0
+    }
+  }
+  // The room left widens every gap alike, so the date ends at the right edge and no one gap opens wide.
+  const gap = M.columnGap + slack / gapCount
+  const leadX = left + columns.group + gap
+  const timeX = leadX + columns.lead + gap
+  const marginX = timeX + columns.time + gap
+  const placeX = marginX + columns.margin + gap
+  const meetX = placeX + (showPlace ? columns.place + gap : 0)
+  const dateX = meetX + columns.meet + gap
 
   // ---- header (first page only) ----
 
+  // Like the meet PDFs' headers: the meet's icon spans the eyebrow's capitals to the details'
+  // baseline, reaching a little past both, with the text beside it.
+  let textX = left
+  if (input.iconPng) {
+    const headerHeight =
+      M.eyebrowSize * HELVETICA_CAP_HEIGHT +
+      M.titleGapAbove +
+      M.titleSize * HELVETICA_CAP_HEIGHT +
+      M.titleGapBelow +
+      M.detailsSize * HELVETICA_CAP_HEIGHT
+    const iconSize = headerHeight + M.iconOvershoot * 2
+    try {
+      doc.addImage(input.iconPng, "PNG", left, M.margin - M.iconOvershoot, iconSize, iconSize)
+      textX = left + iconSize + M.iconGap
+    } catch {
+      // Unreadable image: leave the icon out.
+    }
+  }
   setType("bold", M.eyebrowSize, ACCENT)
   let baseline = M.margin + M.eyebrowSize * HELVETICA_CAP_HEIGHT
-  doc.text(EYEBROW.toUpperCase(), left, baseline, { charSpace: M.eyebrowCharSpace })
+  doc.text(EYEBROW.toUpperCase(), textX, baseline, { charSpace: M.eyebrowCharSpace })
   setType("bold", M.titleSize)
   baseline += M.titleGapAbove + M.titleSize * HELVETICA_CAP_HEIGHT
-  doc.text(fit(input.title, right - left), left, baseline)
+  doc.text(fit(input.title, right - textX), textX, baseline)
   setType("normal", M.detailsSize, INK_SECONDARY)
   baseline += M.titleGapBelow + M.detailsSize * HELVETICA_CAP_HEIGHT
-  doc.text(fit(input.details, right - left), left, baseline)
+  doc.text(fit(input.details, right - textX), textX, baseline)
   let y = baseline + M.headerGap
 
   // The Nationals order of events, a session per row with last year's times, before the qualifiers.
+  /** The pages the order of events reaches, whose footers explain its heads' "*". */
+  let notePages = 0
+  /** The pages the order of events has to itself, before the qualifiers'. */
+  let orderPages = 0
+  let orderDrawn = false
   if (input.eventOrder) {
+    const orderTop = y + M.orderGapAbove
     const bottom = drawEventOrderTimesPdf(doc, input.eventOrder, {
-      top: y,
+      top: orderTop,
       pageLeft: left,
       pageRight: right,
       contentBottom,
       pageTop: M.margin,
       fit,
       placeTimes: input.placeTimes,
-      caption: input.placeTimesCaption,
+      cutTime: input.cutTime,
+      markPlaceTimes: Boolean(input.placeTimesNote),
     })
-    if (bottom !== y) y = bottom + M.headerGap
+    if (bottom !== orderTop) {
+      orderDrawn = true
+      y = bottom + M.headerGap
+      orderPages = doc.getNumberOfPages()
+      if (input.placeTimesNote) notePages = orderPages
+    }
   }
 
   if (input.sections.length === 0) {
@@ -204,69 +318,114 @@ export function buildQualifiersPdf(input: QualifiersPdfInput): jsPDF {
     return doc
   }
 
+  // Whether the table's last line is the labels' rule, which tops the next group in place of its own.
+  let afterLabels = true
+
   function newPage() {
     doc.addPage()
     y = M.margin
+    drawColumnLabels()
   }
 
-  function drawSectionHeading(section: QualifiersPdfSection, continued: boolean) {
-    doc.setFillColor(...HEADER_BG)
-    doc.roundedRect(left, y, right - left, M.sectionHeight, M.radius, M.radius, "F")
-    // The title on the left, its meta ("25.99 · 5 qualifiers") at the band's right edge.
-    setType("normal", M.sectionMetaSize, INK_SECONDARY)
-    const meta = pdfText(section.meta)
-    const metaWidth = doc.getTextWidth(meta)
-    doc.text(meta, right - M.cellPadX, baselineIn(y, M.sectionHeight, M.sectionMetaSize), { align: "right" })
-    let titleX = left + M.cellPadX
-    if (section.eventNumber) {
-      titleX +=
-        badge(section.eventNumber, titleX, y, M.sectionHeight, M.sectionBadgeSize, M.sectionBadgeTextSize) +
-        M.badgeGap
-    }
-    setType("bold", M.sectionTitleSize)
-    const title = fit(
-      continued ? `${section.title} (cont.)` : section.title,
-      right - titleX - metaWidth - M.sectionMetaGap - M.cellPadX
-    )
-    doc.text(title, titleX, baselineIn(y, M.sectionHeight, M.sectionTitleSize))
-    y += M.sectionHeight
+  /** The columns' labels in small grey caps over a rule, atop each page's table. */
+  function drawColumnLabels() {
+    const baseline = baselineIn(y, M.labelRowHeight, M.columnLabelSize)
+    setType("bold", M.columnLabelSize, INK_TERTIARY)
+    const label = (text: string, x: number, width: number) =>
+      doc.text(fit(text.toUpperCase(), width, M.columnLabelCharSpace), x, baseline, {
+        charSpace: M.columnLabelCharSpace,
+      })
+    label(input.groupLabel, left, columns.group)
+    label(input.leadLabel, leadX, columns.lead)
+    label("Time", timeX, columns.time)
+    label("Margin", marginX, columns.margin)
+    if (showPlace) label(rankHead, placeX, columns.place)
+    label("Meet", meetX, columns.meet)
+    label("Date", dateX, columns.date)
+    y += M.labelRowHeight
+    doc.setDrawColor(...BORDER)
+    doc.setLineWidth(0.75)
+    doc.line(left, y, right, y)
+    afterLabels = true
   }
 
-  function drawRow(row: QualifiersPdfRow, last: boolean) {
+  /**
+   * The group's name in the first column, on its first row on the page: an athlete's name, or an
+   * event's badge, name and cut. Carried over to a new page, the name ends in "(cont.)" instead of
+   * the cut, after a long name cut short so it always shows.
+   */
+  function drawGroupName(section: QualifiersPdfSection, continued: boolean) {
     const at = baselineIn(y, M.rowHeight, M.textSize)
-    let leadX = left + M.cellPadX
-    if (row.eventNumber) {
-      leadX += badge(row.eventNumber, leadX, y, M.rowHeight, M.rowBadgeSize, M.rowBadgeTextSize) + M.badgeGap
-    }
+    let x = left
+    if (section.eventNumber) x += badge(section.eventNumber, x, y, M.rowHeight, M.badgeSize, M.badgeTextSize) + M.badgeGap
     setType("normal", M.textSize)
-    doc.text(fit(row.lead, left + leadWidth - M.cellPadX - leadX), leadX, at)
-    setType("bold", M.textSize)
-    doc.text(fit(row.time, M.timeWidth - M.cellPadX * 2), timeX + M.cellPadX, at)
-    setType("normal", M.textSize, SUCCESS)
-    doc.text(fit(row.margin, M.marginWidth - M.cellPadX * 2), marginX + M.cellPadX, at)
-    setType("normal", M.textSize, INK_SECONDARY)
-    doc.text(fit(row.meet, meetWidth - M.cellPadX * 2), meetX + M.cellPadX, at)
-    doc.text(fit(row.date, M.dateWidth - M.cellPadX * 2), dateX + M.cellPadX, at)
-    y += M.rowHeight
-    if (!last) {
-      doc.setLineWidth(0.5)
-      doc.setDrawColor(...BORDER)
-      doc.line(left + M.cellPadX, y, right - M.cellPadX, y)
+    const after = pdfText(continued ? " (cont.)" : section.meta ? ` ${section.meta}` : "")
+    const afterWidth = doc.getTextWidth(after) + (!continued && section.meta ? M.metaGap - doc.getTextWidth(" ") : 0)
+    const name = fit(section.title, left + columns.group - x - afterWidth, MEDIUM_CHAR_SPACE)
+    drawMedium(name, x, at)
+    if (after) {
+      setType("normal", M.textSize, INK_SECONDARY)
+      doc.text(after.trimStart(), x + mediumWidth(name) + (continued ? doc.getTextWidth(" ") : M.metaGap), at)
     }
   }
 
-  input.sections.forEach((section, index) => {
-    if (index > 0) y += M.sectionGap
-    // Keep a heading with at least its first row.
-    if (y + M.sectionHeight + M.rowHeight > contentBottom) newPage()
-    drawSectionHeading(section, false)
+  /** A row's height: a relay's swimmers line makes it taller. */
+  const rowHeight = (row: QualifiersPdfRow | undefined) => M.rowHeight + (row?.subline ? M.sublineHeight : 0)
+
+  function drawRow(row: QualifiersPdfRow) {
+    const at = baselineIn(y, M.rowHeight, M.textSize)
+    const top = y
+    let x = leadX
+    if (row.eventNumber) x += badge(row.eventNumber, x, y, M.rowHeight, M.badgeSize, M.badgeTextSize) + M.badgeGap
+    setType("normal", M.textSize)
+    doc.text(fit(row.lead, leadX + columns.lead - x), x, at)
+    setType("bold", M.textSize)
+    doc.text(fit(row.time, columns.time), timeX, at)
+    setType("normal", M.textSize, row.marginOver ? INK_TERTIARY : SUCCESS)
+    doc.text(fit(row.margin, columns.margin), marginX, at)
+    setType("normal", M.textSize, INK_SECONDARY)
+    // No place known: "—"; a row that never has one (a relay) passes "" and leaves it blank.
+    if (showPlace) doc.text(fit(row.place ?? "—", columns.place), placeX, at)
+    doc.text(fit(row.meet, columns.meet), meetX, at)
+    doc.text(fit(row.date, columns.date), dateX, at)
+    if (row.subline) {
+      setType("normal", M.sublineSize, INK_TERTIARY)
+      doc.text(fit(row.subline, right - leadX), leadX, top + M.rowHeight + M.sublineSize * 0.55)
+    }
+    y += rowHeight(row)
+  }
+
+  // The order of events has the first page (or pages) to itself: the qualifiers start on a fresh one.
+  if (orderDrawn) newPage()
+  else drawColumnLabels()
+  input.sections.forEach((section) => {
+    // Keep a group on one page: one that doesn't fit what's left starts the next page. Only a
+    // group taller than a whole page breaks, keeping its name with at least its first row.
+    const height = section.rows.reduce((sum, row) => sum + rowHeight(row), 0)
+    const fitsOnAPage = M.margin + M.labelRowHeight + height <= contentBottom
+    if (y + (fitsOnAPage ? height : rowHeight(section.rows[0])) > contentBottom) newPage()
+    // A darker rule between groups; the labels' rule already tops a page's first.
+    if (!afterLabels) {
+      doc.setDrawColor(...GROUP_RULE)
+      doc.setLineWidth(0.75)
+      doc.line(left, y, right, y)
+    }
+    drawGroupName(section, false)
     section.rows.forEach((row, rowIndex) => {
-      if (y + M.rowHeight > contentBottom) {
-        newPage()
-        drawSectionHeading(section, true)
+      if (rowIndex > 0) {
+        if (y + rowHeight(row) > contentBottom) {
+          newPage()
+          drawGroupName(section, true)
+        } else {
+          // Rows within a group are ruled from the lead on, leaving the group's name column open.
+          doc.setDrawColor(...BORDER)
+          doc.setLineWidth(0.5)
+          doc.line(leadX, y, right, y)
+        }
       }
-      drawRow(row, rowIndex === section.rows.length - 1)
+      drawRow(row)
     })
+    afterLabels = false
   })
 
   drawFooters()
@@ -277,8 +436,22 @@ export function buildQualifiersPdf(input: QualifiersPdfInput): jsPDF {
     for (let page = 1; page <= pages; page++) {
       doc.setPage(page)
       setType("normal", M.footerSize, INK_TERTIARY)
-      doc.text(fit(`${input.title} · ${input.details}`, right - left - px(80)), left, footerBaseline)
-      doc.text(`${page} / ${pages}`, right, footerBaseline, { align: "right" })
+      const pageLabel = `${page} / ${pages}`
+      doc.text(pageLabel, right, footerBaseline, { align: "right" })
+      let rightEdge = right - doc.getTextWidth(pageLabel)
+      // The order of events' pages explain its heads' "*"; the qualifiers' explain the rank label's.
+      const note =
+        input.placeTimesNote && page <= notePages
+          ? input.placeTimesNote
+          : input.rankNote && showPlace && page > orderPages
+            ? input.rankNote
+            : null
+      if (note) {
+        rightEdge -= px(16)
+        doc.text(`*${note}`, rightEdge, footerBaseline, { align: "right" })
+        rightEdge -= doc.getTextWidth(`*${note}`)
+      }
+      doc.text(fit(input.title, rightEdge - left - px(16)), left, footerBaseline)
     }
   }
 }

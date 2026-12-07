@@ -7,14 +7,16 @@ import { formatSeasonLabel } from "@swimbuzz/shared"
 import FluidToolbar from "@/components/ui/FluidToolbar"
 import ToolbarSelect from "@/components/ui/ToolbarSelect"
 import { ListLayoutToggle, useListLayout } from "@/components/ui/ListLayout"
-import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS } from "@/components/ui/JumpRail"
+import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS, type JumpRailItem } from "@/components/ui/JumpRail"
 import type { QualifierAthlete } from "@/lib/qualifiers/nationals-qualifiers"
 import {
+  eventGroupTitle,
   parseQualifierGender,
   selectQualifierView,
   type QualifierGenderFilter,
 } from "@/lib/qualifiers/qualifier-events"
-import StandardsTableModal from "./StandardsTableModal"
+import type { EventsAndCuts } from "@/lib/qualifiers/events-and-cuts"
+import EventsAndCutsModal from "./EventsAndCutsModal"
 import ShareQualifiersButton from "./ShareQualifiersButton"
 import UploadStandardsButton from "./UploadStandardsButton"
 import NationalsMeetSelect from "./NationalsMeetSelect"
@@ -46,20 +48,26 @@ export default function QualifiersView({
   season,
   seasons,
   standards,
+  eventsAndCuts,
   qualifiers,
   eventRank,
   nationalsMeetId,
+  lastNationalsYear,
   meetOptions,
   currentAthleteId,
   isCoach,
 }: {
   season: string
   seasons: string[]
-  standards: { yearLabel: string | null; sourceUrl: string | null; course: string } | null
+  standards: { course: string } | null
+  /** The Events & Cuts modal's tables; null with neither standards nor a Nationals order of events. */
+  eventsAndCuts: EventsAndCuts | null
   qualifiers: QualifierAthlete[]
   eventRank: Record<string, number>
   /** The meet linked as the season's Nationals (numbers the events). */
   nationalsMeetId: string | null
+  /** The year of last season's Nationals that each swim's rank is against, if known. */
+  lastNationalsYear: number | null
   /** Staff only: the season's meets, to pick its Nationals from. */
   meetOptions: { id: string; name: string }[]
   currentAthleteId: string | null
@@ -94,6 +102,7 @@ export default function QualifiersView({
 
   const view = selectQualifierView(qualifiers, { gender, query, byEvent, eventRank })
   const { base, eventGroups } = view
+  const eventItems = eventGroups.map((group) => ({ kind: "event" as const, key: group.key, group }))
   // Alphabetical from the server, with you first — the same order in both layouts.
   const athletes = [...view.athletes].sort(
     (a, b) => Number(b.athleteId === currentAthleteId) - Number(a.athleteId === currentAthleteId)
@@ -110,15 +119,31 @@ export default function QualifiersView({
     if (![...anchorIds.values()].includes(id)) anchorIds.set(athlete.athleteId, id)
   }
   const railTargets = new Set(anchorIds.values())
-  const railItems = JUMP_RAIL_LETTERS.map((letter) => ({
+  const letterItems: JumpRailItem[] = JUMP_RAIL_LETTERS.map((letter) => ({
     key: letter,
     label: letter,
     targetId: railTargets.has(`qualifiers-${letter}`) ? `qualifiers-${letter}` : undefined,
   }))
 
+  // By event, a number per numbered event listed (as on a meet's roster summary), each pointing at
+  // its event's section or card.
+  const eventAnchorIds = new Map<string, string>()
+  const numberItems: JumpRailItem[] = []
+  for (const { key, group } of eventItems) {
+    if (!group.eventNumber) continue
+    const number = String(group.eventNumber)
+    if (numberItems.some((item) => item.key === number)) continue
+    const targetId = `qualifiers-event-${number}`
+    eventAnchorIds.set(key, targetId)
+    const title = eventGroupTitle(group, gender === "all")
+    numberItems.push({ key: number, label: number, ariaLabel: `Event ${number}, ${title}`, hoverLabel: title, targetId })
+  }
+  numberItems.sort((a, b) => Number(a.key) - Number(b.key))
+  const railItems = byEvent ? numberItems : letterItems
+
   const genderNoun = gender === "F" ? "women " : gender === "M" ? "men " : ""
   const placeholder = `Search ${base.length} ${genderNoun}qualifier${base.length === 1 ? "" : "s"}…`
-  const isEmpty = byEvent ? eventGroups.length === 0 : athletes.length === 0
+  const isEmpty = byEvent ? eventItems.length === 0 : athletes.length === 0
   const showGender = gender === "all"
 
 
@@ -148,15 +173,23 @@ export default function QualifiersView({
   } else if (byEvent) {
     content =
       layout === "list" ? (
-        <QualifierEventList groups={eventGroups} splitGender={showGender} currentAthleteId={currentAthleteId} />
+        <QualifierEventList
+          items={eventItems}
+          anchorIds={eventAnchorIds}
+          splitGender={showGender}
+          currentAthleteId={currentAthleteId}
+          lastNationalsYear={lastNationalsYear}
+        />
       ) : (
         <div className={galleryGridClass}>
-          {eventGroups.map((group) => (
+          {eventItems.map((item) => (
             <QualifierEventCard
-              key={group.key}
-              group={group}
+              key={item.key}
+              anchorId={eventAnchorIds.get(item.key)}
+              group={item.group}
               splitGender={showGender}
               currentAthleteId={currentAthleteId}
+              lastNationalsYear={lastNationalsYear}
             />
           ))}
         </div>
@@ -167,8 +200,8 @@ export default function QualifiersView({
         <QualifiersList
           qualifiers={athletes}
           currentAthleteId={currentAthleteId}
-          showGender={showGender}
           anchorIds={anchorIds}
+          lastNationalsYear={lastNationalsYear}
         />
       ) : (
         <div className={galleryGridClass}>
@@ -179,6 +212,7 @@ export default function QualifiersView({
               isMe={athlete.athleteId === currentAthleteId}
               showGender={showGender}
               anchorId={anchorIds.get(athlete.athleteId)}
+              lastNationalsYear={lastNationalsYear}
             />
           ))}
         </div>
@@ -194,9 +228,7 @@ export default function QualifiersView({
         shallow
         controls={
           <>
-            {standards?.sourceUrl ? (
-              <StandardsTableModal yearLabel={standards.yearLabel} sourceUrl={standards.sourceUrl} />
-            ) : null}
+            {eventsAndCuts ? <EventsAndCutsModal data={eventsAndCuts} /> : null}
             <ToolbarSelect
               label="Gender"
               icon="roster"
@@ -245,12 +277,13 @@ export default function QualifiersView({
           </>
         }
       />
-      {standards && !isEmpty && !byEvent ? (
-        // The A–Z rail sits just right of the qualifiers, out in the page's right margin as far as
-        // it fits (see JumpRail), as on the roster — keep in step with QualifiersSkeleton.
+      {standards && !isEmpty && railItems.some((item) => item.targetId) ? (
+        // The rail (A–Z by athlete, event numbers by event) sits just right of the qualifiers, out
+        // in the page's right margin as far as it fits (see JumpRail), as on the roster and a meet's
+        // roster summary — keep in step with QualifiersSkeleton.
         <div className={JUMP_RAIL_LAYOUT_CLASS}>
           <div className="min-w-0 flex-1">{content}</div>
-          <JumpRail label="Jump to letter" items={railItems} />
+          <JumpRail label={byEvent ? "Jump to event" : "Jump to letter"} items={railItems} />
         </div>
       ) : (
         content

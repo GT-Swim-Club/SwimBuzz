@@ -1,11 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import {
   isTopTimesMode,
   MANUAL_RECORD_MARK,
   MANUAL_RECORD_NOTE,
+  RECORD_EVENTS,
   type RecordEventDef,
   type RecordGender,
   type TeamRecordsResponse,
@@ -14,16 +15,24 @@ import {
 import { SegmentedToggle, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
 import RecordsTable from "./RecordsTable"
 import RecordsList from "./RecordsList"
-import RecordHistoryModal from "./RecordHistoryModal"
+import RecordHistoryBoard, { recordHistoryCardId, useAllRecordHistory } from "./RecordHistoryBoard"
 import ShareRecordsButton from "./ShareRecordsButton"
 import TopTimesBoard, { useAllTopTimes } from "./TopTimesBoard"
 
-type PageView = "records" | "top"
+type PageView = "records" | "top" | "history"
 
 const VIEWS: Array<{ value: PageView; label: string }> = [
   { value: "records", label: "Records" },
   { value: "top", label: "Top 10" },
+  { value: "history", label: "History" },
 ]
+
+function pageView(value: string | null): PageView {
+  return value === "top" || value === "history" ? value : "records"
+}
+
+/** How long a card jumped to from the records view stays outlined. */
+const HIGHLIGHT_MS = 1600
 
 const GENDERS = [
   { value: "F", label: "Women" },
@@ -34,8 +43,6 @@ const MODES: Array<{ value: TopTimesMode; label: string }> = [
   { value: "performers", label: "Performers" },
   { value: "performances", label: "Performances" },
 ]
-
-type ModalTarget = { def: RecordEventDef; gender: RecordGender }
 
 /** What the gold "*" on a time means ("*Unverified"), beside the share button. */
 function UnverifiedNote() {
@@ -49,29 +56,79 @@ function UnverifiedNote() {
 
 /**
  * The records page: the club's records sheet (Women's · Event · Men's) on wide screens, one gender
- * at a time on phones — or, under Top 10, every event's top 10 for one gender as cards. Records come
- * only from imported meet results and the records sheet, so the page is read-only; an event's name
- * opens its record history. The view, gender and mode live in the URL (?view=top&gender=M&mode=performances).
+ * at a time on phones — or, under Top 10, every event's top 10 for one gender as cards, or under
+ * History, every event's records newest first as cards. Records come only from imported meet results
+ * and the records sheet, so the page is read-only; an event's name jumps to its history card. The
+ * view, gender, mode and jumped-to event live in the URL
+ * (?view=top&gender=M&mode=performances, ?view=history&event=50%20Freestyle).
  */
 export default function RecordsView({ initial }: { initial: TeamRecordsResponse }) {
   const searchParams = useSearchParams()
-  const view: PageView = searchParams.get("view") === "top" ? "top" : "records"
+  const view = pageView(searchParams.get("view"))
   const gender: "F" | "M" = searchParams.get("gender") === "M" ? "M" : "F"
   const modeParam = searchParams.get("mode")
   const mode: TopTimesMode = isTopTimesMode(modeParam) ? modeParam : "performers"
-  const [modal, setModal] = useState<ModalTarget | null>(null)
+  // The history card to scroll to: its event's label ("50 Freestyle", "Mixed 200 Free Relay").
+  const eventParam = searchParams.get("event")
   const topTimes = useAllTopTimes(gender, mode, view === "top")
+  const history = useAllRecordHistory(gender, view === "history")
+  const scrolledRef = useRef<string | null>(null)
 
   /** Defaults drop out of the URL, so the plain records page stays /records. */
-  function setParam(key: "view" | "gender" | "mode", value: string, fallback: string) {
+  function writeParams(changes: Array<[key: "view" | "gender" | "mode" | "event", value: string | null]>, push = false) {
     const params = new URLSearchParams(searchParams.toString())
-    if (value === fallback) params.delete(key)
-    else params.set(key, value)
+    for (const [key, value] of changes) {
+      if (value === null) params.delete(key)
+      else params.set(key, value)
+    }
     const query = params.toString()
-    window.history.replaceState(null, "", query ? `/records?${query}` : "/records")
+    const url = query ? `/records?${query}` : "/records"
+    if (push) window.history.pushState(null, "", url)
+    else window.history.replaceState(null, "", url)
   }
 
-  const openHistory = (def: RecordEventDef, recordGender: RecordGender) => setModal({ def, gender: recordGender })
+  function setParam(key: "view" | "gender" | "mode", value: string, fallback: string) {
+    // A jumped-to event only matters until the view or gender changes.
+    writeParams([
+      [key, value === fallback ? null : value],
+      ...(key === "mode" ? [] : [["event", null] as ["event", null]]),
+    ])
+  }
+
+  /** An event's name in the records view: its history card, in History (Back returns to the records). */
+  function openHistory(def: RecordEventDef, recordGender: RecordGender) {
+    const nextGender = recordGender === "X" ? gender : recordGender
+    writeParams(
+      [
+        ["view", "history"],
+        ["gender", nextGender === "F" ? null : nextGender],
+        ["event", def.label],
+      ],
+      true
+    )
+  }
+
+  // Once History has loaded, scroll the jumped-to card into view (once per jump) and outline it briefly.
+  const target = view === "history" && eventParam ? RECORD_EVENTS.find((def) => def.label === eventParam) : undefined
+  const targetId = target ? recordHistoryCardId(target.genders.includes("X") ? "X" : gender, target.event) : null
+  useEffect(() => {
+    if (view !== "history") {
+      scrolledRef.current = null
+      return
+    }
+    if (!targetId || !history.data || scrolledRef.current === targetId) return
+    scrolledRef.current = targetId
+    const card = document.getElementById(targetId)
+    if (!card) return
+    card.scrollIntoView({ behavior: "smooth", block: "start" })
+    card.dataset.highlighted = "true"
+    const clear = () => delete card.dataset.highlighted
+    const timer = window.setTimeout(clear, HIGHLIGHT_MS)
+    return () => {
+      window.clearTimeout(timer)
+      clear()
+    }
+  }, [view, targetId, history.data])
   const recordsShare = (
     <>
       <UnverifiedNote />
@@ -85,7 +142,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
         <SegmentedToggle
           selectedIndex={VIEWS.findIndex((v) => v.value === view)}
           fullWidth
-          className="basis-full rounded-lg border border-border bg-background sm:basis-auto sm:w-56"
+          className="basis-full rounded-lg border border-border bg-background sm:basis-auto sm:w-80"
         >
           {VIEWS.map((v) => (
             <button
@@ -100,7 +157,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
           ))}
         </SegmentedToggle>
 
-        {view === "top" ? (
+        {view === "top" || view === "history" ? (
           <>
             <SegmentedToggle
               selectedIndex={GENDERS.findIndex((g) => g.value === gender)}
@@ -119,6 +176,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
                 </button>
               ))}
             </SegmentedToggle>
+            {view === "top" ? (
             <SegmentedToggle
               selectedIndex={MODES.findIndex((m) => m.value === mode)}
               fullWidth
@@ -136,9 +194,22 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
                 </button>
               ))}
             </SegmentedToggle>
+            ) : null}
             <div className="ml-auto flex items-center gap-1">
               <UnverifiedNote />
-              <ShareRecordsButton rows={initial.rows} lastSwimDate={initial.lastSwimDate} topTimes={{ gender, mode, data: topTimes.data }} />
+              {view === "top" ? (
+                <ShareRecordsButton
+                  rows={initial.rows}
+                  lastSwimDate={initial.lastSwimDate}
+                  topTimes={{ gender, mode, data: topTimes.data }}
+                />
+              ) : (
+                <ShareRecordsButton
+                  rows={initial.rows}
+                  lastSwimDate={initial.lastSwimDate}
+                  history={{ gender, data: history.data }}
+                />
+              )}
             </div>
           </>
         ) : (
@@ -149,6 +220,8 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
 
       {view === "top" ? (
         <TopTimesBoard data={topTimes.data} error={topTimes.error} />
+      ) : view === "history" ? (
+        <RecordHistoryBoard data={history.data} error={history.error} />
       ) : (
         <>
           <RecordsTable rows={initial.rows} onOpenHistory={openHistory} />
@@ -161,10 +234,6 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
           />
         </>
       )}
-
-      {modal ? (
-        <RecordHistoryModal def={modal.def} gender={modal.gender} onClose={() => setModal(null)} />
-      ) : null}
     </>
   )
 }

@@ -96,7 +96,7 @@ function FitTitle({
  * renders at: the title's width depends on this icon, so letting the icon
  * follow the title's shrinking/wrapping would make them chase each other.
  */
-function CardIcon({ src, textEl }: { src: string; textEl: HTMLDivElement | null }) {
+function CardIcon({ src, textEl, className = "" }: { src: string; textEl: HTMLDivElement | null; className?: string }) {
   const [size, setSize] = useState<number | null>(null)
 
   useLayoutEffect(() => {
@@ -120,7 +120,7 @@ function CardIcon({ src, textEl }: { src: string; textEl: HTMLDivElement | null 
   }, [textEl])
 
   if (!size) return null
-  return <img src={src} alt="" className="shrink-0 object-contain" style={{ width: size, height: size }} />
+  return <img src={src} alt="" className={`shrink-0 object-contain ${className}`.trim()} style={{ width: size, height: size }} />
 }
 
 /**
@@ -227,15 +227,32 @@ export default function MeetGalleryCard({
         <Link href={href} data-card-link aria-label={name} className="absolute inset-0 z-[1] outline-none" />
       )}
 
-      {badge && (
-        <div className="absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2]">{badge}</div>
+      {/* Cards under 320px wide (container query on the card) move the icon to the
+          top-left corner so the title gets the row; it gets the text's scrim
+          colors there, fading diagonally out of that corner (clear well before
+          the top-right actions and the title). */}
+      {iconUrl && (
+        <div className="pointer-events-none absolute inset-0 -z-[5] hidden bg-linear-to-br @max-[320px]:block from-black/90 via-black/78 via-15% to-transparent to-40%" />
+      )}
+
+      {(badge || iconUrl) && (
+        <div className="pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-col items-start gap-2 *:pointer-events-auto">
+          {iconUrl && (
+            <img
+              src={iconUrl}
+              alt=""
+              className="hidden aspect-square @max-[320px]:block w-[clamp(52px,22cqw,72px)] object-contain drop-shadow-lg drop-shadow-black/45"
+            />
+          )}
+          {badge}
+        </div>
       )}
 
       {/* Not positioned, so actions moved to the top right anchor to the card
           (the card's `isolate` + the banner's negative z keep this row above it). */}
       <div ref={rowRef} className="flex flex-wrap items-center gap-4 bg-gradient-to-t from-black/90 via-black/78 via-55% to-transparent px-[clamp(16px,2.2cqw,28px)] pb-[clamp(16px,1.9cqw,24px)] pt-16 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]">
         <div ref={textBlockRef} className="flex min-w-[220px] flex-1 items-center gap-[clamp(10px,1.1cqw,16px)]">
-          {iconUrl && <CardIcon src={iconUrl} textEl={textEl} />}
+          {iconUrl && <CardIcon src={iconUrl} textEl={textEl} className="@max-[320px]:hidden" />}
           <div ref={setTextEl} className="flex min-w-0 flex-1 flex-col gap-1">
             {eyebrow}
             <FitTitle as="h3" size={TYPE.title} className="font-semibold tracking-[-0.01em]">
