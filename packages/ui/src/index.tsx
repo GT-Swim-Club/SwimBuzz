@@ -601,7 +601,7 @@ export function EmptyState({ title, body }: { title: string; body?: string }) {
   )
 }
 
-type ToastContextValue = { showToast: (message: string) => void }
+type ToastContextValue = { showToast: (message: string, durationMs?: number) => void }
 const ToastContext = createContext<ToastContextValue | null>(null)
 
 /**
@@ -616,10 +616,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [message, setMessage] = useState<string | null>(null)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const showToast = useCallback((text: string) => {
+  const showToast = useCallback((text: string, durationMs = 2000) => {
     setMessage(text)
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
-    timeoutRef.current = setTimeout(() => setMessage(null), 2000)
+    timeoutRef.current = setTimeout(() => setMessage(null), durationMs)
   }, [])
 
   useEffect(() => {
@@ -652,7 +652,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** Call `showToast(message)` to surface a brief top-anchored pill for ~2s. */
+/** Call `showToast(message)` to surface a brief top-anchored pill for ~2s (or `durationMs`, for longer text). */
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext)
   if (!ctx) throw new Error("useToast must be used within a ToastProvider")
@@ -971,6 +971,8 @@ function makeStyles(c: ColorPalette) {
       flexDirection: "row",
       alignItems: "center",
       gap: spacing.xs,
+      // Longer messages (e.g. an info icon's explanation) wrap inside the pill instead of running off screen.
+      maxWidth: "90%",
       borderRadius: 999,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
@@ -982,6 +984,8 @@ function makeStyles(c: ColorPalette) {
       elevation: 4,
     },
     toastText: {
+      flexShrink: 1,
+      textAlign: "center",
       fontSize: 13,
       fontWeight: "600",
       color: c.text,

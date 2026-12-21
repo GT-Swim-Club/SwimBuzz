@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { parseSeason, resolveListedSeason } from "@/lib/season"
 import { listSeasons } from "@/lib/season-store"
 import { computeNationalsQualifiers } from "@/lib/qualifiers/nationals-qualifiers"
-import { listNationalsMeetOptions, loadNationalsEventOrder } from "@/lib/qualifiers/nationals-meet"
+import { loadNationalsEventOrder } from "@/lib/qualifiers/nationals-meet"
 import { buildEventsAndCuts } from "@/lib/qualifiers/events-and-cuts"
 import { compareSwimEvents } from "@/lib/swim/swim-parse"
 import { isStaffUi, resolveViewerAthleteId } from "@/lib/athlete/athlete-view-server"
@@ -28,15 +28,13 @@ async function QualifiersContent({
   role: string
 }) {
   const isCoach = await isStaffUi(role)
-  const [currentAthleteId, { set, qualifiers, nationalsMeet, lastNationalsYear, cuts }, seasons, meetOptions, nationalsOrder] =
+  const [currentAthleteId, { set, qualifiers, lastNationalsYear, cuts }, seasons, nationalsOrder] =
     await Promise.all([
       resolveViewerAthleteId(userId),
       // Every gender: the gender filter, grouping and search apply client-side
       // from the URL (see QualifiersView), so switching them is instant.
       computeNationalsQualifiers({ season }),
       listSeasons(),
-      // Staff pick which of the season's meets is its Nationals (it numbers the events).
-      isCoach ? listNationalsMeetOptions(season) : Promise.resolve([]),
       // The Events & Cuts modal: the Nationals meet's order of events with last season's times.
       loadNationalsEventOrder(season),
     ])
@@ -53,9 +51,7 @@ async function QualifiersContent({
       eventsAndCuts={buildEventsAndCuts(nationalsOrder, cuts)}
       qualifiers={qualifiers}
       eventRank={eventRank}
-      nationalsMeetId={nationalsMeet?.id ?? null}
       lastNationalsYear={lastNationalsYear}
-      meetOptions={meetOptions}
       currentAthleteId={currentAthleteId}
       isCoach={isCoach}
     />

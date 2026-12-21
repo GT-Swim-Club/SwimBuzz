@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { isUnseenNotification } from "@swimbuzz/shared"
 import { formatDateTime, formatRelativeTime } from "@/lib/utils"
@@ -37,6 +37,8 @@ export default function NotificationsMenu({
   // opening marks everything read.
   const [newIds, setNewIds] = useState<ReadonlySet<string>>(() => new Set())
   const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const [panelStyle, setPanelStyle] = useState<CSSProperties>({})
 
   // Only resync when the server actually sends a new list; reads are local +
   // API-only, so re-applying the original prop would bring back stale state.
@@ -55,6 +57,7 @@ export default function NotificationsMenu({
 
   function openMenu() {
     setNewIds(new Set(unreadIds(notifications)))
+    if (buttonRef.current) setPanelStyle(panelPosition(buttonRef.current))
     setOpen(true)
   }
 
@@ -63,6 +66,16 @@ export default function NotificationsMenu({
   }
 
   useEscapeToClose(open, closeMenu)
+
+  // The header re-lays out as the window resizes, so the panel follows the bell.
+  useEffect(() => {
+    if (!open) return
+    const follow = () => {
+      if (buttonRef.current) setPanelStyle(panelPosition(buttonRef.current))
+    }
+    window.addEventListener("resize", follow)
+    return () => window.removeEventListener("resize", follow)
+  }, [open])
 
   const refresh = useCallback(async (): Promise<NotificationItem[] | null> => {
     try {
@@ -133,6 +146,7 @@ export default function NotificationsMenu({
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => (open ? closeMenu() : openMenu())}
         aria-expanded={open}
@@ -154,10 +168,10 @@ export default function NotificationsMenu({
       </button>
 
       {open ? (
-        <div className="absolute right-0 z-50 pt-2">
+        <div style={panelStyle} className="fixed z-50">
           <div
             role="menu"
-            className="w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-background shadow-lg"
+            className="w-full overflow-hidden rounded-xl border border-border bg-background shadow-lg"
           >
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
               <p className="text-sm font-medium text-foreground">
@@ -253,4 +267,22 @@ function patchNotifications(body: { all: true }) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   })
+}
+
+const PANEL_MAX_WIDTH_PX = 320
+/** Least room kept between the panel and the window's edges. */
+const PANEL_EDGE_PX = 12
+const PANEL_GAP_PX = 8
+
+/**
+ * Where the panel opens: under the bell with its right edge lined up with the bell's, slid left
+ * only as far as keeps it inside the window — on phones the avatar sits right of the bell, so a
+ * panel hung off the bell's right edge would run off the left of the screen.
+ */
+function panelPosition(button: HTMLElement): CSSProperties {
+  const rect = button.getBoundingClientRect()
+  const viewport = document.documentElement.clientWidth
+  const width = Math.min(PANEL_MAX_WIDTH_PX, viewport - PANEL_EDGE_PX * 2)
+  const left = Math.max(PANEL_EDGE_PX, Math.min(rect.right - width, viewport - PANEL_EDGE_PX - width))
+  return { top: rect.bottom + PANEL_GAP_PX, left, width }
 }

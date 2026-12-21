@@ -92,18 +92,22 @@ function RecordHistoryCard({ event }: { event: TeamRecordHistoryEvent }) {
                     </span>
                   ) : null}
                 </div>
-                {/* A fixed width ("Mar 29, 2019"), so the swimmer and meet columns line up row to row. */}
-                <span
-                  className={`w-24 shrink-0 whitespace-nowrap text-right tabular-nums ${season ? "font-semibold text-accent" : "text-foreground-tertiary"}`}
-                >
-                  {recordDateLabel(record)}
-                </span>
-                <span
-                  className={`w-[4.25rem] shrink-0 text-right font-mono tabular-nums ${season ? "font-semibold text-accent" : "text-foreground"}`}
-                >
-                  <ManualRecordMark manual={record.manual} />
-                  {formatRecordTime(record.timeMs)}
-                </span>
+                {/* Date then time on wider screens; on phones, where the meet sits under the name, the
+                    date sits under the time instead, leaving the meet the date column's width. */}
+                <div className="flex shrink-0 flex-col items-end sm:flex-row sm:items-start sm:gap-2.5">
+                  {/* A fixed width ("Mar 29, 2019"), so the swimmer and meet columns line up row to row. */}
+                  <span
+                    className={`order-2 w-24 shrink-0 whitespace-nowrap text-right tabular-nums sm:order-1 ${season ? "font-semibold text-accent" : "text-foreground-tertiary"}`}
+                  >
+                    {recordDateLabel(record)}
+                  </span>
+                  <span
+                    className={`order-1 w-[4.25rem] shrink-0 text-right font-mono tabular-nums sm:order-2 ${season ? "font-semibold text-accent" : "text-foreground"}`}
+                  >
+                    <ManualRecordMark manual={record.manual} />
+                    {formatRecordTime(record.timeMs)}
+                  </span>
+                </div>
               </>
             )
             const rowClass = "flex w-full items-start gap-2.5 px-3.5 py-2 text-left text-sm"
@@ -177,10 +181,13 @@ function RecordHistorySkeleton() {
                   </div>
                   <Skeleton className={`h-3.5 ${NAME_WIDTHS[(line + card * 3 + 5) % NAME_WIDTHS.length]}`} />
                 </div>
-                <div className="flex w-24 shrink-0 justify-end">
-                  <Skeleton className="h-3.5 w-20" />
+                {/* Date then time; on phones the date sits under the time. */}
+                <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
+                  <div className="order-2 flex w-24 justify-end sm:order-1">
+                    <Skeleton className="h-3.5 w-20" />
+                  </div>
+                  <Skeleton className="order-1 h-3.5 w-12 sm:order-2" />
                 </div>
-                <Skeleton className="h-3.5 w-12" />
               </div>
             ))}
           </div>

@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useSyncExternalStore, type ReactNo
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { SegmentedToggle, segmentedIconOptionClass } from "@/components/ui/SegmentedToggle"
+import { toolbarIconButtonClass } from "@/components/ui/FluidToolbar"
 import { readSavedListLayout, saveListLayout, type ListLayout, type ListLayoutPage } from "@/lib/list-layout"
 
 const SavedListLayoutsContext = createContext<Record<ListLayoutPage, ListLayout> | null>(null)
@@ -70,27 +71,46 @@ export function useListLayout() {
   return ctx
 }
 
-/** List/Gallery switch for a toolbar inside ListLayoutProvider. */
+/**
+ * The list/gallery switch in a FluidToolbar, inside ListLayoutProvider. On the narrowest toolbar rows (under 312px — phones
+ * under ~340px wide) the two-option toggle folds into one button that switches to the other
+ * layout, so a staff toolbar's six controls still share one row.
+ */
 export function ListLayoutToggle() {
   const { layout, setLayout } = useListLayout()
+  const next = layout === "list" ? "gallery" : "list"
+  const nextLabel = next === "list" ? "List view" : "Gallery view"
   return (
-    <SegmentedToggle
-      selectedIndex={layout === "list" ? 0 : 1}
-      className="h-[42px] shrink-0 rounded-lg border border-border bg-background"
-    >
-      {(["list", "gallery"] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => setLayout(value)}
-          aria-label={value === "list" ? "List view" : "Gallery view"}
-          aria-pressed={layout === value}
-          className={"group relative " + segmentedIconOptionClass(layout === value)}
+    <div className="flex shrink-0">
+      <button
+        type="button"
+        onClick={() => setLayout(next)}
+        aria-label={nextLabel}
+        className={`${toolbarIconButtonClass} @[19.5rem]/toolbar:hidden`}
+      >
+        <AppIcon name={next} className="h-4 w-4 shrink-0" />
+        <HoverDetail label={nextLabel} />
+      </button>
+      <div className="hidden @[19.5rem]/toolbar:block">
+        <SegmentedToggle
+          selectedIndex={layout === "list" ? 0 : 1}
+          className="h-[42px] shrink-0 rounded-lg border border-border bg-background"
         >
-          <AppIcon name={value} className="h-4 w-4 shrink-0" />
-          <HoverDetail label={value === "list" ? "List" : "Gallery"} />
-        </button>
-      ))}
-    </SegmentedToggle>
+          {(["list", "gallery"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setLayout(value)}
+              aria-label={value === "list" ? "List view" : "Gallery view"}
+              aria-pressed={layout === value}
+              className={"group relative " + segmentedIconOptionClass(layout === value)}
+            >
+              <AppIcon name={value} className="h-4 w-4 shrink-0" />
+              <HoverDetail label={value === "list" ? "List" : "Gallery"} />
+            </button>
+          ))}
+        </SegmentedToggle>
+      </div>
+    </div>
   )
 }

@@ -190,7 +190,7 @@ export function SummaryRowResult({
               result.time ? "text-foreground" : "text-warning-text"
             }`}
           >
-            {result.time ? <UnofficialMark unofficial={meetUnofficial.unofficial} meetName={meetUnofficial.meetName} /> : null}
+            {result.time ? <UnofficialMark unofficial={meetUnofficial.unofficial} /> : null}
             {result.time ? formatDisplayTime(result.time) : result.status ?? "—"}
           </span>
         )}

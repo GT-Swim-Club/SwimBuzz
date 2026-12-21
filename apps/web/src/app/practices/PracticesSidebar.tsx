@@ -31,11 +31,15 @@ import {
   type PracticeRailItem,
 } from "./workspace-params"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import HoverDetail from "@/components/ui/HoverDetail"
+import { usePresence } from "@/lib/use-presence"
 
 const MIN_WIDTH = 310
 // Below md, the sidebar is a slide-over drawer instead of a resizable grid
 // column, so it has its own fixed width rather than reading prefs.sidebarWidth.
 const MOBILE_DRAWER_WIDTH = 320
+/** The drawer's slide (and its backdrop's fade), matching the header's hamburger menu. */
+const MOBILE_DRAWER_MS = 300
 const MAX_WIDTH_FRACTION = 1 / 2
 // Dragging the divider past this point previews a fully collapsed sidebar
 // (width snaps to 0) instead of shrinking below MIN_WIDTH; dragging back
@@ -92,15 +96,6 @@ function SidebarIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
       <rect width="18" height="18" x="3" y="3" rx="2" />
       <path d="M9 3v18" />
-    </svg>
-  )
-}
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
     </svg>
   )
 }
@@ -197,6 +192,7 @@ export default function PracticesSidebar({
   if (isDesktop && mobileSidebarOpen) setMobileSidebarOpen(false)
 
   useEscapeToClose(mobileSidebarOpen, () => setMobileSidebarOpen(false))
+  const mobileDrawer = usePresence(!isDesktop && mobileSidebarOpen, MOBILE_DRAWER_MS)
 
   useEffect(() => {
     if (!mobileSidebarOpen) return
@@ -534,7 +530,7 @@ export default function PracticesSidebar({
   // Shared between the desktop <aside> (which sizes it to the resizable
   // column width) and the mobile slide-over drawer (which uses a fixed
   // width) so the toolbar/rail markup isn't duplicated between the two.
-  function renderSidebarContent(width: number) {
+  function renderSidebarContent(width: number, inDrawer = false) {
     return (
       <>
         {/* While selecting, the selection bar takes the toolbar's place at the top. */}
@@ -559,6 +555,7 @@ export default function PracticesSidebar({
             onQueryChange={setQuery}
             tags={tags}
             onTagsChange={updateTags}
+            onCloseDrawer={inDrawer ? () => setMobileSidebarOpen(false) : undefined}
           />
         )}
         {prefs.view === "week" ? (
@@ -649,12 +646,34 @@ export default function PracticesSidebar({
           document.body.style.cursor = "col-resize"
           if (prefs.sidebarOpen) setDragWidth(effectiveWidth)
         }}
-        className="group hidden overflow-hidden transition-opacity duration-150 motion-reduce:transition-none md:flex md:items-stretch md:justify-center md:cursor-col-resize md:hover:bg-fill-secondary"
+        className="group relative hidden transition-opacity duration-150 motion-reduce:transition-none md:flex md:items-stretch md:justify-center md:cursor-col-resize md:hover:bg-fill-secondary"
       >
         <span
           className={`w-px transition-colors group-hover:bg-primary group-hover:delay-100 ${dragWidth != null ? "bg-primary" : "bg-border-secondary"}`}
           aria-hidden
         />
+        {/* While collapsed, a small button sits on the line near the top (sticky as the page
+            scrolls) — the visible way back in, and a hint that the line itself opens the sidebar. */}
+        <div className="pointer-events-none absolute inset-y-0 left-1/2">
+          <div className="sticky top-[calc(var(--workspace-top,6rem)+0.25rem)]">
+            <button
+              type="button"
+              tabIndex={sidebarShown ? -1 : undefined}
+              aria-hidden={sidebarShown || undefined}
+              aria-label="Show sidebar"
+              // Its own click opens the sidebar; keep the press from starting a divider drag.
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => prefs.setSidebarOpen(true)}
+              className={
+                "relative grid h-7 w-7 -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-border-secondary bg-background text-foreground-secondary shadow-sm transition-[opacity,scale,color,border-color] duration-200 hover:border-primary hover:text-primary motion-reduce:transition-none " +
+                (sidebarShown ? "scale-75 opacity-0" : "pointer-events-auto scale-100 opacity-100 delay-150")
+              }
+            >
+              <SidebarIcon />
+              <HoverDetail label="Show sidebar" />
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-5 md:w-full">
@@ -671,33 +690,31 @@ export default function PracticesSidebar({
         <div className={pendingPracticePath || athleteViewRedirectPending ? "hidden" : "contents"}>{children}</div>
       </div>
 
-      {!isDesktop && mobileSidebarOpen ? (
+      {!isDesktop && mobileDrawer.mounted ? (
         <div className="fixed inset-0 z-50 md:hidden">
           <button
             type="button"
+            tabIndex={-1}
             aria-label="Close practices"
-            className="absolute inset-0 bg-black/40"
+            className={
+              "absolute inset-0 bg-black/40 transition-opacity ease-out motion-reduce:transition-none " +
+              (mobileDrawer.visible ? "opacity-100" : "opacity-0")
+            }
+            style={{ transitionDuration: `${MOBILE_DRAWER_MS}ms` }}
             onClick={() => setMobileSidebarOpen(false)}
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Practices"
-            className="absolute inset-y-0 left-0 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col gap-3 bg-background-elevated p-3 shadow-xl"
+            style={{ transitionDuration: `${MOBILE_DRAWER_MS}ms` }}
+            className={
+              "absolute inset-y-0 left-0 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col border-r border-border bg-background-elevated shadow-xl transition-transform ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none " +
+              (mobileDrawer.visible ? "translate-x-0" : "-translate-x-full")
+            }
           >
-            <div className="flex items-center justify-between px-1">
-              <p className="text-sm font-semibold text-foreground">Practices</p>
-              <button
-                type="button"
-                onClick={() => setMobileSidebarOpen(false)}
-                aria-label="Close practices"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground-secondary hover:bg-fill-secondary"
-              >
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="flex h-full min-h-0 flex-col gap-3">
-              {renderSidebarContent(MOBILE_DRAWER_WIDTH)}
+            <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 pt-4">
+              {renderSidebarContent(MOBILE_DRAWER_WIDTH, true)}
             </div>
           </div>
         </div>

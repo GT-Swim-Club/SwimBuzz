@@ -111,6 +111,7 @@ export default function MeetActions({
       <MeetFormModal
         open={editing}
         title="Edit meet"
+        meetId={meetId}
         form={form}
         setForm={setForm}
         onUploaded={trackUpload}

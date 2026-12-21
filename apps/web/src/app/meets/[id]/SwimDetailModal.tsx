@@ -143,6 +143,44 @@ function PlaceText({ round, className = "text-sm" }: { round: DetailRound; class
   )
 }
 
+/** One line of text that shrinks (from `max` down to `min` px) to fit its cell instead of widening it. */
+function ShrinkToFit({
+  children,
+  className = "",
+  max = 12,
+  min = 8,
+}: {
+  children: React.ReactNode
+  className?: string
+  max?: number
+  min?: number
+}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const box = el?.parentElement
+    if (!el || !box) return
+    const fit = () => {
+      let size = max
+      el.style.fontSize = `${size}px`
+      while (el.scrollWidth > el.clientWidth + 0.5 && size > min) {
+        size -= 0.5
+        el.style.fontSize = `${size}px`
+      }
+    }
+    fit()
+    // Watch the cell, not the text: the text's own size changes as it shrinks.
+    const observer = new ResizeObserver(fit)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [children, max, min])
+  return (
+    <span ref={ref} className={`block min-w-0 overflow-hidden whitespace-nowrap ${className}`}>
+      {children}
+    </span>
+  )
+}
+
 type ChartSeries = {
   values: number[]
   stroke: string
@@ -153,13 +191,28 @@ type ChartSeries = {
 /** A run of consecutive points (e.g. one relay leg's 50s) labelled once on the x-axis. */
 type ChartGroup = { label: string; start: number; end: number }
 
-// Base chart width in viewBox units — roughly the modal's content width in px,
-// so text renders near 1:1.
+// The modal's content width in px on desktop; the chart is drawn at its container's
+// real width (1 unit = 1px) so its text stays the same size on narrow screens.
 const CHART_WIDTH = 460
-// Past this many points the value labels would overlap, so instead of
-// squeezing, points keep this spacing and the chart scrolls horizontally.
-const MAX_FITTED_POINTS = 8
-const POINT_SPACING = (CHART_WIDTH - 100) / (MAX_FITTED_POINTS - 1)
+const CHART_HEIGHT = 150
+// Closest the points get before the value labels would overlap: past that,
+// instead of squeezing, points keep this spacing and the chart scrolls horizontally.
+const MIN_POINT_SPACING = (CHART_WIDTH - 100) / 7
+const AXIS_FONT_SIZE = 11
+
+let measureContext: CanvasRenderingContext2D | null = null
+
+/** `text`, cut with an ellipsis to fit `maxWidth` px in `font`. */
+function fitLabel(text: string, maxWidth: number, font: string) {
+  measureContext ??= document.createElement("canvas").getContext("2d")
+  const ctx = measureContext
+  if (!ctx || !font) return text
+  ctx.font = font
+  if (ctx.measureText(text).width <= maxWidth) return text
+  let cut = text
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1)
+  return `${cut.trimEnd()}…`
+}
 
 function SplitChart({
   series,
@@ -171,10 +224,29 @@ function SplitChart({
   /** When set, the x-axis shows group labels (with dividers between groups) instead of `labels`. */
   groups?: ChartGroup[]
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ width: CHART_WIDTH, font: "" })
+  useLayoutEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const read = () => {
+      const width = el.clientWidth
+      if (width <= 0) return
+      const font = `${AXIS_FONT_SIZE}px ${getComputedStyle(el).fontFamily}`
+      setBox((prev) => (prev.width === width && prev.font === font ? prev : { width, font }))
+    }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const n = labels.length
-  const step = n > MAX_FITTED_POINTS ? POINT_SPACING : (CHART_WIDTH - 100) / Math.max(1, n - 1)
-  const width = n > MAX_FITTED_POINTS ? 100 + (n - 1) * step : CHART_WIDTH
-  const xs = labels.map((_, i) => (n === 1 ? CHART_WIDTH / 2 : 50 + i * step))
+  // Narrow charts give the end points a little less room at the edges.
+  const edge = box.width < CHART_WIDTH ? 36 : 50
+  const step = n > 1 ? Math.max(MIN_POINT_SPACING, (box.width - 2 * edge) / (n - 1)) : 0
+  const width = n > 1 ? Math.max(box.width, 2 * edge + (n - 1) * step) : box.width
+  const xs = labels.map((_, i) => (n === 1 ? width / 2 : edge + i * step))
   const all = series.flatMap((s) => s.values).filter(Number.isFinite)
   let lo = Math.min(...all)
   let hi = Math.max(...all)
@@ -182,14 +254,18 @@ function SplitChart({
   lo -= pad
   hi += pad
   const y = (v: number) => 26 + ((v - lo) / (hi - lo)) * 82
+  // An axis label centred at `center` gets the room up to its neighbours' midpoints.
+  const axisLabel = (text: string, center: number, left: number, right: number) =>
+    fitLabel(text, 2 * Math.min(center - left, right - center) - 6, box.font)
+  const between = (i: number) => (xs[i] + xs[i + 1]) / 2
 
   return (
-    <div className="overflow-x-auto">
+    <div ref={wrapRef} className="overflow-x-auto">
       <svg
-        viewBox={`0 0 ${width} 150`}
-        // Sized relative to the container so wider charts keep the same scale and scroll.
-        style={{ width: `${(width / CHART_WIDTH) * 100}%` }}
-        className="block h-auto max-w-none font-mono"
+        viewBox={`0 0 ${width} ${CHART_HEIGHT}`}
+        width={width}
+        height={CHART_HEIGHT}
+        className="block max-w-none font-mono"
         aria-hidden
       >
         <line x1={0} y1={20} x2={width} y2={20} stroke="var(--brand-color-border-subtle)" />
@@ -263,28 +339,35 @@ function SplitChart({
                 <text
                   x={xs[i]}
                   y={145}
-                  fontSize={11}
+                  fontSize={AXIS_FONT_SIZE}
                   fill="var(--brand-color-text-tertiary)"
                   textAnchor="middle"
                   className="font-sans"
                 >
-                  {label}
+                  <title>{label}</title>
+                  {axisLabel(label, xs[i], i > 0 ? between(i - 1) : 0, i < n - 1 ? between(i) : width)}
                 </text>
               )}
             </g>
           )
         })}
-        {groups?.map((g) => (
+        {groups?.map((g, gi) => (
           <text
             key={g.start}
             x={(xs[g.start] + xs[g.end]) / 2}
             y={145}
-            fontSize={11}
+            fontSize={AXIS_FONT_SIZE}
             fill="var(--brand-color-text-tertiary)"
             textAnchor="middle"
             className="font-sans"
           >
-            {g.label}
+            <title>{g.label}</title>
+            {axisLabel(
+              g.label,
+              (xs[g.start] + xs[g.end]) / 2,
+              gi > 0 ? between(g.start - 1) : 0,
+              gi < groups.length - 1 ? between(g.end) : width
+            )}
           </text>
         ))}
       </svg>
@@ -723,11 +806,13 @@ export default function SwimDetailModal({
     </>
   )
   const laneText = (r: DetailRound) => (r.lane != null ? String(r.lane) : "—")
+  // The heat's start time shrinks to fit its column rather than pushing the column wider.
   const heatCell = (r: DetailRound) => (
-    <span className="whitespace-nowrap">
-      {r.heat ?? (r.startTime ? null : "—")}
-      {r.heat && r.startTime ? " " : null}
-      {r.startTime ? <span className="text-xs text-foreground-secondary">{r.startTime}</span> : null}
+    <span className="flex min-w-0 items-baseline gap-[0.35em] whitespace-nowrap">
+      {r.heat ? <span className="shrink-0">{r.heat}</span> : r.startTime ? null : "—"}
+      {r.startTime ? (
+        <ShrinkToFit className="text-foreground-secondary">{r.startTime}</ShrinkToFit>
+      ) : null}
     </span>
   )
 
@@ -818,12 +903,12 @@ export default function SwimDetailModal({
 
             {combined ? (
               <div className="mt-3.5 overflow-hidden rounded-lg border border-border text-sm">
-                <div className="grid grid-cols-[64px_1fr_1fr] bg-fill-secondary/60 dark:bg-fill-secondary">
+                <div className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] bg-fill-secondary/60 dark:bg-fill-secondary">
                   <span className={`px-3 py-[7px] ${cellLabel}`} />
                   <span className={`border-l border-border px-3 py-[7px] ${cellLabel}`}>{first.label}</span>
                   <span className={`border-l border-border px-3 py-[7px] ${cellLabel}`}>{last.label}</span>
                 </div>
-                <div className="grid grid-cols-[64px_1fr_1fr] border-t border-border">
+                <div className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] border-t border-border">
                   <span className="px-3 py-2 text-xs text-foreground-tertiary">Time</span>
                   {[first, last].map((r) => {
                     const d = roundDelta(r)
@@ -843,7 +928,7 @@ export default function SwimDetailModal({
                     )
                   })}
                 </div>
-                <div className="grid grid-cols-[64px_1fr_1fr] border-t border-border">
+                <div className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] border-t border-border">
                   <span className="px-3 py-2 text-xs text-foreground-tertiary">Place</span>
                   {[first, last].map((r) => (
                     <span key={r.label} className="flex items-center gap-2 border-l border-border px-3 py-2">
@@ -857,7 +942,7 @@ export default function SwimDetailModal({
                   ))}
                 </div>
                 {(["Seed", "Heat", "Lane"] as const).map((label) => (
-                  <div key={label} className="grid grid-cols-[64px_1fr_1fr] border-t border-border">
+                  <div key={label} className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] border-t border-border">
                     <span className="px-3 py-2 text-xs text-foreground-tertiary">{label}</span>
                     {[first, last].map((r) => (
                       <span
@@ -878,6 +963,7 @@ export default function SwimDetailModal({
                             group="heat"
                             value={heatCell(r)}
                             inputs={<HeatInputs editor={heatLane} />}
+                            className="max-w-full"
                           />
                         ) : (
                           <HeatLaneEditable

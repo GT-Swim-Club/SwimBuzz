@@ -78,7 +78,7 @@ export default function PersonalBestsSidebar({
   }, [swims, relaySplits, course])
 
   const courseIndex = Math.max(0, courses.indexOf(course))
-  const mark = (swim: AthleteSwim | null) => <UnofficialMark unofficial={swim?.unofficial} meetName={swim?.meet} />
+  const mark = (swim: AthleteSwim | null) => <UnofficialMark unofficial={swim?.unofficial} />
 
   return (
     <div>

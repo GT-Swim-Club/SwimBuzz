@@ -327,6 +327,11 @@ export const ICONS = {
     { tag: "path", d: "M8 18h.01" },
     { tag: "path", d: "M12 18h.01" },
   ],
+  info: [
+    { tag: "circle", cx: 12, cy: 12, r: 10 },
+    { tag: "path", d: "M12 16v-4" },
+    { tag: "path", d: "M12 8h.01" },
+  ],
   clock: [
     { tag: "circle", cx: 12, cy: 12, r: 10 },
     { tag: "polyline", points: "12 6 12 12 16 14" },

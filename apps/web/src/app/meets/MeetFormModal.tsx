@@ -36,6 +36,7 @@ export default function MeetFormModal({
   loadingLabel,
   error,
   onDelete,
+  meetId,
 }: {
   open: boolean
   title: string
@@ -51,6 +52,8 @@ export default function MeetFormModal({
   loadingLabel: string
   error: string | null
   onDelete?: () => void
+  /** The meet being edited; none when creating. */
+  meetId?: string
 }) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [imageUploading, setImageUploading] = useState(false)
@@ -110,7 +113,7 @@ export default function MeetFormModal({
         </ModalFooter>
       }
     >
-      <MeetFields form={form} setForm={setForm} initialSeasons={seasons} />
+      <MeetFields form={form} setForm={setForm} initialSeasons={seasons} meetId={meetId} />
       {imageError && <p className="text-sm text-error">{imageError}</p>}
       {error && <p className="text-sm text-error">{error}</p>}
     </Modal>

@@ -11,6 +11,7 @@ import { uniqueMeetSlug } from "@/lib/slug"
 import { adoptPendingMeetFiles, nameMeetImages, type MeetStoredFiles } from "@/lib/meet/meet-storage"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
+import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -67,6 +68,8 @@ export async function POST(req: Request) {
     }
 
     const season = data.season as string
+    const nationals = body.nationals === true
+    if (nationals) await assertNationalsAvailable(season, null)
     const { sheetDrops } = await attachSheetSummariesOnCreate(session.user.id, season, data)
 
     const resourceDrops = detectMeetResourceDrops(
@@ -119,6 +122,8 @@ export async function POST(req: Request) {
         await adoption.rollback()
       }
     }
+
+    if (nationals) await applyMeetNationals(meet.id, meet.season, true)
 
     notifyMeetRosterOfInfoDrops({
       meetId: meet.id,

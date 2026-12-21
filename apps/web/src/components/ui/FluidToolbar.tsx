@@ -10,6 +10,11 @@ import LiveSearch from "@/components/ui/LiveSearch"
 const SEARCH_MIN = 200
 /** Matches the toolbar's `gap-3`. */
 const GAP = 12
+/**
+ * Once the dropdowns condense to icons the row is phone-narrow, so the gaps tighten too: a
+ * staff roster row (search, season, filters, layout, share, add) then fits a 360px-wide phone.
+ */
+const CONDENSED_GAP_CLASS = "gap-1.5"
 /** The collapsed search button (and each condensed dropdown). */
 const ICON_BUTTON = 42
 
@@ -102,7 +107,8 @@ export default function FluidToolbar({
   const searching = compact && searchOpen
 
   return (
-    <div ref={rowRef} className="relative flex flex-wrap items-center gap-3">
+    // A size container, so controls can fold further on the narrowest rows (see ListLayoutToggle).
+    <div ref={rowRef} className={`@container/toolbar relative flex flex-wrap items-center ${condensed ? CONDENSED_GAP_CLASS : "gap-3"}`}>
       {searching && (
         <>
           <button type="button" onClick={closeSearch} aria-label="Exit search" className={toolbarIconButtonClass}>
@@ -136,7 +142,7 @@ export default function FluidToolbar({
             ? "pointer-events-none invisible absolute left-0 top-0 flex items-center gap-3"
             : // Collapsed, the controls own the row: search button on the left,
               // the rest pushed to the right edge (like the practices toolbar).
-              `flex max-w-full flex-wrap items-center gap-3 ${compact ? "flex-1" : ""}`
+              `flex max-w-full flex-wrap items-center ${condensed ? CONDENSED_GAP_CLASS : "gap-3"} ${compact ? "flex-1" : ""}`
         }
       >
         {compact && (

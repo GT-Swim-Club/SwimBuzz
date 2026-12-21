@@ -1,7 +1,7 @@
 "use client"
 
 import { isMixedIndividualEvent, resolveEntryEventNumber } from "@/lib/meet/event-number"
-import { useEffect, useOptimistic, useRef, useState, useTransition, Fragment, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, Fragment, type ReactNode } from "react"
 import Link from "next/link"
 import {
   alternateLabel,
@@ -86,6 +86,7 @@ import { formatDisplayTime, formatSeedTimeDelta, parseTime } from "@/lib/utils"
 import { athletePath, relayAnchorId } from "@/lib/slug"
 import { LedgerIcon } from "@/components/meet/Ledger"
 import HoverDetail from "@/components/ui/HoverDetail"
+import { AppIcon } from "@/components/ui/AppIcon"
 import { SegmentedToggle, segmentedIconOptionClass } from "@/components/ui/SegmentedToggle"
 import RosterName from "@/components/athlete/RosterName"
 import TeamPill, { teamPillColumnWidth } from "@/components/meet/TeamPill"
@@ -1358,6 +1359,10 @@ function SummaryViewSwitch({
 
 const toolbarButton =
   "inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-fill"
+/** The search field's narrowest width before it collapses to a button (as on FluidToolbar). */
+const SEARCH_MIN = 200
+/** Matches the toolbar's `gap-2`. */
+const TOOLBAR_GAP = 8
 
 export default function MeetSheetSummarySection({
   psychSummary,
@@ -1442,6 +1447,12 @@ export default function MeetSheetSummarySection({
     ? `minmax(0,1fr) calc(${teamColumnWidth.replace("em", "")} * 10px) 96px 72px`
     : "minmax(0,1fr) 96px 72px"
   const [searchQuery, setSearchQuery] = useState(initialView.q)
+  // Too narrow for the field beside the controls, search collapses to a button that swaps the
+  // row for a back button and a full-width field — the same pattern as FluidToolbar.
+  const [searchCompact, setSearchCompact] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(Boolean(initialView.q))
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const toolbarControlsRef = useRef<HTMLDivElement>(null)
   const [viewByEvent, setViewByEvent] = useState(initialView.view === "event")
   const [viewMode, setViewMode] = useState<"summary" | "roster">(
     initialView.view === "roster" ? "roster" : "summary"
@@ -1542,11 +1553,40 @@ export default function MeetSheetSummarySection({
   useEscapeToClose(settingsOpen, () => setSettingsOpen(false))
 
   const sectionRef = useRef<HTMLElement>(null)
+
+  // Fit is measured from the controls' own widths, never from which mode is showing, so the
+  // switch can't flip-flop.
+  useLayoutEffect(() => {
+    const row = toolbarRef.current
+    const group = toolbarControlsRef.current
+    if (!row || !group) return
+    const measure = () => {
+      const items = [...group.children].filter(
+        (el): el is HTMLElement => el instanceof HTMLElement && !el.dataset.searchToggle && el.offsetWidth > 0
+      )
+      const natural =
+        items.reduce((sum, el) => sum + el.offsetWidth, 0) + TOOLBAR_GAP * Math.max(0, items.length - 1)
+      setSearchCompact(row.clientWidth < SEARCH_MIN + TOOLBAR_GAP + natural)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(group)
+    return () => observer.disconnect()
+  }, [])
+
+  /** Leaving collapsed search clears it, as on the other toolbars. */
+  function closeSearch() {
+    setSearchOpen(false)
+    setSearchQuery("")
+  }
+  const searching = searchCompact && searchOpen
   useEffect(() => {
     const show = () => {
       rosterJumpRef.current = true
       setViewMode("roster")
       setSearchQuery("")
+      setSearchOpen(false)
       setGenderFilter("all")
       requestAnimationFrame(() =>
         sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
@@ -2073,15 +2113,55 @@ export default function MeetSheetSummarySection({
     // Every row of the summary lays out alike, however much room its own label needs.
     <SummaryRowFold>
       <section ref={sectionRef} className="@container/summary scroll-mt-4">
-        <div className="mb-3 flex flex-wrap items-center gap-2 pb-1">
-          <input
-            type="search"
-            aria-label={viewMode === "roster" ? "Search athletes" : "Search athletes or events"}
-            placeholder={searchPlaceholder}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-[38px] min-w-0 flex-1 basis-32 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none"
-          />
+        <div ref={toolbarRef} className="relative mb-3 flex flex-wrap items-center gap-2 pb-1">
+          {searching ? (
+            <button type="button" onClick={closeSearch} aria-label="Exit search" className={`group relative shrink-0 ${toolbarButton}`}>
+              <AppIcon name="arrowLeft" className="h-4 w-4" />
+              <HoverDetail label="Exit search" />
+            </button>
+          ) : null}
+          {!searchCompact || searching ? (
+            <input
+              type="search"
+              aria-label={viewMode === "roster" ? "Search athletes" : "Search athletes or events"}
+              placeholder={searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (searching && e.key === "Escape") closeSearch()
+              }}
+              autoFocus={searching}
+              className="h-[38px] min-w-0 flex-1 basis-32 rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none"
+            />
+          ) : null}
+
+          {/* Stays mounted while searching (hidden and inert) so it can still be measured —
+              widening the window must be able to bring the field back. */}
+          <div
+            ref={toolbarControlsRef}
+            inert={searching}
+            className={
+              searching
+                ? "pointer-events-none invisible absolute left-0 top-0 flex items-center gap-2"
+                : // Collapsed, the search button sits on the left and the rest at the right edge.
+                  `flex max-w-full flex-wrap items-center gap-2 ${searchCompact ? "flex-1" : ""}`
+            }
+          >
+          {searchCompact ? (
+            <button
+              type="button"
+              data-search-toggle
+              onClick={() => setSearchOpen(true)}
+              aria-label={viewMode === "roster" ? "Search athletes" : "Search athletes or events"}
+              className={`group relative mr-auto shrink-0 ${toolbarButton}`}
+            >
+              <AppIcon name="search" className="h-4 w-4" />
+              {searchQuery.trim() ? (
+                <span aria-hidden className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+              ) : null}
+              <HoverDetail label="Search" />
+            </button>
+          ) : null}
 
           <SummaryViewSwitch value={currentView} onChange={pickView} />
 
@@ -2267,6 +2347,7 @@ export default function MeetSheetSummarySection({
               onOpen={() => setSettingsOpen(false)}
             />
           ) : null}
+          </div>
         </div>
 
         {activeFilters.length > 0 ? (
@@ -2311,7 +2392,7 @@ export default function MeetSheetSummarySection({
                 type="button"
                 onClick={() => {
                   clearFilters()
-                  setSearchQuery("")
+                  closeSearch()
                 }}
                 className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-background-hover"
               >

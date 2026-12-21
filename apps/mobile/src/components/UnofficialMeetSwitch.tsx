@@ -1,25 +1,34 @@
-import { Switch, View } from "react-native"
-import { Body, Muted, usePalette } from "@swimbuzz/ui"
+import { Pressable, Switch, View } from "react-native"
+import { Body, Muted, usePalette, useToast } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
+import { Icon } from "./Icon"
 
-const UNOFFICIAL_DESCRIPTION =
-  "Intrasquads and time trials. Times are marked with * and count toward records and Top 10s only in 25s."
+const UNOFFICIAL_INFO = "Times are marked with * and only 25s count toward records."
 
-/** Staff switch for a meet setting; by default the one marking a meet unofficial (intrasquads, time trials). */
+/**
+ * Staff switch for a meet setting; by default the one marking a meet unofficial (intrasquads,
+ * time trials). `info` puts an info icon beside the label that shows it as a toast when tapped
+ * (the touch stand-in for web's hover).
+ */
 export function UnofficialMeetSwitch({
   value,
   onChange,
   disabled,
-  label = "Unofficial meet",
-  description = UNOFFICIAL_DESCRIPTION,
+  label = "Unofficial Meet",
+  description = null,
+  info = UNOFFICIAL_INFO,
 }: {
   value: boolean
   onChange: (value: boolean) => void
   disabled?: boolean
   label?: string
-  description?: string
+  /** Line under the label; null for none. */
+  description?: string | null
+  /** Explanation behind the info icon; null for no icon. */
+  info?: string | null
 }) {
   const c = usePalette()
+  const { showToast } = useToast()
   return (
     <View
       style={{
@@ -31,8 +40,21 @@ export function UnofficialMeetSwitch({
       }}
     >
       <View style={{ flex: 1, marginRight: spacing.md }}>
-        <Body style={{ fontWeight: "600" }}>{label}</Body>
-        <Muted>{description}</Muted>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Body style={{ fontWeight: "600", flexShrink: 1 }}>{label}</Body>
+          {info ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`About ${label}`}
+              accessibilityHint={info}
+              hitSlop={8}
+              onPress={() => showToast(info, 5000)}
+            >
+              <Icon color={c.textTertiary} name="info" size={16} />
+            </Pressable>
+          ) : null}
+        </View>
+        {description ? <Muted>{description}</Muted> : null}
       </View>
       <Switch
         accessibilityLabel={label}

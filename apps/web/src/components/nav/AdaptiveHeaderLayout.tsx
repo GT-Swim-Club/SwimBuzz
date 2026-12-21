@@ -10,10 +10,11 @@ import type { StaffTitle } from "@swimbuzz/shared"
 
 type NavLink = { href: string; label: string; icon: ReactNode; prefetch?: boolean }
 /**
- * Widest first: everything with text; the staff controls compact; then the compact logo too. Nav
- * links always show their labels; when even that doesn't fit, they move into the hamburger menu.
+ * Widest first: everything with text; then the compact logo. Nav links and staff controls always
+ * show their labels; when even that doesn't fit, they move into the hamburger menu, which frees
+ * room for the full logo again (the compact one only when even that doesn't fit).
  */
-type HeaderMode = "full" | "staff-compact" | "logo-only" | "menu"
+type HeaderMode = "full" | "logo-only" | "menu"
 
 type Props = {
   brand: ReactNode
@@ -40,50 +41,49 @@ export default function AdaptiveHeaderLayout({
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const fullRef = useRef<HTMLDivElement>(null)
-  const staffCompactRef = useRef<HTMLDivElement>(null)
   const logoOnlyRef = useRef<HTMLDivElement>(null)
+  const menuFullRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<HeaderMode>("full")
+  const [menuFullBrand, setMenuFullBrand] = useState(true)
 
   useLayoutEffect(() => {
     const container = containerRef.current
     const full = fullRef.current
-    const staffCompact = staffCompactRef.current
     const logoOnly = logoOnlyRef.current
-    if (!container || !full || !staffCompact || !logoOnly) return
+    const menuFull = menuFullRef.current
+    if (!container || !full || !logoOnly || !menuFull) return
 
     const updateMode = () => {
       const width = container.clientWidth
       const nextMode: HeaderMode =
         full.scrollWidth <= width
           ? "full"
-          : staffCompact.scrollWidth <= width
-            ? "staff-compact"
-            : logoOnly.scrollWidth <= width
-              ? "logo-only"
-              : "menu"
+          : logoOnly.scrollWidth <= width
+            ? "logo-only"
+            : "menu"
       setMode((current) => (current === nextMode ? current : nextMode))
+      setMenuFullBrand(menuFull.scrollWidth <= width)
     }
 
     updateMode()
     const observer = new ResizeObserver(updateMode)
     observer.observe(container)
     observer.observe(full)
-    observer.observe(staffCompact)
     observer.observe(logoOnly)
+    observer.observe(menuFull)
     void document.fonts?.ready.then(updateMode)
     return () => observer.disconnect()
   }, [links, staffTitle, athleteViewEnabled, showAthleteView, showScraper])
 
-  const staffCompact = mode !== "full"
   const menu = mode === "menu"
   const activeBrand = mode === "logo-only" ? compactBrand : brand
-  const staffControls = (compact: boolean) => (
+  const staffControls = (stacked = false) => (
     <StaffControls
       staffTitle={staffTitle}
       athleteViewEnabled={athleteViewEnabled}
       showAthleteView={showAthleteView}
       showScraper={showScraper}
-      compact={compact}
+      stacked={stacked}
     />
   )
   // Off-screen copies of each layout, measured to pick the widest that fits.
@@ -99,15 +99,15 @@ export default function AdaptiveHeaderLayout({
         </div>
       </div>
       <div className={menu ? "hidden" : "flex shrink-0 items-center gap-3"}>
-        {staffControls(staffCompact)}
+        {staffControls()}
         {utilities}
       </div>
 
       {menu ? (
         <div className="flex w-full items-center justify-between gap-3">
-          <div className="shrink-0">{compactBrand}</div>
+          <div className="shrink-0">{menuFullBrand ? brand : compactBrand}</div>
           <div className="flex shrink-0 items-center gap-2">
-            <MobileNavMenu links={[...links]} staffTools={staffControls(false)} />
+            <MobileNavMenu links={[...links]} staffTools={staffControls(true)} />
             {utilities}
           </div>
         </div>
@@ -116,20 +116,22 @@ export default function AdaptiveHeaderLayout({
       <div ref={fullRef} aria-hidden="true" className={measureClass}>
         <div>{brand}</div>
         <PrimaryLinks links={links} />
-        {staffControls(false)}
-        <div className="flex items-center gap-3">{utilities}</div>
-      </div>
-      <div ref={staffCompactRef} aria-hidden="true" className={measureClass}>
-        <div>{brand}</div>
-        <PrimaryLinks links={links} />
-        {staffControls(true)}
+        {staffControls()}
         <div className="flex items-center gap-3">{utilities}</div>
       </div>
       <div ref={logoOnlyRef} aria-hidden="true" className={measureClass}>
         <div>{compactBrand}</div>
         <PrimaryLinks links={links} />
-        {staffControls(true)}
+        {staffControls()}
         <div className="flex items-center gap-3">{utilities}</div>
+      </div>
+      {/* The menu layout with the full logo; the box stands in for the hamburger button. */}
+      <div ref={menuFullRef} aria-hidden="true" className={`${measureClass} justify-between`}>
+        <div>{brand}</div>
+        <div className="flex items-center gap-2">
+          <div className="h-10 w-10" />
+          {utilities}
+        </div>
       </div>
     </div>
   )
@@ -163,20 +165,21 @@ function PrimaryLinks({ links }: { links: readonly NavLink[] }) {
   )
 }
 
-function StaffControls({ staffTitle, athleteViewEnabled, showAthleteView, showScraper, compact }: {
+function StaffControls({ staffTitle, athleteViewEnabled, showAthleteView, showScraper, stacked }: {
   staffTitle: StaffTitle | null
   athleteViewEnabled: boolean
   showAthleteView: boolean
   showScraper: boolean
-  compact: boolean
+  /** One control per line, for the hamburger menu. */
+  stacked: boolean
 }) {
   if (!showAthleteView && !showScraper) return null
   return (
-    <div className="flex shrink-0 items-center gap-3">
+    <div className={stacked ? "flex flex-col items-start gap-3" : "flex shrink-0 items-center gap-3"}>
       {showAthleteView && staffTitle ? (
-        <AthleteViewToggle staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} compact={compact} />
+        <AthleteViewToggle staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} size={stacked ? "large" : "default"} />
       ) : null}
-      {showScraper ? <RunScraperButton compact={compact} /> : null}
+      {showScraper ? <RunScraperButton size={stacked ? "large" : "default"} /> : null}
     </div>
   )
 }

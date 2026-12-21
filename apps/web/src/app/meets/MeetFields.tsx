@@ -1,7 +1,7 @@
 "use client"
 
 import BannerCropper from "@/components/athlete/BannerCropper"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { useDontReloadWhileBusy } from "@/lib/use-dont-reload"
 import { parseTypedDate, TimePicker, TimeZonePicker } from "@/components/ui/CustomDateTimePicker"
@@ -11,12 +11,15 @@ import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { downloadBlob } from "@/components/ui/export-menu"
 import {
+  DEFAULT_INDIVIDUAL_POINTS,
+  DEFAULT_RELAY_POINTS,
   DEFAULT_TIME_ZONE,
   defaultSeason,
   doubledScoringValues,
   formatClockTime,
   formatScoringValues,
   formatSeasonLabel,
+  scoringTextMatches,
   meetFileName,
   parseScoringValues,
   zoneAbbreviation,
@@ -37,6 +40,11 @@ export type MeetFormState = {
   unofficial: boolean
   /** Mixed individual events are placed and scored for women and men separately. */
   scoreByGender: boolean
+  /**
+   * The season's Nationals: its order of events numbers the Nationals page. One meet per season,
+   * so the switch is disabled while another meet holds the form's season.
+   */
+  nationals: boolean
   iconUrl: string
   bannerUrl: string
   packetUrl: string
@@ -44,8 +52,9 @@ export type MeetFormState = {
   heatSheetUrl: string
   resultsUrl: string
   /**
-   * Points by place, as written ("20, 17, 16"), for individual events and relays. Left out where
-   * the meet's table isn't loaded (the meets list), so saving there keeps it.
+   * Points by place, as written ("20, 17, 16"), for individual events and relays. Both the meet page
+   * and the meets list load them, so the edit dialog is the same from either; a form that leaves
+   * them out hides the fields and saving it keeps the meet's table.
    */
   scoringIndividual?: string
   scoringRelay?: string
@@ -63,6 +72,7 @@ export const emptyMeetForm: MeetFormState = {
   school: "",
   unofficial: false,
   scoreByGender: false,
+  nationals: false,
   iconUrl: "",
   bannerUrl: "",
   packetUrl: "",
@@ -718,10 +728,13 @@ export default function MeetFields({
   form,
   setForm,
   initialSeasons,
+  meetId,
 }: {
   form: MeetFormState
   setForm: React.Dispatch<React.SetStateAction<MeetFormState>>
   initialSeasons?: string[]
+  /** The meet being edited (none when creating), so its own Nationals link doesn't disable the switch. */
+  meetId?: string
 }) {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const whenButtonRef = useRef<HTMLButtonElement>(null)
@@ -749,6 +762,8 @@ export default function MeetFields({
   }, [fetchedSeasons, form.season, setForm])
 
   const options = Array.from(new Set([...fetchedSeasons]))
+  const nationalsHolder = useSeasonNationalsHolder(form.season)
+  const nationalsTaken = nationalsHolder != null && nationalsHolder.id !== meetId
 
   const set = <K extends keyof MeetFormState>(key: K, value: MeetFormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
@@ -876,49 +891,152 @@ export default function MeetFields({
         </div>
       </div>
 
-      <MeetSwitch
-        label="Unofficial meet"
-        description="Intrasquads and time trials. Times are marked with * and count toward records and Top 10s only in 25s."
-        on={form.unofficial}
-        onChange={(on) => set("unofficial", on)}
-      />
-      <MeetSwitch
-        label="Score women and men separately"
-        description="Mixed individual events are placed and scored within each gender (mixed relays stay mixed). Applies when results are imported."
-        on={form.scoreByGender}
-        onChange={(on) => set("scoreByGender", on)}
-      />
+      <MoreSettings form={form}>
+        <MeetSwitch
+          label="Unofficial Meet"
+          info="Times are marked with * and only 25s count toward records."
+          on={form.unofficial}
+          onChange={(on) => set("unofficial", on)}
+        />
+        <MeetSwitch
+          label="Nationals Meet"
+          info="Its order of events numbers the events on the Nationals page. One meet per season."
+          description={
+            nationalsTaken && !form.nationals
+              ? `${nationalsHolder.name} is already this season's Nationals meet.`
+              : undefined
+          }
+          disabled={nationalsTaken && !form.nationals}
+          on={form.nationals}
+          onChange={(on) => set("nationals", on)}
+        />
+        <MeetSwitch
+          label="Score Mixed Events Separately by Gender"
+          on={form.scoreByGender}
+          onChange={(on) => set("scoreByGender", on)}
+        />
 
-      {form.scoringIndividual != null ? <ScoringFields form={form} set={set} /> : null}
+        {form.scoringIndividual != null ? <ScoringFields form={form} set={set} /> : null}
+      </MoreSettings>
     </div>
   )
 }
 
-/** A labeled on/off switch for a meet setting. */
+/** Whether any of the rarely used settings under "More Settings" differs from its default. */
+function hasMoreSettings(form: MeetFormState): boolean {
+  return (
+    form.unofficial ||
+    form.scoreByGender ||
+    form.nationals ||
+    Boolean(form.scoringIndividual?.trim()) ||
+    Boolean(form.scoringRelay?.trim())
+  )
+}
+
+/**
+ * The settings a meet rarely needs (unofficial, scoring by gender, points by place), folded under
+ * a "More Settings" toggle. Starts open when any of them is set — including once a meet's values
+ * load after the form opens — so nothing set is ever hidden.
+ */
+function MoreSettings({ form, children }: { form: MeetFormState; children: ReactNode }) {
+  const anySet = hasMoreSettings(form)
+  const [open, setOpen] = useState(anySet)
+  // Opens when something becomes set (e.g. the meet's scoring loads), adjusting during render.
+  const [wasSet, setWasSet] = useState(anySet)
+  if (anySet !== wasSet) {
+    setWasSet(anySet)
+    if (anySet) setOpen(true)
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex items-center gap-1.5 self-start rounded text-sm font-medium text-foreground-secondary transition-colors hover:text-primary"
+      >
+        More Settings
+        <AppIcon
+          name="chevronDown"
+          className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open ? children : null}
+    </div>
+  )
+}
+
+/** The meet (if any) that is `season`'s Nationals, for the form's Nationals switch. */
+function useSeasonNationalsHolder(season: string) {
+  const [holder, setHolder] = useState<{ season: string; meet: { id: string; name: string } | null } | null>(null)
+  useEffect(() => {
+    if (!season) return
+    let cancelled = false
+    fetch(`/api/qualifiers/nationals-meet?season=${encodeURIComponent(season)}`)
+      .then((res) => (res.ok ? res.json() : { meet: null }))
+      .then((data: { meet?: { id: string; name: string } | null }) => {
+        if (!cancelled) setHolder({ season, meet: data.meet ?? null })
+      })
+      .catch(() => {
+        if (!cancelled) setHolder({ season, meet: null })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [season])
+  // Only the answer for the season showing counts — a switched season waits for its own.
+  return holder?.season === season ? holder.meet : null
+}
+
+/** An info icon beside a label that explains it on hover (or keyboard focus). */
+function InfoTip({ text, className = "h-3.5 w-3.5" }: { text: string; className?: string }) {
+  return (
+    <span
+      tabIndex={0}
+      aria-label={text}
+      className="inline-flex rounded-full text-foreground-tertiary outline-none transition-colors hover:text-primary focus-visible:text-primary"
+    >
+      <AppIcon name="info" className={className} />
+      <HoverDetail label={text} textClassName="text-foreground max-w-64" />
+    </span>
+  )
+}
+
+/** A labeled on/off switch for a meet setting, with an optional info icon explaining it on hover. */
 function MeetSwitch({
   label,
   description,
+  info,
   on,
   onChange,
+  disabled = false,
 }: {
   label: string
-  description: string
+  description?: string
+  /** Explanation shown when hovering (or focusing) the info icon beside the label. */
+  info?: string
   on: boolean
   onChange: (on: boolean) => void
+  disabled?: boolean
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className="text-xs text-foreground-secondary">{description}</p>
+        <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+          {label}
+          {info ? <InfoTip text={info} /> : null}
+        </p>
+        {description ? <p className="text-xs text-foreground-secondary">{description}</p> : null}
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={on}
         aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!on)}
-        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${
+        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
           on ? "bg-primary" : "bg-fill-secondary"
         }`}
       >
@@ -944,14 +1062,40 @@ function ScoringFields({
   set: <K extends keyof MeetFormState>(key: K, value: MeetFormState[K]) => void
 }) {
   const individual = parseScoringValues(form.scoringIndividual ?? "")
+  // Each row's button fills only that row — individual with the defaults, relay with double the
+  // individual points — and turns into Clear (for that row alone) once the row holds what it fills.
+  const individualDefaults = formatScoringValues(DEFAULT_INDIVIDUAL_POINTS)
+  const individualIsDefault = scoringTextMatches(form.scoringIndividual ?? "", DEFAULT_INDIVIDUAL_POINTS)
+  const doubled = individual?.length ? doubledScoringValues(individual) : null
+  // The relay row's default (placeholder, Tab fill): double the individual points once there are some.
+  const relayDefaults = formatScoringValues(doubled ?? DEFAULT_RELAY_POINTS)
+  const relayIsDoubled = scoringTextMatches(form.scoringRelay ?? "", doubled)
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <label className={labelClass}>Individual Points by Place</label>
+        <div className="mb-1 flex items-baseline justify-between gap-2">
+          <span className="flex items-center gap-1">
+            <label className="block text-xs font-medium text-foreground-secondary">Individual Points by Place</label>
+            <InfoTip
+              text="Scores finals and timed finals by place when the results don't list points."
+              className="h-3 w-3"
+            />
+          </span>
+          <button
+            type="button"
+            onClick={() => set("scoringIndividual", individualIsDefault ? "" : individualDefaults)}
+            className="text-xs font-medium text-foreground-secondary transition-colors hover:text-primary"
+          >
+            {individualIsDefault ? "Clear" : "Use default values"}
+          </button>
+        </div>
         <input
           value={form.scoringIndividual ?? ""}
           onChange={(e) => set("scoringIndividual", e.target.value)}
-          placeholder="20, 17, 16, 15, 14, 13, 12, 11, 9, 7, 6, 5, 4, 3, 2, 1"
+          onKeyDown={tabFillsPlaceholder(form.scoringIndividual ?? "", individualDefaults, (v) =>
+            set("scoringIndividual", v)
+          )}
+          placeholder={individualDefaults}
           inputMode="decimal"
           className={`${inputClass} tabular-nums`}
         />
@@ -961,25 +1105,22 @@ function ScoringFields({
           <label className="block text-xs font-medium text-foreground-secondary">Relay Points by Place</label>
           <button
             type="button"
-            onClick={() => individual && set("scoringRelay", formatScoringValues(doubledScoringValues(individual)))}
-            disabled={!individual?.length}
+            onClick={() => set("scoringRelay", relayIsDoubled ? "" : relayDefaults)}
+            disabled={!relayIsDoubled && !doubled}
             className="text-xs font-medium text-foreground-secondary transition-colors hover:text-primary disabled:opacity-40 disabled:hover:text-foreground-secondary"
           >
-            Double individual
+            {relayIsDoubled ? "Clear" : "Double individual"}
           </button>
         </div>
         <input
           value={form.scoringRelay ?? ""}
           onChange={(e) => set("scoringRelay", e.target.value)}
-          placeholder="40, 34, 32, 30, 28, 26, 24, 22, 18, 14, 12, 10, 8, 6, 4, 2"
+          onKeyDown={tabFillsPlaceholder(form.scoringRelay ?? "", relayDefaults, (v) => set("scoringRelay", v))}
+          placeholder={relayDefaults}
           inputMode="decimal"
           className={`${inputClass} tabular-nums`}
         />
       </div>
-      <p className="text-xs text-foreground-tertiary">
-        Scores finals and timed finals by place when the results don&apos;t list points. Past 8th, B and C
-        finals score by overall place (9th, 10th…).
-      </p>
     </div>
   )
 }

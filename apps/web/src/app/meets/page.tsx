@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
-import { zonedDayKey } from "@swimbuzz/shared"
+import { coerceScoringTable, formatScoringValues, zonedDayKey } from "@swimbuzz/shared"
 import CreateMeetButton from "./CreateMeetButton"
 import MeetsViewSwitch from "./MeetsViewSwitch"
 import MeetsToolbarSelects from "./MeetsToolbarSelects"
@@ -39,7 +39,7 @@ async function MeetsListSection({
 }) {
   // Edit dropdowns need every canonical season, not just the ones grouping the
   // (possibly search-filtered) list below.
-  const [meetsRaw, seasonOptions, swamMeets] = await Promise.all([
+  const [meetsRaw, seasonOptions, swamMeets, nationalsLinks] = await Promise.all([
     prisma.meet.findMany({
       where: query
         ? {
@@ -71,6 +71,8 @@ async function MeetsListSection({
         psychSheetUrl: true,
         heatSheetUrl: true,
         resultsUrl: true,
+        // Sent as the edit dialog's points-by-place text, the same as the meet page's.
+        scoringTable: true,
         // Only for `hasSwims` (the delete dialog's options), not sent to the client.
         relayResultsSummary: true,
         _count: { select: { swims: true } },
@@ -84,13 +86,18 @@ async function MeetsListSection({
           select: { meetId: true },
         })
       : [],
+    // Each season's Nationals meet, for the staff edit dialog's switch.
+    isCoach ? prisma.nationalsMeet.findMany({ select: { meetId: true } }) : [],
   ])
 
+  const nationalsMeetIds = new Set(nationalsLinks.map((link) => link.meetId))
   const myMeetIds = new Set<string>(swamMeets.flatMap((s) => (s.meetId ? [s.meetId] : [])))
   const now = new Date()
 
-  const meets = meetsRaw.map(({ relayResultsSummary, _count, ...meet }) => ({
+  const meets = meetsRaw.map(({ relayResultsSummary, _count, scoringTable, ...meet }) => ({
     ...meet,
+    scoringIndividual: formatScoringValues(coerceScoringTable(scoringTable)?.individual),
+    scoringRelay: formatScoringValues(coerceScoringTable(scoringTable)?.relay),
     // Same rule as the meet page: individual swims or imported relay results.
     hasSwims:
       _count.swims > 0 ||
@@ -100,6 +107,7 @@ async function MeetsListSection({
     // multi-day meet in progress isn't filed under past results yet.
     upcoming: zonedDayKey(meet.endsAt ?? meet.startsAt, meet.timeZone) >= zonedDayKey(now, meet.timeZone),
     mine: myMeetIds.has(meet.id),
+    nationals: nationalsMeetIds.has(meet.id),
   }))
 
   return (

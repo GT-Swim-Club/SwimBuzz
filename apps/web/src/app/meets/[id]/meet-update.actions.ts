@@ -23,6 +23,7 @@ import { LOCAL_SCRAPER_HINT } from "@/lib/scraper/scraper"
 import { uniqueMeetSlug } from "@/lib/slug"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
+import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 
 /** Shared with PATCH/DELETE /api/meets/[id] (also called by mobile) — same
  * logic, kept in sync manually since the route can't be refactored without
@@ -68,9 +69,11 @@ export async function updateMeet(
         hasStartTime: existing.hasStartTime,
       },
     })
-    if (Object.keys(data).length === 0) {
+    const nationals = typeof body.nationals === "boolean" ? body.nationals : null
+    if (Object.keys(data).length === 0 && nationals == null) {
       return { ok: false, error: "No valid fields to update" }
     }
+    if (nationals) await assertNationalsAvailable((data.season as string | undefined) ?? existing.season, meetId)
 
     let packetParsed = false
     let packetWarning: string | null = null
@@ -127,6 +130,10 @@ export async function updateMeet(
       })
     await images.commit()
     await deleteRemovedMeetFiles(existing as MeetStoredFiles, data)
+    if (nationals != null) {
+      await applyMeetNationals(meet.id, meet.season, nationals)
+      revalidatePath("/nationals-qualifiers", "page")
+    }
     // Records show the meet's name, only count SCY meets, and count only 25s from unofficial ones.
     if (
       meet.name !== existing.name ||

@@ -227,21 +227,32 @@ export default function MeetGalleryCard({
         <Link href={href} data-card-link aria-label={name} className="absolute inset-0 z-[1] outline-none" />
       )}
 
-      {/* Cards under 320px wide (container query on the card) move the icon to the
+      {/* Cards under 480px wide (container query on the card, so full-width phone
+          cards as well as narrow cards in a shared row) move the icon to the
           top-left corner so the title gets the row; it gets the text's scrim
           colors there, fading diagonally out of that corner (clear well before
           the top-right actions and the title). */}
       {iconUrl && (
-        <div className="pointer-events-none absolute inset-0 -z-[5] hidden bg-linear-to-br @max-[320px]:block from-black/90 via-black/78 via-15% to-transparent to-40%" />
+        <div className="pointer-events-none absolute inset-0 -z-[5] hidden bg-linear-to-br @max-[480px]:block from-black/90 via-black/78 via-15% to-transparent to-40%" />
       )}
 
+      {/* The badge sits beside the corner icon, centered on it, and wraps under it
+          when the row would run into the top-right actions (the max width leaves
+          room for one action button: 2.57em at the action size, plus a gap). */}
       {(badge || iconUrl) && (
-        <div className="pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-col items-start gap-2 *:pointer-events-auto">
+        <div
+          className="pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-wrap items-center gap-2 *:pointer-events-auto"
+          style={
+            actions
+              ? { maxWidth: `calc(100% - 2 * clamp(12px, 1.3cqw, 16px) - 2.57 * ${TYPE.action} - 8px)` }
+              : { maxWidth: "calc(100% - 2 * clamp(12px, 1.3cqw, 16px))" }
+          }
+        >
           {iconUrl && (
             <img
               src={iconUrl}
               alt=""
-              className="hidden aspect-square @max-[320px]:block w-[clamp(52px,22cqw,72px)] object-contain drop-shadow-lg drop-shadow-black/45"
+              className="hidden aspect-square @max-[480px]:block w-[clamp(52px,22cqw,72px)] object-contain drop-shadow-lg drop-shadow-black/45"
             />
           )}
           {badge}
@@ -252,7 +263,7 @@ export default function MeetGalleryCard({
           (the card's `isolate` + the banner's negative z keep this row above it). */}
       <div ref={rowRef} className="flex flex-wrap items-center gap-4 bg-gradient-to-t from-black/90 via-black/78 via-55% to-transparent px-[clamp(16px,2.2cqw,28px)] pb-[clamp(16px,1.9cqw,24px)] pt-16 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]">
         <div ref={textBlockRef} className="flex min-w-[220px] flex-1 items-center gap-[clamp(10px,1.1cqw,16px)]">
-          {iconUrl && <CardIcon src={iconUrl} textEl={textEl} className="@max-[320px]:hidden" />}
+          {iconUrl && <CardIcon src={iconUrl} textEl={textEl} className="@max-[480px]:hidden" />}
           <div ref={setTextEl} className="flex min-w-0 flex-1 flex-col gap-1">
             {eyebrow}
             <FitTitle as="h3" size={TYPE.title} className="font-semibold tracking-[-0.01em]">

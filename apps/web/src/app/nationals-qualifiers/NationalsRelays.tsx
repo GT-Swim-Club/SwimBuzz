@@ -42,14 +42,15 @@ export function RelayGalleryCard({ relay, splitGender }: { relay: NationalsRelay
   const margin = nationalsRelayMargin(relay)
   const title = nationalsRelayTitle(relay, splitGender)
   return (
-    <div className={`${galleryCardClass} bg-background`}>
-      <div className="flex min-w-0 items-center justify-between gap-2">
+    <div className={`@container ${galleryCardClass} bg-background`}>
+      {/* A narrow card (phones) puts the cut under the relay, so its name isn't cut. */}
+      <div className="flex min-w-0 flex-col items-start gap-1 @xs:flex-row @xs:items-center @xs:justify-between @xs:gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {relay.eventNumber ? <EventBadge number={relay.eventNumber} /> : null}
           <h3 className="min-w-0 truncate text-[15px] font-semibold leading-5 text-foreground">{title}</h3>
         </div>
         {relay.cut ? (
-          <p className="min-w-0 max-w-[45%] shrink-0 truncate text-right text-xs text-foreground-secondary" title={relay.cut}>
+          <p className="min-w-0 max-w-full truncate text-xs text-foreground-secondary @xs:max-w-[45%] @xs:shrink-0 @xs:text-right" title={relay.cut}>
             {relay.cut}
           </p>
         ) : null}

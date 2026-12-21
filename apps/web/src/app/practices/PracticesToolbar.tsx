@@ -438,6 +438,7 @@ export default function PracticesToolbar({
   onQueryChange,
   tags,
   onTagsChange,
+  onCloseDrawer,
 }: {
   isCoach: boolean
   managedTags: ManagedTag[]
@@ -446,6 +447,11 @@ export default function PracticesToolbar({
   onQueryChange: (value: string) => void
   tags: string[]
   onTagsChange: (tags: string[]) => void
+  /**
+   * Set in the narrow-screen drawer: its hide button closes the drawer and sits at the right end,
+   * the side nearest the page. On desktop the button hides the sidebar column from the left end.
+   */
+  onCloseDrawer?: () => void
 }) {
   const [searchOpen, setSearchOpen] = useState(Boolean(q))
   const inputRef = useRef<HTMLInputElement>(null)
@@ -511,17 +517,21 @@ export default function PracticesToolbar({
     )
   }
 
+  const hideSidebarButton = (
+    <button
+      type="button"
+      onClick={onCloseDrawer ?? (() => prefs.setSidebarOpen(false))}
+      aria-label="Hide sidebar"
+      className={(onCloseDrawer ? "" : "hidden md:inline-flex ") + controlClass}
+    >
+      <SidebarHideIcon />
+      <HoverDetail label="Hide sidebar" />
+    </button>
+  )
+
   return (
     <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => prefs.setSidebarOpen(false)}
-        aria-label="Hide sidebar"
-        className={"hidden md:inline-flex " + controlClass}
-      >
-        <SidebarHideIcon />
-        <HoverDetail label="Hide sidebar" />
-      </button>
+      {onCloseDrawer ? null : hideSidebarButton}
       <button
         type="button"
         onClick={() => setSearchOpen(true)}
@@ -551,6 +561,7 @@ export default function PracticesToolbar({
           <PlusIcon />
           <HoverDetail label={isCoach ? "New practice" : "New private practice"} />
         </Link>
+        {onCloseDrawer ? hideSidebarButton : null}
       </div>
     </div>
   )

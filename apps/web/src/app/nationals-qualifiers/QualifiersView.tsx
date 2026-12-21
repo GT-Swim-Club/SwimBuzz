@@ -5,7 +5,7 @@ import { useOptimistic, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import FluidToolbar from "@/components/ui/FluidToolbar"
-import ToolbarSelect from "@/components/ui/ToolbarSelect"
+import NationalsFilters from "./NationalsFilters"
 import { ListLayoutToggle, useListLayout } from "@/components/ui/ListLayout"
 import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS, type JumpRailItem } from "@/components/ui/JumpRail"
 import type { QualifierAthlete } from "@/lib/qualifiers/nationals-qualifiers"
@@ -13,19 +13,16 @@ import {
   eventGroupTitle,
   parseQualifierGender,
   selectQualifierView,
-  type QualifierGenderFilter,
 } from "@/lib/qualifiers/qualifier-events"
 import type { EventsAndCuts } from "@/lib/qualifiers/events-and-cuts"
 import EventsAndCutsModal from "./EventsAndCutsModal"
 import ShareQualifiersButton from "./ShareQualifiersButton"
 import UploadStandardsButton from "./UploadStandardsButton"
-import NationalsMeetSelect from "./NationalsMeetSelect"
 import QualifiersList from "./QualifiersList"
 import QualifierGalleryCard from "./QualifierGalleryCard"
 import QualifierEventList from "./QualifierEventList"
 import QualifierEventCard from "./QualifierEventCard"
 
-const GENDER_LABELS: Record<QualifierGenderFilter, string> = { all: "All", M: "Men", F: "Women" }
 const galleryGridClass = "grid grid-cols-[repeat(auto-fill,minmax(max(min(300px,100%),calc((100%-36px)/4)),1fr))] gap-3"
 
 function EmptyState({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
@@ -51,9 +48,7 @@ export default function QualifiersView({
   eventsAndCuts,
   qualifiers,
   eventRank,
-  nationalsMeetId,
   lastNationalsYear,
-  meetOptions,
   currentAthleteId,
   isCoach,
 }: {
@@ -64,12 +59,8 @@ export default function QualifiersView({
   eventsAndCuts: EventsAndCuts | null
   qualifiers: QualifierAthlete[]
   eventRank: Record<string, number>
-  /** The meet linked as the season's Nationals (numbers the events). */
-  nationalsMeetId: string | null
   /** The year of last season's Nationals that each swim's rank is against, if known. */
   lastNationalsYear: number | null
-  /** Staff only: the season's meets, to pick its Nationals from. */
-  meetOptions: { id: string; name: string }[]
   currentAthleteId: string | null
   isCoach: boolean
 }) {
@@ -229,49 +220,18 @@ export default function QualifiersView({
         controls={
           <>
             {eventsAndCuts ? <EventsAndCutsModal data={eventsAndCuts} /> : null}
-            <ToolbarSelect
-              label="Gender"
-              icon="roster"
-              current={GENDER_LABELS[gender]}
-              active={gender !== "all"}
-              value={gender}
-              onChange={(v) => window.history.replaceState(null, "", setParams({ gender: v === "all" ? null : v }))}
-            >
-              <option value="all">All</option>
-              <option value="F">Women</option>
-              <option value="M">Men</option>
-            </ToolbarSelect>
-            <ToolbarSelect
-              label="Season"
-              icon="calendar"
-              current={formatSeasonLabel(shownSeason)}
-              active={false}
-              value={shownSeason}
-              onChange={changeSeason}
-            >
-              {seasons.map((s) => (
-                <option key={s} value={s}>
-                  {formatSeasonLabel(s)}
-                </option>
-              ))}
-            </ToolbarSelect>
-            <ToolbarSelect
-              label="Group by"
-              icon="eventOrder"
-              current={byEvent ? "By event" : "By athlete"}
-              active={byEvent}
-              value={byEvent ? "event" : "athlete"}
-              onChange={(v) => window.history.replaceState(null, "", setParams({ group: v === "event" ? "event" : null }))}
-            >
-              <option value="athlete">By athlete</option>
-              <option value="event">By event</option>
-            </ToolbarSelect>
+            <NationalsFilters
+              gender={gender}
+              onGenderChange={(v) => window.history.replaceState(null, "", setParams({ gender: v === "all" ? null : v }))}
+              season={shownSeason}
+              seasons={seasons}
+              onSeasonChange={changeSeason}
+              byEvent={byEvent}
+              onByEventChange={(on) => window.history.replaceState(null, "", setParams({ group: on ? "event" : null }))}
+            />
             <ListLayoutToggle />
             {standards ? (
               <ShareQualifiersButton season={season} gender={gender} byEvent={byEvent} query={query} />
-            ) : null}
-            {isCoach && standards ? (
-              <NationalsMeetSelect season={season} meets={meetOptions} currentMeetId={nationalsMeetId} />
             ) : null}
             {isCoach ? <UploadStandardsButton season={season} course={standards?.course ?? "SCY"} /> : null}
           </>

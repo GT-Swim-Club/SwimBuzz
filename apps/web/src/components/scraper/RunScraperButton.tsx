@@ -1,6 +1,5 @@
 "use client"
 
-import HoverDetail from "@/components/ui/HoverDetail"
 import { useScraperUi } from "@/components/scraper/ScraperUiProvider"
 
 function ScraperIcon({ className }: { className?: string }) {
@@ -22,7 +21,9 @@ function ScraperIcon({ className }: { className?: string }) {
   )
 }
 
-export default function RunScraperButton({ compact = false }: { compact?: boolean }) {
+/** `size="large"` matches the hamburger menu's bigger rows. */
+export default function RunScraperButton({ size = "default" }: { size?: "default" | "large" }) {
+  const large = size === "large"
   const { connected, loading, openRunScraper } = useScraperUi()
   const statusClass = loading
     ? "bg-fill"
@@ -34,21 +35,19 @@ export default function RunScraperButton({ compact = false }: { compact?: boolea
     <button
       type="button"
       onClick={openRunScraper}
-      aria-label={compact ? "Scraper" : undefined}
       className={
-        "group relative inline-flex h-9 items-center justify-center rounded-lg border transition-colors " +
-        (compact ? "w-9" : "gap-2 px-3 text-xs") +
+        "inline-flex items-center justify-center rounded-lg border transition-colors " +
+        (large ? "h-10" : "h-9") + " gap-2 px-3 text-xs" +
         (connected
           ? " border-success-border bg-success-bg text-success-text hover:border-success"
           : " border-border-secondary bg-background text-foreground hover:border-border hover:bg-fill-secondary dark:bg-background dark:hover:border-border dark:hover:bg-fill")
       }
     >
-      <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
+      <span className={`relative flex shrink-0 items-center justify-center h-4 w-4`}>
         <ScraperIcon className="h-4 w-4" />
         <span className={`absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full ring-2 ring-background ${statusClass}`} aria-hidden="true" />
       </span>
-      {compact ? <HoverDetail label="Scraper" /> : null}
-      {!compact ? <span>Scraper</span> : null}
+      <span>Scraper</span>
     </button>
   )
 }

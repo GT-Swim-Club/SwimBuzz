@@ -35,7 +35,7 @@ export function MeetsToolbarSkeleton() {
 /**
  * Mirrors MeetGalleryCard: a banner frame with the details block along the
  * bottom — icon, optional eyebrow, title, then date and location (stacked on
- * narrow cards, like `stackMeta`). Under 320px wide the icon sits in the
+ * narrow cards, like `stackMeta`). Under 480px wide the icon sits in the
  * top-left corner instead, as on the card.
  */
 function MeetCardSkeleton({
@@ -54,9 +54,9 @@ function MeetCardSkeleton({
     <div
       className={`@container relative flex h-full min-h-0 flex-col justify-end overflow-hidden rounded-2xl border border-border-secondary bg-background max-sm:aspect-video ${className}`}
     >
-      <Skeleton className="absolute left-3.5 top-3.5 hidden h-16 w-16 rounded-lg @max-[320px]:block" />
+      <Skeleton className="absolute left-3.5 top-3.5 hidden h-16 w-16 rounded-lg @max-[480px]:block" />
       <div className="flex items-center gap-3 px-5 pb-5">
-        <Skeleton className={`shrink-0 rounded-lg @max-[320px]:hidden ${eyebrow ? "h-[68px] w-[68px]" : "h-14 w-14"}`} />
+        <Skeleton className={`shrink-0 rounded-lg @max-[480px]:hidden ${eyebrow ? "h-[68px] w-[68px]" : "h-14 w-14"}`} />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {eyebrow && <Skeleton className="h-2.5 w-28" />}
           <Skeleton className={`h-5 max-w-full ${title}`} />

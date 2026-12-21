@@ -71,6 +71,7 @@ import {
 import LoadingComponent from "./loading"
 import { parseSummaryView, searchParamsString } from "@/lib/meet/roster-summary-view"
 import { meetPageMetadata } from "@/lib/page-title"
+import { isNationalsMeet } from "@/lib/qualifiers/nationals-meet"
 
 type SearchParams = Record<string, string | string[] | undefined>
 
@@ -149,6 +150,8 @@ async function MeetPageContent({
       : []
   )
 
+  // Only staff see the edit form and its Nationals switch.
+  const nationals = isCoach ? await isNationalsMeet(meet.id, meet.season) : false
   const initial: MeetFormState = {
     name: meet.name,
     location: meet.location ?? "",
@@ -161,6 +164,7 @@ async function MeetPageContent({
     school: meet.school ?? "",
     unofficial: meet.unofficial,
     scoreByGender: meet.scoreByGender,
+    nationals,
     iconUrl: meet.iconUrl ?? "",
     bannerUrl: meet.bannerUrl ?? "",
     packetUrl: meet.packetUrl ?? "",
@@ -345,11 +349,12 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
             {meet.iconUrl && (
               <MeetListThumb iconUrl={meet.iconUrl} bannerUrl={null} size={80} label={`${meet.name} icon`} />
             )}
-            <div className="min-w-0 flex-1">
+            <div className="@container/meet-title min-w-0 flex-1">
               <div className="flex items-center justify-between gap-3">
-                {/* The heading takes only its text's width, so an unofficial meet's pill sits right after the name. */}
-                <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
-                  <FitHeading className="min-w-0 text-4xl font-semibold text-foreground sm:text-5xl">{meet.name}</FitHeading>
+                {/* The heading takes only its text's width, so an unofficial meet's pill sits right after
+                    the name — or under it when the column is narrow, so the name isn't squeezed. */}
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 @lg/meet-title:flex-row @lg/meet-title:items-center @lg/meet-title:gap-4">
+                  <FitHeading className="min-w-0 max-w-full text-4xl font-semibold text-foreground sm:text-5xl">{meet.name}</FitHeading>
                   {meet.unofficial ? <UnofficialMeetBadge meetName={meet.name} className="shrink-0" /> : null}
                 </div>
                 {isCoach && (

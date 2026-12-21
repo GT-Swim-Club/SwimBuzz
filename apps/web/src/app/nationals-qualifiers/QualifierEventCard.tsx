@@ -35,15 +35,16 @@ export default function QualifierEventCard({
   const swims = showAll ? group.swims : group.swims.slice(0, VISIBLE_SWIMS)
 
   return (
-    <div id={anchorId} className={`scroll-mt-3 ${galleryCardClass} bg-background`}>
-      <div className="flex min-w-0 items-center justify-between gap-2">
+    <div id={anchorId} className={`@container scroll-mt-3 ${galleryCardClass} bg-background`}>
+      {/* A narrow card (phones) puts the cut and count under the event, so its name isn't cut. */}
+      <div className="flex min-w-0 flex-col items-start gap-1 @xs:flex-row @xs:items-center @xs:justify-between @xs:gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {group.eventNumber ? <EventBadge number={group.eventNumber} /> : null}
           <h3 className="min-w-0 truncate text-[15px] font-semibold leading-5 text-foreground">
             {eventGroupTitle(group, splitGender)}
           </h3>
         </div>
-        <p className="shrink-0 whitespace-nowrap text-right text-xs text-foreground-secondary">
+        <p className="shrink-0 whitespace-nowrap text-xs text-foreground-secondary @xs:text-right">
           {group.cut} · {qualifierCountLabel(group.swims.length)}
         </p>
       </div>

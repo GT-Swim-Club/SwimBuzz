@@ -1,6 +1,6 @@
 "use client"
 
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import RichTextField from "@/components/ui/RichTextField"
 import { DatePicker, TimePicker, TimeZonePicker } from "@/components/ui/CustomDateTimePicker"
@@ -86,6 +86,24 @@ const metaIconCls = "h-4 w-4"
 const labelCls = "mb-1 block text-xs font-medium text-foreground-secondary"
 type AutosaveState = "idle" | "saving" | "saved" | "error"
 const AUTOSAVE_DELAY_MS = 700
+
+/** Below Tailwind's `sm` breakpoint (phones). */
+const NARROW_QUERY = "(max-width: 639.98px)"
+
+function subscribeNarrow(onChange: () => void) {
+  const query = window.matchMedia(NARROW_QUERY)
+  query.addEventListener("change", onChange)
+  return () => query.removeEventListener("change", onChange)
+}
+
+/** Whether the window is phone-narrow; false on the server. */
+function useNarrowScreen() {
+  return useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(NARROW_QUERY).matches,
+    () => false
+  )
+}
 const HISTORY_LIMIT = 100
 const HISTORY_COALESCE_MS = 900
 
@@ -219,6 +237,8 @@ export default function PracticeEditor({
   const [dropZone, setDropZone] = useState<SetDropZone | null>(null)
   const [barOverContent, setBarOverContent] = useState(false)
   const [barMaxWidth, setBarMaxWidth] = useState("100%")
+  // Phones always get the compact bar (icon buttons beside the status), so it never takes two rows.
+  const narrowScreen = useNarrowScreen()
   const [exiting, setExiting] = useState(false)
   const [confirmPublishState, setConfirmPublishState] = useState<boolean | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
@@ -1295,6 +1315,8 @@ export default function PracticeEditor({
   }, [barOverContent, autosaveMessage, error])
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  const barCompact = barOverContent || narrowScreen
+
   if (exiting) {
     return <PracticeViewSkeleton />
   }
@@ -1373,7 +1395,8 @@ export default function PracticeEditor({
         </h1>
 
         <div className="mt-2 space-y-2 text-base text-foreground-secondary [&_input]:text-base [&_select]:text-base">
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          {/* Phones: date with the time zone beside it, then the times — two rows, not three. */}
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-row sm:flex-wrap sm:items-center">
             <div className="flex min-w-0 items-center gap-1.5 sm:min-w-[11rem] sm:flex-[1] sm:basis-0">
               <InfoIcon kind="calendar" className={metaIconCls} />
               <label className="sr-only" htmlFor="practice-date">Practice date</label>
@@ -1387,7 +1410,7 @@ export default function PracticeEditor({
                 />
               </div>
             </div>
-            <div className="flex min-w-0 items-center gap-2 sm:min-w-[17rem] sm:flex-[1.35] sm:basis-0">
+            <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 sm:min-w-[17rem] sm:flex-[1.35] sm:basis-0">
               <span className="sr-only">Practice time</span>
               <div className="min-w-0 flex-1 [&>div]:w-full">
                 <TimePicker
@@ -1424,7 +1447,7 @@ export default function PracticeEditor({
                 />
               </div>
             </div>
-            <div className="flex min-w-0 items-center gap-1.5 sm:min-w-[6rem] sm:flex-[0.4] sm:basis-0">
+            <div className="col-start-2 row-start-1 flex w-24 min-w-0 items-center gap-1.5 sm:w-auto sm:min-w-[6rem] sm:flex-[0.4] sm:basis-0">
               <label className="sr-only" htmlFor="practice-timezone">Practice time zone</label>
               <div id="practice-timezone" className="min-w-0 flex-1">
                 <TimeZonePicker
@@ -1441,7 +1464,8 @@ export default function PracticeEditor({
             <p className="text-xs text-error">End time must be after start time.</p>
           )}
 
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          {/* Phones: location with the distance and course beside it, then the tags. */}
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-row sm:items-center">
             <div className="flex min-w-0 items-center gap-1.5 sm:flex-1">
               <InfoIcon kind="location" className={metaIconCls} />
               <label className="sr-only" htmlFor="practice-location">Practice location</label>
@@ -1472,14 +1496,14 @@ export default function PracticeEditor({
                 id="practice-course"
                 value={form.course}
                 onChange={(e) => updateForm((form) => ({ ...form, course: e.target.value }))}
-                className="w-28 shrink-0 rounded-lg border border-border bg-background px-2 py-2 text-foreground outline-none transition"
+                className="w-[5.5rem] shrink-0 rounded-lg border border-border bg-background px-2 py-2 text-foreground outline-none transition sm:w-28"
               >
                 <option value="SCY">SCY</option>
                 <option value="LCM">LCM</option>
                 <option value="SCM">SCM</option>
               </select>
             </div>
-            <div className="flex min-w-0 items-center gap-1.5 sm:flex-1">
+            <div className="col-span-2 flex min-w-0 items-center gap-1.5 sm:flex-1">
               <InfoIcon kind="tag" className={metaIconCls} />
               <PracticeTagSelect value={form.tags} availableTags={availableTags} onToggle={toggleTag} />
             </div>
@@ -1557,6 +1581,34 @@ export default function PracticeEditor({
                   ? "border-primary/50 bg-primary/5"
                   : ""
 
+                // Reorder and delete: at the card's top right on every width (see below).
+                const setActions = (
+                  <>
+                    <button
+                      type="button"
+                      onPointerDown={(event) => handleSetPointerDown(event, dragId)}
+                      onPointerMove={handleSetPointerMove}
+                      onPointerUp={handleSetPointerUp}
+                      onPointerCancel={handleSetPointerCancel}
+                      onLostPointerCapture={handleSetPointerCancel}
+                      className="group relative grid h-9 w-8 touch-none select-none cursor-grab place-items-center rounded-lg text-foreground-tertiary transition-colors hover:bg-fill-secondary hover:text-foreground active:cursor-grabbing focus-visible:bg-fill-secondary focus-visible:outline-none"
+                      aria-label={"Drag " + (set.title || "set " + (index + 1)) + " to reorder, or next to another set"}
+                    >
+                      <span aria-hidden="true" className="text-xl leading-none tracking-tighter">⠿</span>
+                      {!isDragging && <HoverDetail label="Reorganize" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSetPendingDeletion({ dragId, title: set.title })}
+                      disabled={form.sets.length === 1}
+                      aria-label="Delete set"
+                      className="group relative grid h-9 w-9 place-items-center rounded-lg border border-error-border text-error transition-colors hover:bg-error-bg disabled:opacity-30   "
+                    >
+                      <ActionIcon kind="delete" className="h-4 w-4" />
+                      <HoverDetail label="Delete" />
+                    </button>
+                  </>
+                )
                 return (
                   <section
                     key={dragId}
@@ -1591,9 +1643,16 @@ export default function PracticeEditor({
                         </span>
                       </>
                     )}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-end">
+                    {/* The reorder and delete buttons sit at the card's top right: beside the
+                        name and distance on wider screens, on the "Set Name" line on phones. */}
+                    <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto]">
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-accent">Set Name</label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="mb-1 block text-xs font-medium text-accent">Set Name</label>
+                          <div className="-mt-1.5 mb-0.5 flex items-center gap-1 sm:hidden">
+                            {setActions}
+                          </div>
+                        </div>
                         <input
                           placeholder="Set"
                           value={set.title}
@@ -1612,30 +1671,8 @@ export default function PracticeEditor({
                           className={inputCls + " text-base " + targetFieldClass}
                         />
                       </div>
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onPointerDown={(event) => handleSetPointerDown(event, dragId)}
-                          onPointerMove={handleSetPointerMove}
-                          onPointerUp={handleSetPointerUp}
-                          onPointerCancel={handleSetPointerCancel}
-                          onLostPointerCapture={handleSetPointerCancel}
-                          className="group relative grid h-9 w-8 touch-none select-none cursor-grab place-items-center rounded-lg text-foreground-tertiary transition-colors hover:bg-fill-secondary hover:text-foreground active:cursor-grabbing focus-visible:bg-fill-secondary focus-visible:outline-none"
-                          aria-label={"Drag " + (set.title || "set " + (index + 1)) + " to reorder, or next to another set"}
-                        >
-                          <span aria-hidden="true" className="text-xl leading-none tracking-tighter">⠿</span>
-                          {!isDragging && <HoverDetail label="Reorganize" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSetPendingDeletion({ dragId, title: set.title })}
-                          disabled={form.sets.length === 1}
-                          aria-label="Delete set"
-                          className="group relative grid h-9 w-9 place-items-center rounded-lg border border-error-border text-error transition-colors hover:bg-error-bg disabled:opacity-30   "
-                        >
-                          <ActionIcon kind="delete" className="h-4 w-4" />
-                          <HoverDetail label="Delete" />
-                        </button>
+                      <div className="hidden items-center justify-end gap-1 sm:flex">
+                        {setActions}
                       </div>
                     </div>
                     <div className="mt-3">
@@ -1677,17 +1714,20 @@ export default function PracticeEditor({
         <div
           className={
             "flex gap-3 " +
-            (barOverContent
+            (barCompact
               ? "items-center justify-between"
               : "flex-col sm:flex-row sm:items-center sm:gap-4")
           }
         >
-          <p aria-live="polite" className="whitespace-nowrap text-xs text-foreground-tertiary sm:shrink-0">
+          <p
+            aria-live="polite"
+            className={`text-xs text-foreground-tertiary sm:shrink-0 ${barCompact ? "min-w-0 sm:whitespace-nowrap" : "whitespace-nowrap"}`}
+          >
             {autosaveMessage}
           </p>
           <div
             className={
-              barOverContent
+              barCompact
                 ? "ml-auto flex shrink-0 gap-2"
                 : "flex w-full flex-col-reverse gap-2 sm:flex-1 sm:flex-row sm:gap-3"
             }
@@ -1696,15 +1736,15 @@ export default function PracticeEditor({
               type="button"
               onClick={() => requestSave(false)}
               disabled={!canPublishOrDraft}
-              aria-label={barOverContent ? draftButtonLabel : undefined}
+              aria-label={barCompact ? draftButtonLabel : undefined}
               title={waitingForAutosave ? "Wait until changes are saved" : undefined}
               className={
-                barOverContent
+                barCompact
                   ? "group relative grid h-10 w-10 place-items-center rounded-lg border border-border-secondary text-foreground transition-colors hover:bg-fill-secondary disabled:opacity-50"
                   : "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border-secondary px-4 py-2.5 text-sm font-medium hover:bg-fill-secondary disabled:opacity-50"
               }
             >
-              {barOverContent ? (
+              {barCompact ? (
                 <>
                   <ActionIcon kind="check" className="h-4 w-4" />
                   <span className="sr-only">{draftButtonLabel}</span>
@@ -1723,15 +1763,15 @@ export default function PracticeEditor({
               type="button"
               onClick={() => requestSave(true)}
               disabled={!canPublishOrDraft}
-              aria-label={barOverContent ? "Publish practice" : undefined}
+              aria-label={barCompact ? "Publish practice" : undefined}
               title={waitingForAutosave ? "Wait until changes are saved" : undefined}
               className={
-                barOverContent
+                barCompact
                   ? "group relative grid h-10 w-10 place-items-center rounded-lg bg-primary text-primary-contrast transition-colors hover:bg-primary-hover disabled:opacity-50"
                   : "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
               }
             >
-              {barOverContent ? (
+              {barCompact ? (
                 <>
                   <ActionIcon kind="publish" className="h-4 w-4" />
                   <span className="sr-only">Publish</span>

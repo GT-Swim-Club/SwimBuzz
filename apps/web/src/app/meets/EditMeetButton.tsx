@@ -80,6 +80,7 @@ export default function EditMeetButton({
       <MeetFormModal
         open={editing}
         title="Edit meet"
+        meetId={meetId}
         form={form}
         setForm={setForm}
         seasons={seasons}

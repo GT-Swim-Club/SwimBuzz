@@ -39,6 +39,7 @@ import { loadMeetHighlights } from "@/lib/meet/meet-highlights-load"
 import { scoreMeetSwims, scoreRelayResults } from "@/lib/meet/meet-scoring"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { athleteRosterNameLastFirst, athleteTeamSides, utcDayKey, isStaffRole } from "@swimbuzz/shared"
+import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -204,9 +205,11 @@ export async function PATCH(
         hasStartTime: existing.hasStartTime,
       },
     })
-    if (Object.keys(data).length === 0) {
+    const nationals = typeof body.nationals === "boolean" ? body.nationals : null
+    if (Object.keys(data).length === 0 && nationals == null) {
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
     }
+    if (nationals) await assertNationalsAvailable((data.season as string | undefined) ?? existing.season, id)
 
     let packetParsed = false
     let packetWarning: string | null = null
@@ -260,6 +263,7 @@ export async function PATCH(
       })
     await images.commit()
     await deleteRemovedMeetFiles(existing as MeetStoredFiles, data)
+    if (nationals != null) await applyMeetNationals(meet.id, meet.season, nationals)
     // Records show the meet's name, only count SCY meets, and count only 25s from unofficial ones.
     if (
       meet.name !== existing.name ||

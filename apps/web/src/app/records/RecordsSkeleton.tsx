@@ -68,7 +68,8 @@ function TableSkeleton() {
 
 function ListSkeleton() {
   return (
-    <div className="flex flex-col gap-4 lg:hidden">
+    // -mt-2 as on RecordsList: its gender toolbar sits 8px under the view toggle.
+    <div className="-mt-2 flex flex-col gap-4 lg:hidden">
       <div className="flex items-center gap-2">
         <div className="flex h-[42px] min-w-0 flex-1 items-center gap-1 rounded-lg border border-border-secondary bg-background p-1 sm:max-w-xs">
           <Skeleton className="h-full flex-1 rounded-md" />
@@ -99,13 +100,16 @@ function ListSkeleton() {
   )
 }
 
-/** Mirrors the records page: the Records | Top 10 toggle, then the sheet table (lg+) or the per-gender list. */
+/** Mirrors the records page: the Records | Top 10 | History toggle, then the sheet table (lg+) or the per-gender list. */
 export default function RecordsSkeleton() {
   return (
     <>
       <div className="flex items-center gap-2">
-        <div className="flex h-[42px] w-full items-center gap-1 rounded-lg border border-border-secondary bg-background p-1 sm:w-56">
+        <div className="flex h-[42px] w-full items-center gap-1 rounded-lg border border-border-secondary bg-background p-1 sm:w-80">
           <Skeleton className="h-full flex-1 rounded-md" />
+          <div className="flex flex-1 justify-center">
+            <Skeleton className="h-3.5 w-12" />
+          </div>
           <div className="flex flex-1 justify-center">
             <Skeleton className="h-3.5 w-12" />
           </div>

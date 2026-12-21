@@ -53,6 +53,13 @@ function ChevronDownIcon() {
   )
 }
 
+/**
+ * A day card's vertical padding: 12px on screens 740px tall or more, easing to 4px on short ones (a
+ * phone's drawer, a short window), so the week's seven days fit the rail instead of scrolling it —
+ * down to about 600px tall. Shorter still, the rail scrolls rather than clipping a day.
+ */
+const DAY_CARD_PADDING_Y = "py-[clamp(4px,calc(3dvh-10px),12px)]"
+
 export default function WeekRail({
   weekParam,
   practicesByDay,
@@ -285,7 +292,7 @@ function EmptyDayRow({
   isToday: boolean
 }) {
   return (
-    <div className="flex flex-1 cursor-not-allowed items-center gap-3 rounded-lg border border-border-secondary px-3 py-3 opacity-50">
+    <div className={`flex flex-1 cursor-not-allowed items-center gap-3 rounded-lg border border-border-secondary px-3 opacity-50 ${DAY_CARD_PADDING_Y}`}>
       <DateColumn weekday={weekday} dateNumber={dateNumber} isToday={isToday} dimmed selected={false} />
       <div className="min-w-0 flex-1 truncate text-sm font-normal text-foreground-tertiary">No practice posted</div>
     </div>
@@ -317,7 +324,7 @@ function WeekRailRow({
   return (
     <SelectableRailCard
       href={buildWorkspaceHref(practicePath(practice.slug ?? practice.id), { tags })}
-      className="flex flex-1 items-center gap-3 rounded-lg border px-3 py-3 text-left transition-colors"
+      className={`flex flex-1 items-center gap-3 rounded-lg border px-3 text-left transition-colors ${DAY_CARD_PADDING_Y}`}
       wrapperClassName="flex-1"
       active={selected}
       selection={cardSelection(selection, practice.id)}

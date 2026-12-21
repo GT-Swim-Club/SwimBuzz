@@ -20,18 +20,23 @@ export const JUMP_RAIL_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
 const ITEM_MAX_PX = 18
 /** Smallest entry height when shrinking to fit; past this the rail runs off the bottom. */
 const ITEM_MIN_PX = 11
-/** The sticky offset (top-2) plus the same gap left below the rail. */
-const WINDOW_GAP_PX = 16
+/** Smallest gap kept above and below the rail when it's as tall as the window allows. */
+const EDGE_GAP_PX = 8
+/** Gap above plus gap below. */
+const WINDOW_GAP_PX = EDGE_GAP_PX * 2
 /** The nav's vertical padding (py-1). */
 const NAV_PADDING_PX = 8
 /** Wait before the hover label first shows — the same as HoverDetail's. A drag shows it at once. */
 const HOVER_DELAY_MS = 500
+/** Slack when deciding a section has reached the top of the page area (its scroll margin). */
+const CURRENT_TOLERANCE_PX = 4
 
 /**
  * Sticky jump list down the side of a list. Every entry is clickable; one with nothing listed
  * under it jumps to the next that has something (or the last one, past the end). Pressing and
  * dragging along the rail scrubs through the entries, jumping as the pointer crosses each one
- * (like the iOS contacts index). When the entries don't fit the window, they shrink to fit.
+ * (like the iOS contacts index). The rail sticks vertically centered in the page area; when the
+ * entries don't fit the window, they shrink to fit.
  *
  * Wrap the list and the rail in `JUMP_RAIL_LAYOUT_CLASS`: the rail sits just right of the list, out
  * in the page's right margin, and where that margin is too narrow (phones) the list narrows only by
@@ -50,8 +55,75 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   const [hoverShown, setHoverShown] = useState(false)
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [itemPx, setItemPx] = useState(ITEM_MAX_PX)
+  // Sticky offset that centers the rail in the page area once scrolled into place.
+  const [stickyTopPx, setStickyTopPx] = useState(EDGE_GAP_PX)
 
   useEffect(() => () => clearTimeout(hoverTimerRef.current ?? undefined), [])
+
+  // The entry whose section is at the top of the page area (highlighted), or null.
+  const [currentIndex, setCurrentIndex] = useState<number | null>(null)
+  // An entry jumped to from the rail stays current until the reader scrolls on their own — a
+  // section near the end can't scroll to the top, so reading positions alone would miss it.
+  const jumpedIndexRef = useRef<number | null>(null)
+  const refreshCurrentRef = useRef<() => void>(() => {})
+  const itemsRef = useRef(items)
+  useLayoutEffect(() => {
+    itemsRef.current = items
+  })
+  const itemsKey = items.map((item) => `${item.key}:${item.targetId ?? ""}`).join("|")
+
+  useEffect(() => {
+    const scroller = document.getElementById("page-scroll")
+    if (!scroller) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      if (jumpedIndexRef.current != null) {
+        setCurrentIndex(jumpedIndexRef.current)
+        return
+      }
+      const { top: scrollerTop, bottom: scrollerBottom } = scroller.getBoundingClientRect()
+      // Scrolled to the end, the last sections can't reach the top — the last one in view counts.
+      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
+      let first: number | null = null
+      let current: number | null = null
+      itemsRef.current.forEach((item, index) => {
+        const el = item.targetId ? document.getElementById(item.targetId) : null
+        if (!el) return
+        first ??= index
+        const top = el.getBoundingClientRect().top
+        const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+        if (top - scrollerTop <= margin + CURRENT_TOLERANCE_PX || (atEnd && top < scrollerBottom)) current = index
+      })
+      // Above the first section, the first entry counts as current.
+      setCurrentIndex(current ?? first)
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    refreshCurrentRef.current = schedule
+    // Scrolling by wheel, touch or keys is the reader's own; the rail's jumps use none of these.
+    const release = () => {
+      if (jumpedIndexRef.current == null) return
+      jumpedIndexRef.current = null
+      schedule()
+    }
+    schedule()
+    scroller.addEventListener("scroll", schedule, { passive: true })
+    scroller.addEventListener("wheel", release, { passive: true })
+    scroller.addEventListener("touchmove", release, { passive: true })
+    window.addEventListener("keydown", release)
+    window.addEventListener("resize", schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      refreshCurrentRef.current = () => {}
+      scroller.removeEventListener("scroll", schedule)
+      scroller.removeEventListener("wheel", release)
+      scroller.removeEventListener("touchmove", release)
+      window.removeEventListener("keydown", release)
+      window.removeEventListener("resize", schedule)
+    }
+  }, [itemsKey])
 
   const count = items.length
   useLayoutEffect(() => {
@@ -59,7 +131,10 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
     const fit = () => {
       const height = scroller?.clientHeight ?? window.innerHeight
       const fits = (height - WINDOW_GAP_PX - NAV_PADDING_PX) / Math.max(1, count)
-      setItemPx(Math.max(ITEM_MIN_PX, Math.min(ITEM_MAX_PX, Math.floor(fits))))
+      const nextItemPx = Math.max(ITEM_MIN_PX, Math.min(ITEM_MAX_PX, Math.floor(fits)))
+      setItemPx(nextItemPx)
+      const railPx = nextItemPx * count + NAV_PADDING_PX
+      setStickyTopPx(Math.max(EDGE_GAP_PX, Math.floor((height - railPx) / 2)))
     }
     fit()
     const observer = scroller ? new ResizeObserver(fit) : null
@@ -78,7 +153,9 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
       items.slice(index).find((item) => item.targetId) ?? items.slice(0, index).findLast((item) => item.targetId)
     const el = target?.targetId ? document.getElementById(target.targetId) : null
     const scroller = document.getElementById("page-scroll")
-    if (!el || !scroller) return
+    if (!el || !scroller || !target) return
+    jumpedIndexRef.current = items.indexOf(target)
+    refreshCurrentRef.current()
     // Scroll only the page area: scrollIntoView would also scroll the body/html
     // when a late entry can't reach the top, pushing the nav off screen.
     const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
@@ -139,8 +216,10 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
       <nav
         ref={navRef}
         aria-label={label}
+        // Sticks vertically centered in the page area (stickyTopPx) while the list scrolls past.
+        style={{ top: stickyTopPx }}
         // touch-none so a finger drag scrubs the entries instead of scrolling the page.
-        className="sticky top-2 flex touch-none select-none flex-col items-center py-1"
+        className="sticky flex touch-none select-none flex-col items-center py-1"
         onPointerDown={(e) => {
           if (e.button !== 0) return
           // Keep receiving moves when the pointer drifts off the rail mid-drag.
@@ -172,13 +251,18 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
             key={item.key}
             type="button"
             aria-label={item.ariaLabel}
+            aria-current={currentIndex === index ? "location" : undefined}
             // Pointer presses are handled by the rail's scrub above; this covers the keyboard.
             onClick={(e) => {
               if (e.detail === 0) jumpTo(index)
             }}
             style={{ height: itemPx, fontSize: fontPx, lineHeight: `${itemPx}px` }}
             className={`w-full cursor-pointer rounded text-center font-semibold tabular-nums transition-colors hover:text-primary ${
-              scrubIndex === index ? "text-primary" : "text-foreground-secondary"
+              scrubIndex === index
+                ? "text-primary"
+                : currentIndex === index
+                  ? "bg-primary-bg text-accent"
+                  : "text-foreground-secondary"
             }`}
           >
             {item.label}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   highlightCounterList,
   highlightLists,
@@ -13,7 +13,7 @@ import {
   type StatCounter,
   type TeamScoresSection,
 } from "@swimbuzz/shared"
-import { LedgerIcon, LedgerPanel, LedgerStatTile } from "./Ledger"
+import { LedgerIcon, LedgerPanel, LedgerStatTile, ledgerHeaderClass } from "./Ledger"
 import TeamScoresModal from "./TeamScoresModal"
 import HighlightListsModal, { medalTextClass } from "./HighlightListsModal"
 import ShareRosterSummaryButton from "@/app/meets/[id]/ShareRosterSummaryButton"
@@ -81,6 +81,12 @@ function HighlightTile({ counter, interactive }: { counter: StatCounter; interac
 }
 
 /** Icon buttons in the header: 24px with a mouse, at least 32px on touch. */
+/** LedgerPanel's `p-4` and border on each side. */
+const PANEL_CHROME = 2 * 16 + 2 * 1
+/** LedgerPanel's gap between the label and the dots (`gap-2.5`), and before its aside (`gap-2`). */
+const PANEL_LABEL_GAP = 10
+const PANEL_HEADER_GAP = 8
+
 const ICON_BUTTON =
   "inline-flex h-6 w-6 items-center justify-center rounded-md text-foreground-secondary transition-colors hover:bg-fill hover:text-foreground pointer-coarse:h-8 pointer-coarse:w-8"
 
@@ -120,6 +126,32 @@ export default function MeetHighlightsCarousel({
   const settleRef = useRef<number | null>(null)
   const pageCount = pages.length
   const popupOpen = scoresSection != null || openList != null
+  // The dots sit by the label while they fit; in a narrow card they move under the tiles so the
+  // header's buttons stay inside it.
+  const [dotsBelow, setDotsBelow] = useState(false)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const asideRef = useRef<HTMLDivElement>(null)
+  const labelsMeasureRef = useRef<HTMLDivElement>(null)
+  const dotsMeasureRef = useRef<HTMLDivElement>(null)
+  const labels = [...new Set(pages.map((page) => panelLabel(page.team)))]
+
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current
+    const aside = asideRef.current
+    const labelsBox = labelsMeasureRef.current
+    const dots = dotsMeasureRef.current
+    if (!wrapper || !aside || !labelsBox || !dots) return
+    const measure = () => {
+      if (wrapper.clientWidth === 0) return
+      // Sized for the longest label, so autoplay moving between teams can't move the dots.
+      const needed = labelsBox.offsetWidth + PANEL_LABEL_GAP + dots.offsetWidth + PANEL_HEADER_GAP + aside.offsetWidth
+      setDotsBelow(wrapper.clientWidth - PANEL_CHROME < needed)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const el of [wrapper, aside, labelsBox, dots]) observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setReduced(prefersReducedMotion()))
@@ -191,25 +223,26 @@ export default function MeetHighlightsCarousel({
       </button>
     ))
 
+  const dotsRow = (className: string) => (
+    <div className={`flex items-center gap-[5px] pointer-coarse:gap-0 ${className}`}>{dotButtons()}</div>
+  )
+
   return (
     <div
+      ref={wrapperRef}
+      className="relative"
       onFocus={() => (focusRef.current = true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focusRef.current = false
       }}
     >
       <LedgerPanel
-        label={currentTeam ? `Highlights · ${currentTeam}` : "Highlights"}
+        label={panelLabel(currentTeam)}
         onMouseEnter={() => (hoverRef.current = true)}
         onMouseLeave={() => (hoverRef.current = false)}
-        labelExtra={
-          pageCount > 1 ? (
-            // The dots always sit by the label, even in narrow windows and on touch.
-            <div className="flex items-center gap-[5px] pointer-coarse:gap-0">{dotButtons()}</div>
-          ) : null
-        }
+        labelExtra={pageCount > 1 && !dotsBelow ? dotsRow("shrink-0") : null}
         aside={
-          <div className="flex items-center gap-1">
+          <div ref={asideRef} className="flex shrink-0 items-center gap-1">
             <ShareRosterSummaryButton
               meetId={meetId}
               meetName={meetName}
@@ -296,6 +329,7 @@ export default function MeetHighlightsCarousel({
             )
           })}
         </div>
+        {pageCount > 1 && dotsBelow ? dotsRow("justify-center pointer-coarse:-my-2") : null}
         {teamScores ? (
           <TeamScoresModal
             teamScores={teamScores}
@@ -316,6 +350,25 @@ export default function MeetHighlightsCarousel({
           />
         ) : null}
       </LedgerPanel>
+      {/* Hidden copies of the label(s) and dots, measured to decide where the dots fit. */}
+      <div aria-hidden className="pointer-events-none invisible absolute left-0 top-0 -z-10 flex flex-col">
+        <div ref={labelsMeasureRef} className="flex w-max flex-col">
+          {labels.map((label) => (
+            <span key={label} className={`whitespace-nowrap ${ledgerHeaderClass}`}>
+              {label}
+            </span>
+          ))}
+        </div>
+        <div ref={dotsMeasureRef} className="flex w-max items-center gap-[5px] pointer-coarse:gap-0">
+          {pageCount > 1
+            ? pages.map((_, i) => <span key={i} className="h-1.5 w-1.5 pointer-coarse:w-4" />)
+            : null}
+        </div>
+      </div>
     </div>
   )
+}
+
+function panelLabel(team: string | undefined) {
+  return team ? `Highlights · ${team}` : "Highlights"
 }

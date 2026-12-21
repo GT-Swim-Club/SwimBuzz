@@ -36,7 +36,9 @@ export default function RecordsList({
   }, [])
 
   return (
-    <div className="flex flex-col gap-4 lg:hidden">
+    // -mt-2: the page spaces its sections 16px apart, but this gender toolbar sits right under the
+    // view toggle, 8px away — the same as Top 10's and History's toggles, which share its row.
+    <div className="-mt-2 flex flex-col gap-4 lg:hidden">
       <div className="flex items-center gap-2">
         <SegmentedToggle
           selectedIndex={GENDERS.findIndex((g) => g.value === gender)}

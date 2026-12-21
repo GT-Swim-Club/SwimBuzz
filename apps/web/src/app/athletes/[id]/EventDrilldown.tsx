@@ -145,7 +145,7 @@ export default function EventDrilldown({
               {event} · {course} · {splits ? "Relay split best" : "Personal best"}
             </h2>
             <p className="mt-1.5 font-mono text-[44px] font-semibold leading-[48px] tracking-[-0.02em] tabular-nums">
-              {pb.unofficial ? <UnofficialMark unofficial meetName={pb.meet} className="!-ml-6 !w-6 text-[28px]" /> : null}
+              {pb.unofficial ? <UnofficialMark unofficial hang={false} className="text-[28px] leading-[32px]" /> : null}
               {formatTime(pb.timeMs)}
             </p>
             <p className="mt-1 truncate text-sm text-foreground-secondary">
@@ -213,7 +213,7 @@ export default function EventDrilldown({
                 } ${href ? "transition-colors hover:bg-background-hover" : ""}`}
               >
                 <span className="text-right font-mono font-medium tabular-nums text-foreground">
-                  <UnofficialMark unofficial={swim.unofficial} meetName={swim.meet} />
+                  <UnofficialMark unofficial={swim.unofficial} />
                   {time}
                 </span>
                 <span className="flex justify-center">

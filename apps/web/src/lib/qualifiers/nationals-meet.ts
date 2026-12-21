@@ -1,5 +1,7 @@
 import type { Course, Gender } from "@prisma/client"
+import { formatSeasonLabel } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
+import { MeetInputError } from "@/lib/meet/meet-input"
 import { loadMeetIconPng } from "@/lib/meet/meet-icon-png"
 import { resolveSignupEventOptions } from "@/lib/meet/meet-signup"
 import { isEventOrder } from "@/lib/meet/meet-event-order"
@@ -185,23 +187,42 @@ export async function loadNationalsIconPng(season: string): Promise<Uint8Array |
  * Links `meetId` as the season's Nationals meet, or clears the link (null). The soft-delete policy
  * refuses linking a deleted meet.
  */
-export async function setNationalsMeet(season: string, meetId: string | null) {
-  if (!meetId) {
-    await prisma.nationalsMeet.deleteMany({ where: { season } })
-    return
-  }
-  await prisma.nationalsMeet.upsert({
-    where: { season },
-    create: { season, meetId },
-    update: { meetId },
-  })
+/** The meet (not in Recently Deleted) that is a season's Nationals, if any. */
+export async function seasonNationalsHolder(season: string): Promise<{ id: string; name: string } | null> {
+  const link = await prisma.nationalsMeet.findUnique({ where: { season }, select: { meetId: true } })
+  if (!link) return null
+  // The shared client hides deleted meets, so a trashed holder leaves the season free.
+  return prisma.meet.findUnique({ where: { id: link.meetId }, select: { id: true, name: true } })
 }
 
-/** The season's meets a coach can pick as its Nationals, in date order. */
-export function listNationalsMeetOptions(season: string) {
-  return prisma.meet.findMany({
-    where: { season },
-    select: { id: true, name: true },
-    orderBy: { startsAt: "asc" },
-  })
+/**
+ * Before saving a meet with its Nationals switch on: one meet per season, so another meet already
+ * holding `season` refuses the save (the edit form disables the switch then too).
+ */
+export async function assertNationalsAvailable(season: string, meetId: string | null) {
+  const holder = await seasonNationalsHolder(season)
+  if (holder && holder.id !== meetId) {
+    throw new MeetInputError(`${holder.name} is already the ${formatSeasonLabel(season)} Nationals meet`)
+  }
+}
+
+/**
+ * After a meet saves, apply its Nationals switch: link it as its season's Nationals, or unlink it.
+ * A link left in a season the meet moved out of is dropped either way.
+ */
+export async function applyMeetNationals(meetId: string, season: string, on: boolean) {
+  await prisma.nationalsMeet.deleteMany({ where: { meetId, ...(on ? { season: { not: season } } : {}) } })
+  if (on) {
+    await prisma.nationalsMeet.upsert({
+      where: { season },
+      create: { season, meetId },
+      update: { meetId },
+    })
+  }
+}
+
+/** Whether a meet is its season's Nationals (for the edit form's switch). */
+export async function isNationalsMeet(meetId: string, season: string) {
+  const link = await prisma.nationalsMeet.findUnique({ where: { season }, select: { meetId: true } })
+  return link?.meetId === meetId
 }

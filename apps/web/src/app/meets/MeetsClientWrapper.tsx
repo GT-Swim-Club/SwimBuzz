@@ -35,6 +35,8 @@ export type MeetListItem = {
   /** Intrasquad or other unofficial meet. */
   unofficial: boolean
   scoreByGender: boolean
+  /** Its season's Nationals meet (staff edit dialog's switch). */
+  nationals: boolean
   startsAt: Date
   endsAt: Date | null
   hasStartTime: boolean
@@ -47,6 +49,9 @@ export type MeetListItem = {
   psychSheetUrl: string | null
   heatSheetUrl: string | null
   resultsUrl: string | null
+  /** Points by place as written ("20, 17, 16"), empty when unset — so the edit dialog matches the meet page's. */
+  scoringIndividual: string
+  scoringRelay: string
   /** Still upcoming or in progress (its last day hasn't passed in the meet's zone). */
   upcoming: boolean
   /** The viewer's athlete swam in this meet. */
@@ -68,12 +73,15 @@ function meetFormInitial(m: MeetListItem): MeetFormState {
     school: m.school ?? "",
     unofficial: m.unofficial,
     scoreByGender: m.scoreByGender,
+    nationals: m.nationals,
     iconUrl: m.iconUrl ?? "",
     bannerUrl: m.bannerUrl ?? "",
     packetUrl: m.packetUrl ?? "",
     psychSheetUrl: m.psychSheetUrl ?? "",
     heatSheetUrl: m.heatSheetUrl ?? "",
     resultsUrl: m.resultsUrl ?? "",
+    scoringIndividual: m.scoringIndividual,
+    scoringRelay: m.scoringRelay,
   }
 }
 

@@ -55,7 +55,7 @@ const rowGridClass = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 p
 
 /**
  * A swim line: lead, time, margin, meet and date (QualifiersList's columns). Phones: lead and time
- * (with margin), then meet · date.
+ * (with margin), then meet · date beside the rank.
  */
 function SwimLineSkeleton({ lead, badge }: { lead: string; badge: boolean }) {
   return (
@@ -68,6 +68,7 @@ function SwimLineSkeleton({ lead, badge }: { lead: string; badge: boolean }) {
       <Skeleton className="h-4 w-12 justify-self-end max-md:hidden" />
       <Skeleton className="h-4 w-40 max-w-full max-md:col-start-1 max-md:row-start-2 md:ml-12" />
       <Skeleton className="h-4 w-24 max-md:hidden" />
+      <Skeleton className="h-3.5 w-20 justify-self-end md:hidden max-md:col-start-2 max-md:row-start-2" />
     </div>
   )
 }

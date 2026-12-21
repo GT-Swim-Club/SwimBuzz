@@ -50,8 +50,8 @@ const rowGridClass = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 p
 
 /**
  * A swim row on the list's columns, 22px lines so the group's name beside it lines up with its
- * first. Phones get two lines per swim: label and time (with the margin), then meet · date and the
- * rank.
+ * first. Phones get two lines per swim: label and time (with the margin), then meet · short date
+ * beside the rank — wrapping onto another line rather than cutting a long meet name short.
  */
 export function swimRowClass(cols: string) {
   return `${rowGridClass} ${cols} border-t border-border-subtle py-2 leading-[22px] transition-colors duration-200 first:border-t-0`
@@ -60,6 +60,11 @@ export function swimRowClass(cols: string) {
 const cellClass = "min-w-0 truncate text-[15px]"
 export const swimLeadCellClass = `${cellClass} font-medium text-foreground`
 const metaCellClass = `${cellClass} text-foreground-secondary max-md:row-start-2 max-md:text-[13px]`
+
+/** "Nov 7, 2026" → "Nov 7": phones show the meet's date without its year. */
+function shortSwimDate(date: string) {
+  return date.replace(/,\s*\d{4}$/, "")
+}
 
 /** "’26 Rank 9th": the place at last year's Nationals on phones, which have no column labels. */
 function LastNationalsRank({ year, place }: { year: number; place: string }) {
@@ -90,7 +95,7 @@ export function SwimCells({ swim, rankYear }: { swim: QualifierRow; rankYear: nu
       {rankYear ? (
         <span
           title={place ? lastNationalsPlaceHint(rankYear) : undefined}
-          className="whitespace-nowrap text-right text-[15px] tabular-nums text-foreground-secondary max-md:col-start-2 max-md:row-start-2 max-md:text-[13px]"
+          className="whitespace-nowrap text-right text-[15px] tabular-nums text-foreground-secondary max-md:col-start-2 max-md:row-start-2 max-md:self-start max-md:text-[13px]"
         >
           {place ? (
             <span className="md:hidden">
@@ -100,9 +105,15 @@ export function SwimCells({ swim, rankYear }: { swim: QualifierRow; rankYear: nu
           <span className="max-md:hidden">{place ?? "—"}</span>
         </span>
       ) : null}
-      <span className={`${metaCellClass} max-md:col-start-1 md:pl-3 xl:pl-12`}>
+      <span
+        className={`${metaCellClass} max-md:col-start-1 max-md:whitespace-normal md:pl-3 xl:pl-12 ${rankYear ? "" : "max-md:col-span-2"}`}
+      >
         {swim.meetName || "Qualifying swim"}
-        {swim.date ? <span className="md:hidden"> · {swim.date}</span> : null}
+        {/* Non-breaking, so a wrap carries the meet's last word down with the date rather than
+            leaving a dangling "·". */}
+        {swim.date ? (
+          <span className="whitespace-nowrap md:hidden">{`\u00a0·\u00a0${shortSwimDate(swim.date)}`}</span>
+        ) : null}
       </span>
       <span className={`${metaCellClass} text-right max-md:hidden`}>{swim.date || "—"}</span>
     </>

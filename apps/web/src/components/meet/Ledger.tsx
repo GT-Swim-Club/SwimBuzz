@@ -449,8 +449,9 @@ export function LedgerPanel({
       className="flex flex-col gap-3 rounded-xl border border-border bg-fill-secondary/60 p-4 dark:bg-fill-secondary/90"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className={ledgerHeaderClass}>{label}</span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          {/* One line, cut short rather than wrapping beside the panel's controls. */}
+          <span className={`truncate ${ledgerHeaderClass}`}>{label}</span>
           {labelExtra}
         </div>
         {aside}

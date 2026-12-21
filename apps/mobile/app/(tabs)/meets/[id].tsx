@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ElementRef } from "react"
 import { Alert, Image, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { coerceMeetHighlights, coerceScoringTable, DEFAULT_TIME_ZONE, doubledScoringValues, formatScoringValues, parseScoringValues, formatFullDate, formatMeetDateRange, formatTime, isHtmlEmpty, HEAT_LANE_LOCKS_AFTER_MEET, meetHasEnded, meetHeaderDetails, zonedDayKey, type IconName } from "@swimbuzz/shared"
+import { coerceMeetHighlights, coerceScoringTable, DEFAULT_INDIVIDUAL_POINTS, DEFAULT_RELAY_POINTS, DEFAULT_TIME_ZONE, doubledScoringValues, formatScoringValues, parseScoringValues, scoringTextMatches, formatFullDate, formatMeetDateRange, formatTime, isHtmlEmpty, HEAT_LANE_LOCKS_AFTER_MEET, meetHasEnded, meetHeaderDetails, zonedDayKey, type IconName } from "@swimbuzz/shared"
 import {
   Body,
   Button,
@@ -222,7 +222,8 @@ export default function MeetDetailScreen() {
   const [previewLink, setPreviewLink] = useState<ResourceLink | null>(null)
   // Staff-only forms stay folded until opened, so the roster summary isn't buried under them.
   const [travelOpen, setTravelOpen] = useState(false)
-  const [scoringOpen, setScoringOpen] = useState(false)
+  // Rarely used meet settings (unofficial, scoring by gender, points by place) under "More Settings".
+  const [moreOpen, setMoreOpen] = useState(false)
 
   const queryClient = useQueryClient()
   const meetQueryKey = ["meet", id] as const
@@ -242,6 +243,17 @@ export default function MeetDetailScreen() {
 
   const viewer = asRecord(meet?.viewer)
   const isStaff = Boolean(viewer?.isStaff)
+
+  // "More Settings" opens on its own when any of them is set, so nothing set stays hidden;
+  // adjusted during render as the meet loads or changes.
+  const moreSettingsSet = Boolean(
+    meet && (meet.unofficial === true || meet.scoreByGender === true || coerceScoringTable(meet.scoringTable))
+  )
+  const [moreWasSet, setMoreWasSet] = useState(moreSettingsSet)
+  if (moreSettingsSet !== moreWasSet) {
+    setMoreWasSet(moreSettingsSet)
+    if (moreSettingsSet) setMoreOpen(true)
+  }
 
   useEffect(() => {
     if (!meet) return
@@ -288,6 +300,11 @@ export default function MeetDetailScreen() {
   const course = meet.course ? String(meet.course) : null
   const school = meet.school ? String(meet.school) : null
   const unofficial = meet.unofficial === true
+  // Points-by-place buttons: each fills (or, once filled, clears) only its own row.
+  const parsedIndividual = parseScoringValues(scoringIndividual)
+  const doubledIndividual = parsedIndividual?.length ? doubledScoringValues(parsedIndividual) : null
+  const individualIsDefault = scoringTextMatches(scoringIndividual, DEFAULT_INDIVIDUAL_POINTS)
+  const relayIsDoubled = scoringTextMatches(scoringRelay, doubledIndividual)
   const dateRangeAbsolute = formatMeetDateRange(startsAt, endsAt, timeZone)
   // Only a single-day meet collapses to "Today" — a multi-day range always stays
   // absolute, since a relative label would silently drop the end date.
@@ -724,63 +741,69 @@ export default function MeetDetailScreen() {
         ) : null}
 
         {isStaff ? (
-          <Section title="Meet type (staff)">
+          <Section title="Meet settings (staff)">
+            <ListRow
+              title="More Settings"
+              subtitle={
+                [
+                  unofficial ? "Unofficial" : null,
+                  meet.scoreByGender === true ? "Scored by gender" : null,
+                  coerceScoringTable(meet.scoringTable) ? "Points by place set" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Unofficial meet, scoring by gender, points by place"
+              }
+              accessory={<Icon color={c.textTertiary} name={moreOpen ? "chevronDown" : "chevronRight"} size={16} />}
+              onPress={() => setMoreOpen((open) => !open)}
+            />
+            {moreOpen ? (
+            <>
             <UnofficialMeetSwitch
               value={unofficial}
               disabled={savingUnofficial}
               onChange={(next) => void saveUnofficial({ unofficial: next })}
             />
             <UnofficialMeetSwitch
-              label="Score women and men separately"
-              description="Mixed individual events are placed and scored within each gender (mixed relays stay mixed). Applies when results are imported."
+              label="Score Mixed Events Separately by Gender"
+              info={null}
               value={meet.scoreByGender === true}
               disabled={savingUnofficial}
               onChange={(next) => void saveUnofficial({ scoreByGender: next })}
             />
-          </Section>
-        ) : null}
-
-        {isStaff ? (
-          <Section title="Scoring (staff)">
-            <ListRow
-              title={scoringOpen ? "Hide points by place" : "Edit points by place"}
-              subtitle={
-                coerceScoringTable(meet.scoringTable)
-                  ? "Scoring table set"
-                  : "Not set — results' own points only"
-              }
-              accessory={<Icon color={c.textTertiary} name={scoringOpen ? "chevronDown" : "chevronRight"} size={16} />}
-              onPress={() => setScoringOpen((open) => !open)}
-            />
-            {scoringOpen ? (
-            <>
-            <Muted style={{ marginBottom: spacing.sm }}>
-              Scores finals and timed finals by place when the results don&apos;t list points. Past
-              8th, B and C finals score by overall place.
+            <Muted style={{ marginBottom: spacing.sm, marginTop: spacing.sm }}>
+              Points by place score finals and timed finals when the results don&apos;t list points.
             </Muted>
             <TextField
               label="Individual points by place"
               value={scoringIndividual}
               onChangeText={setScoringIndividual}
-              placeholder="20, 17, 16, 15, 14, 13, 12, 11, 9, 7, 6, 5, 4, 3, 2, 1"
+              placeholder={formatScoringValues(DEFAULT_INDIVIDUAL_POINTS)}
               keyboardType="numbers-and-punctuation"
             />
             <TextField
               label="Relay points by place"
               value={scoringRelay}
               onChangeText={setScoringRelay}
-              placeholder="40, 34, 32, 30, 28, 26, 24, 22, 18, 14, 12, 10, 8, 6, 4, 2"
+              placeholder={formatScoringValues(doubledIndividual ?? DEFAULT_RELAY_POINTS)}
               keyboardType="numbers-and-punctuation"
             />
             <View style={{ gap: spacing.sm }}>
+              {/* Each button fills only its own row and turns into Clear (for that row) once the
+                  row holds what it fills: the default individual points; double the individual. */}
               <Button
-                label="Double individual for relays"
+                label={individualIsDefault ? "Clear individual points" : "Use default individual points"}
                 variant="secondary"
-                disabled={!parseScoringValues(scoringIndividual)?.length}
-                onPress={() => {
-                  const individual = parseScoringValues(scoringIndividual)
-                  if (individual) setScoringRelay(formatScoringValues(doubledScoringValues(individual)))
-                }}
+                onPress={() =>
+                  setScoringIndividual(individualIsDefault ? "" : formatScoringValues(DEFAULT_INDIVIDUAL_POINTS))
+                }
+              />
+              <Button
+                label={relayIsDoubled ? "Clear relay points" : "Double individual for relays"}
+                variant="secondary"
+                disabled={!relayIsDoubled && !doubledIndividual}
+                onPress={() =>
+                  setScoringRelay(relayIsDoubled || !doubledIndividual ? "" : formatScoringValues(doubledIndividual))
+                }
               />
               <Button
                 label="Save scoring"

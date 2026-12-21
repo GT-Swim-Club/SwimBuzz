@@ -74,8 +74,8 @@ function EmptyRow({ relay }: { relay: boolean }) {
 /**
  * One event's ranked list: rank · swimmer(s) · meet · year · time. A row with an imported swim or
  * relay links to it on its meet page, which opens its detail. The meet is a column beside the
- * swimmer(s) (a line under them on phones), a relay's four swimmers share a line (wrapping on phones), and a relay with no
- * names known is one "–".
+ * swimmer(s) (a line under them on phones, with the year under the time), a relay's four swimmers
+ * share a line (wrapping on phones), and a relay with no names known is one "–".
  */
 function TopTimesCard({ event }: { event: TeamTopTimesEvent }) {
   return (
@@ -142,18 +142,22 @@ function TopTimesCard({ event }: { event: TeamTopTimesEvent }) {
                     </span>
                   ) : null}
                 </div>
-                <span
-                  tabIndex={opens ? undefined : 0}
-                  className={`relative shrink-0 tabular-nums ${opens ? "" : "cursor-default"} ${season ? "font-semibold text-accent" : "text-foreground-tertiary"}`}
-                >
-                  {time.year}
-                  <HoverDetail label={recordSetLabel(time)} />
-                </span>
-                <span
-                  className={`w-[4.25rem] shrink-0 text-right font-mono tabular-nums ${season ? "font-semibold text-accent" : "text-foreground"}`}
-                >
-                  {formatRecordTime(time.timeMs)}
-                </span>
+                {/* Year then time on wider screens; on phones, where the meet sits under the name, the
+                    year sits under the time instead, leaving the meet the year column's width. */}
+                <div className="flex shrink-0 flex-col items-end sm:flex-row sm:items-start sm:gap-2.5">
+                  <span
+                    tabIndex={opens ? undefined : 0}
+                    className={`relative order-2 shrink-0 tabular-nums sm:order-1 ${opens ? "" : "cursor-default"} ${season ? "font-semibold text-accent" : "text-foreground-tertiary"}`}
+                  >
+                    {time.year}
+                    <HoverDetail label={recordSetLabel(time)} />
+                  </span>
+                  <span
+                    className={`order-1 w-[4.25rem] shrink-0 text-right font-mono tabular-nums sm:order-2 ${season ? "font-semibold text-accent" : "text-foreground"}`}
+                  >
+                    {formatRecordTime(time.timeMs)}
+                  </span>
+                </div>
               </>
             )
             const rowClass = "flex w-full items-start gap-2.5 px-3.5 py-2 text-left text-sm"
@@ -230,8 +234,11 @@ function TopTimesSkeleton() {
                   {/* The meet: a column on wider screens, a line under the name on phones. */}
                   <Skeleton className={`h-3.5 ${NAME_WIDTHS[(line + card * 3 + 5) % NAME_WIDTHS.length]}`} />
                 </div>
-                <Skeleton className="h-3.5 w-9" />
-                <Skeleton className="h-3.5 w-12" />
+                {/* Year then time; on phones the year sits under the time. */}
+                <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
+                  <Skeleton className="order-2 h-3.5 w-9 sm:order-1" />
+                  <Skeleton className="order-1 h-3.5 w-12 sm:order-2" />
+                </div>
               </div>
             ))}
           </div>
