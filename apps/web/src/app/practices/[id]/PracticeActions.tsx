@@ -15,6 +15,7 @@ import {
 } from "@/lib/practice/practice-edit-lock-client"
 import { practiceEditPath } from "@/lib/slug"
 import { deletePractice, duplicatePractice, setPracticePublished } from "./PracticeActions.actions"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 const iconCls = "h-3.5 w-3.5 shrink-0"
 
@@ -413,7 +414,7 @@ export default function PracticeActions({
               type="button"
               onClick={handleDelete}
               disabled={busy}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
             >
               {busy ? (isPrivate ? "Deleting…" : "Moving…") : deleteLabel}
             </button>

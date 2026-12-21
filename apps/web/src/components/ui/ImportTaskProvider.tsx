@@ -129,7 +129,9 @@ export default function ImportTaskProvider({
   const [tasks, setTasks] = useState<ImportTask[]>([])
   /** Read from callbacks that outlive a render, so toggling the setting applies to tasks already running. */
   const alertSoundRef = useRef(alertSound)
-  alertSoundRef.current = alertSound
+  useEffect(() => {
+    alertSoundRef.current = alertSound
+  }, [alertSound])
   /** Completed tasks awaiting auto-dismiss: when they finished and how much presence time is left. */
   const pendingDismissRef = useRef<Record<string, { doneAt: number; remainingMs: number }>>({})
   /** Each running task's current alert, to chime only when a new one appears. */
@@ -165,6 +167,10 @@ export default function ImportTaskProvider({
       for (const id of toastIds) {
         pendingDismissRef.current[id] = { doneAt: Date.now(), remainingMs: AUTO_DISMISS_MS }
       }
+      // Restoring "cancelled by reload" toasts from storage has to wait for the browser: a lazy initial
+      // state would differ from the server render, and the cleanup below puts the marker back on
+      // dev remounts, so this stays an effect.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTasks((prev) => [
         ...prev.filter((task) => !toastIds.includes(task.id)),
         ...interrupted.map((item, index) => ({

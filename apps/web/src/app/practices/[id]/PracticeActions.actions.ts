@@ -11,7 +11,7 @@ import {
   assertCanMutatePractice,
   type PracticeEditLockInfo } from "@/lib/practice/practice-edit-lock"
 import { uniquePracticeSlug } from "@/lib/slug"
-import { zonedDayKey, zonedTimeToUtc, utcToZonedParts, isStaffRole } from "@swimbuzz/shared"
+import { PRIVATE_PRACTICES_ENABLED, zonedDayKey, zonedTimeToUtc, utcToZonedParts, isStaffRole } from "@swimbuzz/shared"
 import { getSession } from "@/lib/auth/session"
 import { findUnmanagedPracticeTags } from "@/lib/practice/practice-tag-catalog"
 import {
@@ -162,7 +162,10 @@ export async function duplicatePractice(
     include: { sets: { orderBy: { order: "asc" }, select: practiceSetSelect } },
   })
   if (!existing || !canViewPractice(existing, viewer)) return { ok: false, error: "Not found" }
-  const isPrivate = opts.asPrivate === true || !(viewer.isStaff && existing.visibility === "TEAM")
+  if (!PRIVATE_PRACTICES_ENABLED && !viewer.isStaff) return { ok: false, error: "Only coaches can copy practices." }
+  const isPrivate = PRIVATE_PRACTICES_ENABLED
+    ? opts.asPrivate === true || !(viewer.isStaff && existing.visibility === "TEAM")
+    : false
 
   const timeZone = existing.timeZone
   const startParts = utcToZonedParts(existing.startsAt, timeZone)

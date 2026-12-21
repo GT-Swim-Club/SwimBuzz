@@ -77,9 +77,12 @@ async function saveManualSwimSplits(
   const index = entries.findIndex(
     (e) => !e.isRelayLeadoff && !e.isSwimOff && resultKey(e.athleteId, e.event, false) === key
   )
+  // No splits clears that round's (and adds no empty entry when there is none).
+  if (index < 0 && splits.length === 0) return
+  const value = splits.length > 0 ? splits : undefined
   const next: MeetResultEntry[] =
     index >= 0
-      ? entries.map((e, i) => (i === index ? { ...e, [field]: splits } : e))
+      ? entries.map((e, i) => (i === index ? { ...e, [field]: value } : e))
       : [...entries, { athleteId, athleteName: `${athlete.lastName}, ${athlete.firstName}`, event, [field]: splits }]
   await prisma.meet.update({
     where: { id: meetId },
@@ -147,6 +150,18 @@ export type EditMeetSwimInput = {
   meet: string
   meetId: string
   timeMs: number
+  /** Prelims ("P"), finals ("F") or timed final (""); absent keeps the swim's round. */
+  round?: "P" | "F" | ""
+  /** The swim's place; null clears it, absent keeps it. */
+  place?: number | null
+  /** The 50 splits as typed (see AddMeetSwimInput); absent keeps the saved splits. */
+  splits?: string[]
+}
+
+/** A plain round tag ("", "P", "F") — swim-offs and other tags keep their round on edit. */
+function plainRound(tags: string): "P" | "F" | "" | null {
+  const t = tags.trim().toUpperCase()
+  return t === "" || t === "P" || t === "F" ? t : null
 }
 
 /** Same logic as PATCH /api/swims/[id] (used by both web and mobile) — kept
@@ -171,6 +186,7 @@ export async function editMeetSwim(swimId: string, input: EditMeetSwimInput) {
   if (!athleteId || !event || !Number.isFinite(timeMs) || !course || !date) {
     throw new Error("Missing required swim fields")
   }
+  const oldRound = plainRound(swim.tags)
 
   const base = normalizeSwimForInsert({
     athleteId,
@@ -181,15 +197,31 @@ export async function editMeetSwim(swimId: string, input: EditMeetSwimInput) {
     source: "manual",
     meet: input.meet,
     meetId: input.meetId,
-    tags: swim.tags})
+    tags: oldRound != null && input.round !== undefined ? input.round : swim.tags})
+  const newRound = plainRound(base.tags)
 
   let occurrence = await nextSwimOccurrence(prisma, base)
 
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
+      const place =
+        input.place === undefined
+          ? undefined
+          : input.place != null && Number.isInteger(input.place) && input.place > 0
+            ? input.place
+            : null
       const updated = await prisma.swim.update({
         where: { id: swimId },
-        data: { ...base, occurrence }})
+        data: { ...base, occurrence, ...(place === undefined ? {} : { place }) }})
+      // Splits live on the meet's result details: clear the old athlete/event/round's, then save
+      // the new ones under where the swim now sits.
+      if (input.splits !== undefined && oldRound != null && newRound != null) {
+        if (swim.meetId) await saveManualSwimSplits(swim.meetId, swim.athleteId, swim.event, oldRound, [])
+        const splits = updated.meetId ? manualSwimSplits(input.splits, base.timeMs) : []
+        if (updated.meetId && splits.length > 0) {
+          await saveManualSwimSplits(updated.meetId, updated.athleteId, base.event, newRound, splits)
+        }
+      }
       if (updated.meetId || swim.meetId) await syncTeamRecordsSafely()
       revalidatePath("/meets/[id]", "page")
       return updated

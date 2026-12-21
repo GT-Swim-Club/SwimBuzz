@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth/session"
 import { isStaffUi, resolveViewerAthleteId } from "@/lib/athlete/athlete-view-server"
 import { isCuid, practicePath } from "@/lib/slug"
 import { seasonFromDate } from "@/lib/season"
-import { athleteYearForSeason, zonedDayKey, isStaffRole } from "@swimbuzz/shared"
+import { athleteYearForSeason, normalizeGtid, zonedDayKey, isStaffRole } from "@swimbuzz/shared"
 import { serializeAttendance } from "@/lib/practice/practice-attendance"
 import { missingClearanceByAthlete, withAttendanceClearance } from "@/lib/athlete/athlete-clearance"
 import AttendanceManager from "./AttendanceManager"
@@ -112,14 +112,14 @@ export default async function PracticeAttendancePage({
   const season = seasonFromDate(zonedDayKey(startsAt, practice.timeZone))
   const seasonRoster = await prisma.athlete.findMany({
     where: { seasons: { has: season } },
-    select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true, year: true, yearBySeason: true, seasons: true },
+    select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true, year: true, yearBySeason: true, seasons: true, gtid: true },
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   })
   const roster =
     seasonRoster.length > 0
       ? seasonRoster
       : await prisma.athlete.findMany({
-          select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true, year: true, yearBySeason: true, seasons: true },
+          select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true, year: true, yearBySeason: true, seasons: true, gtid: true },
           orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
         })
   // Staff only: flag athletes without a physical or concussion test for this season.
@@ -154,6 +154,8 @@ export default async function PracticeAttendancePage({
           preferredName: a.preferredName,
           gender: a.gender === "F" ? "F" : "M",
           year: athleteYearForSeason(a, season),
+          // Staff-only page: lets a Buzzcard scan resolve instantly on the client.
+          gtid: normalizeGtid(a.gtid),
         }))}
           />
         </div>

@@ -284,37 +284,32 @@ select[size="1"] {
 }
 
 
+/* The practice tag dropdown's "Add tag" row swaps to its form with a quick fade (the form's
+   animationend unmounts it after closing). */
 @keyframes practice-tag-form-open {
   from {
-    width: 26px;
+    opacity: 0;
   }
   to {
-    width: 128px;
+    opacity: 1;
   }
 }
 
 @keyframes practice-tag-form-close {
   from {
-    width: 128px;
+    opacity: 1;
   }
   to {
-    width: 26px;
+    opacity: 0;
   }
-}
-
-.practice-tag-form-open,
-.practice-tag-form-close {
-  overflow: hidden;
-  white-space: nowrap;
-  will-change: width;
 }
 
 .practice-tag-form-open {
-  animation: practice-tag-form-open 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: practice-tag-form-open 150ms ease-out both;
 }
 
 .practice-tag-form-close {
-  animation: practice-tag-form-close 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: practice-tag-form-close 120ms ease-in both;
 }
 
 @media (prefers-reduced-motion: reduce) {

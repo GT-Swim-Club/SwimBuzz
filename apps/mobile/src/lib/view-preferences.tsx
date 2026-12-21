@@ -7,7 +7,7 @@ import React, {
   useState,
 } from "react"
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import type { PracticeScope } from "@swimbuzz/shared"
+import { PRIVATE_PRACTICES_ENABLED, type PracticeScope } from "@swimbuzz/shared"
 
 /**
  * Each list screen remembers the last view used on this device — like web,
@@ -203,7 +203,8 @@ export function usePracticePrefs(isStaff: boolean): PracticePrefsApi {
   const setSort = useCallback((value: PracticeSort) => setView("practiceSort", value), [setView])
   return {
     view: views.practices === "deleted" && !isStaff ? "week" : views.practices,
-    scope: views.practiceScope,
+    // With private practices off there is nothing to filter, so a saved Team/Mine is ignored.
+    scope: PRIVATE_PRACTICES_ENABLED ? views.practiceScope : "all",
     cardLabel: views.practiceCardLabel,
     monThuOnly: views.practiceMonThuOnly,
     sort: views.practiceSort,

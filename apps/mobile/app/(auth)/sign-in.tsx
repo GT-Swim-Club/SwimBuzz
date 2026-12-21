@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -138,7 +140,7 @@ export default function SignInScreen() {
           <View style={styles.header}>
             <Text style={styles.title}>Sign in</Text>
             <Text style={styles.subtitle}>
-              to access GTSC roster, meets, and practice tools
+              to access GTSC's team management
             </Text>
           </View>
 
@@ -240,6 +242,7 @@ export default function SignInScreen() {
                 onPress={() => void onVerify()}
                 style={styles.action}
               />
+              <OpenOutlookButton />
               <View style={styles.codeActions}>
                 <Pressable
                   onPress={() => {
@@ -321,6 +324,33 @@ function GoogleMark() {
         fill="#EA4335"
       />
     </Svg>
+  )
+}
+
+const OUTLOOK_APP_URL = "ms-outlook://"
+const OUTLOOK_WEB_URL = "https://outlook.office.com/mail/"
+
+/**
+ * Shortcut to GT's Outlook inbox from the code step (like web's). Opens the Outlook app; without it,
+ * Outlook on the web in an in-app browser sheet, so closing it lands back on the code step.
+ */
+function OpenOutlookButton() {
+  async function openOutlook() {
+    try {
+      await Linking.openURL(OUTLOOK_APP_URL)
+    } catch {
+      // No app handles the scheme (not installed).
+      await WebBrowser.openBrowserAsync(OUTLOOK_WEB_URL).catch(() => {})
+    }
+  }
+  return (
+    <Button
+      label="Open Outlook"
+      variant="secondary"
+      icon={<Image source={require("../../assets/outlook-icon.png")} style={{ width: 20, height: 20 }} />}
+      onPress={() => void openOutlook()}
+      style={{ minHeight: 48, borderRadius: 12 }}
+    />
   )
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useTheme } from "next-themes"
-import { useEffect, useState } from "react"
+import { useIsClient } from "@/lib/use-is-client"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { AppIcon } from "@/components/ui/AppIcon"
 import SettingsRowLabel from "@/components/settings/SettingsRowLabel"
@@ -25,9 +25,8 @@ const OPTIONS: {
 
 export default function AppearanceSettings() {
   const { theme, setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => setMounted(true), [])
+  // The saved theme is only known in the browser.
+  const mounted = useIsClient()
 
   const selected = mounted ? (theme ?? "system") : "system"
 

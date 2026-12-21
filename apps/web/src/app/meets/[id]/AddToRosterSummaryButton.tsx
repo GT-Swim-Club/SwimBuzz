@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react"
 import { useMemo, useState, useTransition } from "react"
-import Modal, { ModalFooter } from "@/components/ui/Modal"
+import Modal from "@/components/ui/Modal"
+import AthletePairingSelect, { rosterOptionsFromLastFirst } from "@/components/meet/AthletePairingSelect"
+import { DialogActions, Field, FormError } from "@/components/ui/FormFields"
 import { athleteHasRosterSummaryEntry } from "@/lib/meet/meet-signup"
 import type { SheetEntry } from "@/lib/meet/meet-sheet-summary"
 import { addRosterOnlyEntry } from "./meet-entries.actions"
@@ -25,10 +27,12 @@ export default function AddToRosterSummaryButton({
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [athleteId, setAthleteId] = useState("")
-  const loading = isPending
 
-  const addableAthletes = useMemo(
-    () => athletes.filter((a) => !athleteHasRosterSummaryEntry(rosterSummaryEntries, a.id)),
+  const addable = useMemo(
+    () =>
+      rosterOptionsFromLastFirst(
+        athletes.filter((a) => !athleteHasRosterSummaryEntry(rosterSummaryEntries, a.id))
+      ),
     [athletes, rosterSummaryEntries]
   )
 
@@ -61,62 +65,49 @@ export default function AddToRosterSummaryButton({
           type="button"
           onClick={openModal}
           disabled={athletes.length === 0}
-          className="text-xs px-3 py-1.5 border border-border rounded-lg bg-background hover:bg-fill disabled:opacity-40 transition-colors"
+          className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs transition-colors hover:bg-background-hover disabled:opacity-40"
         >
-          Add to roster
+          Add to team summary
         </button>
       )}
 
       <Modal
         open={open}
-        onClose={() => !loading && setOpen(false)}
-        title="Add to roster"
-        description="Add an athlete who is attending but not swimming."
+        onClose={() => setOpen(false)}
+        closeDisabled={isPending}
+        title="Add to team summary"
+        description="For an athlete who's coming to the meet but not swimming."
         maxWidth="md"
         onSubmit={handleSubmit}
         footer={
-          <ModalFooter>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              disabled={loading}
-              className="flex-1 rounded-lg border border-border px-4 py-2.5 text-sm font-medium hover:bg-fill"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !athleteId}
-              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
-            >
-              {loading ? "Adding…" : "Add"}
-            </button>
-          </ModalFooter>
+          <DialogActions
+            onCancel={() => setOpen(false)}
+            pending={isPending}
+            submitLabel="Add athlete"
+            pendingLabel="Adding…"
+            submitDisabled={!athleteId}
+          />
         }
       >
-        <div>
-          <label className="block text-xs font-medium text-foreground-secondary mb-1">
-            Athlete
-          </label>
-          <select
-            value={athleteId}
-            onChange={(e) => setAthleteId(e.target.value)}
-            disabled={loading || addableAthletes.length === 0}
-            className="w-full rounded-lg border border-border px-3 py-2 text-sm bg-background"
-          >
-            <option value="">
-              {addableAthletes.length === 0
-                ? "Everyone is already on the team summary"
-                : "Select athlete…"}
-            </option>
-            {addableAthletes.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {error && <p className="text-sm text-error mt-3">{error}</p>}
+        {addable.length === 0 ? (
+          <p className="rounded-lg border border-border bg-fill px-3 py-3 text-center text-sm text-foreground-secondary">
+            Everyone on the roster is already on the team summary.
+          </p>
+        ) : (
+          <Field label="Athlete" required>
+            <AthletePairingSelect
+              value={athleteId}
+              roster={addable}
+              onChange={(id) => {
+                setAthleteId(id)
+                setError(null)
+              }}
+              label="Athlete"
+              placeholder="Search athletes…"
+            />
+          </Field>
+        )}
+        <FormError>{error}</FormError>
       </Modal>
     </>
   )

@@ -72,7 +72,15 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json()
-  const visibility = resolveNewPracticeVisibility(body?.visibility, practiceViewer(session))
+  let visibility: ReturnType<typeof resolveNewPracticeVisibility>
+  try {
+    visibility = resolveNewPracticeVisibility(body?.visibility, practiceViewer(session))
+  } catch (err) {
+    if (err instanceof PracticeVisibilityError) {
+      return NextResponse.json({ error: err.message }, { status: 403 })
+    }
+    throw err
+  }
   const isPrivate = visibility === "PRIVATE"
   try {
     const data = buildPracticeData(body, { requireSets: true, requireTimes: isPrivate })

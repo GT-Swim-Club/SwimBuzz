@@ -1,3 +1,4 @@
+import { PRIVATE_PRACTICES_ENABLED } from "@swimbuzz/shared"
 import { notFound, redirect } from "next/navigation"
 import { isStaffUi } from "@/lib/athlete/athlete-view-server"
 import { prisma } from "@/lib/prisma"
@@ -73,7 +74,7 @@ export default async function PracticeEditPage({
       title={practice.title}
       initial={initial}
       availableTags={availableTags}
-      canChooseVisibility={isCoach}
+      canChooseVisibility={isCoach && PRIVATE_PRACTICES_ENABLED}
     />
   )
 }

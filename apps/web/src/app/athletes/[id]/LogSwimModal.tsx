@@ -1,60 +1,22 @@
 "use client"
 
-import { useState, useTransition, type ReactNode } from "react"
-import Modal, { ModalFooter } from "@/components/ui/Modal"
-import { AppIcon } from "@/components/ui/AppIcon"
+import { useState, useTransition } from "react"
+import Modal from "@/components/ui/Modal"
 import { DatePicker } from "@/components/ui/CustomDateTimePicker"
-import { COURSE_LABELS } from "@/lib/swim/swim-parse"
+import {
+  COURSE_CHOICES,
+  ChoiceToggle,
+  DialogActions,
+  Field,
+  FieldRow,
+  FormError,
+  SelectField,
+  TimeInput,
+  fieldInputClass,
+} from "@/components/ui/FormFields"
 import { parseTime } from "@/lib/utils"
 import { addAthleteSwim } from "./athlete.actions"
 import { INDIVIDUAL_SWIM_EVENTS } from "@swimbuzz/shared"
-
-const EVENTS = INDIVIDUAL_SWIM_EVENTS
-
-const INPUT =
-  "w-full rounded-lg border border-border-secondary bg-background px-3 py-2 text-sm text-foreground"
-
-function Field({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium text-foreground-secondary">
-        {label}
-      </label>
-      {children}
-    </div>
-  )
-}
-
-function Select({
-  id,
-  value,
-  onChange,
-  options,
-}: {
-  id: string
-  value: string
-  onChange: (value: string) => void
-  options: readonly string[]
-}) {
-  return (
-    <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${INPUT} appearance-none pr-9`}
-      >
-        {options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-      </select>
-      <AppIcon
-        name="chevronDown"
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-      />
-    </div>
-  )
-}
 
 export default function LogSwimModal({
   open,
@@ -92,7 +54,7 @@ export default function LogSwimModal({
     if (!form.time) return
     const timeMs = Math.round(parseTime(form.time))
     if (!Number.isFinite(timeMs) || timeMs <= 0) {
-      setError("Invalid time format")
+      setError("Enter a time like 58.32 or 1:02.34")
       return
     }
     setError(null)
@@ -123,67 +85,58 @@ export default function LogSwimModal({
       maxWidth="md"
       onSubmit={handleSubmit}
       footer={
-        <ModalFooter>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isPending}
-            className="flex-1 rounded-lg border border-border-secondary px-4 py-2.5 text-sm font-medium transition-colors hover:bg-background-hover disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isPending || !form.time}
-            className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-primary-bg-hover disabled:opacity-50"
-          >
-            {isPending ? "Saving…" : "Log swim"}
-          </button>
-        </ModalFooter>
+        <DialogActions
+          onCancel={onClose}
+          pending={isPending}
+          submitLabel="Log swim"
+          submitDisabled={!form.time}
+        />
       }
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-3">
-        <Field id="log-event" label="Event">
-          <Select id="log-event" value={form.event} onChange={(event) => setForm((f) => ({ ...f, event }))} options={EVENTS} />
+      <FieldRow className="grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Field label="Event" htmlFor="log-event">
+          <SelectField
+            id="log-event"
+            value={form.event}
+            onChange={(event) => setForm((f) => ({ ...f, event }))}
+            options={INDIVIDUAL_SWIM_EVENTS}
+          />
         </Field>
-        <Field id="log-course" label="Course">
-          <Select id="log-course" value={form.course} onChange={(course) => setForm((f) => ({ ...f, course }))} options={COURSE_LABELS} />
+        <Field label="Course">
+          <ChoiceToggle
+            ariaLabel="Course"
+            value={form.course}
+            onChange={(course) => setForm((f) => ({ ...f, course }))}
+            options={COURSE_CHOICES}
+          />
         </Field>
-      </div>
-      <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-3">
-        <Field id="log-time" label="Time">
-          <input
+      </FieldRow>
+      <FieldRow>
+        <Field label="Time" htmlFor="log-time" required>
+          <TimeInput
             id="log-time"
-            type="text"
-            inputMode="decimal"
-            placeholder="1:02.34"
             value={form.time}
-            onChange={(e) => {
-              setForm((f) => ({ ...f, time: e.target.value }))
+            onChange={(time) => {
+              setForm((f) => ({ ...f, time }))
               setError(null)
             }}
-            className={`${INPUT} font-mono tabular-nums`}
           />
         </Field>
         <Field label="Date">
-          <DatePicker
-            value={form.date}
-            onChange={(date) => setForm((f) => ({ ...f, date }))}
-            ariaLabel="Date"
-          />
+          <DatePicker value={form.date} onChange={(date) => setForm((f) => ({ ...f, date }))} ariaLabel="Date" />
         </Field>
-      </div>
-      <Field id="log-meet" label="Meet">
+      </FieldRow>
+      <Field label="Meet" htmlFor="log-meet">
         <input
           id="log-meet"
           type="text"
           placeholder="Optional"
           value={form.meet}
           onChange={(e) => setForm((f) => ({ ...f, meet: e.target.value }))}
-          className={INPUT}
+          className={fieldInputClass}
         />
       </Field>
-      {error && <p className="text-sm text-error">{error}</p>}
+      <FormError>{error}</FormError>
     </Modal>
   )
 }

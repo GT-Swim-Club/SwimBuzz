@@ -33,9 +33,12 @@ export function SegmentedToggle({
   const [pill, setPill] = useState({ x: 0, y: 0, width: 0, height: 0, ready: false })
   const [animate, setAnimate] = useState(false)
 
-  useLayoutEffect(() => {
+  // A new selection from outside moves the pill (during render, so it never paints the old spot).
+  const [syncedIndex, setSyncedIndex] = useState(selectedIndex)
+  if (selectedIndex !== syncedIndex) {
+    setSyncedIndex(selectedIndex)
     setVisualIndex(selectedIndex)
-  }, [selectedIndex])
+  }
 
   useLayoutEffect(() => {
     const track = trackRef.current

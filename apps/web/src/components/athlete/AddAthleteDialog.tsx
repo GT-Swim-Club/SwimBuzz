@@ -2,14 +2,15 @@
 
 import { useState, useTransition } from "react"
 import { formatSeasonLabel } from "@swimbuzz/shared"
-import Modal, { ModalFooter } from "@/components/ui/Modal"
-import { AppIcon } from "@/components/ui/AppIcon"
+import Modal from "@/components/ui/Modal"
+import { ChoiceToggle, DialogActions, Field, FieldRow, FormError, fieldInputClass } from "@/components/ui/FormFields"
 import SwimCloudIdsInput, { useSwimCloudIdsField } from "@/components/athlete/SwimCloudIdsInput"
 import { addAthlete } from "@/app/athletes/AddAthleteButton.actions"
 
-const LABEL = "mb-1 block text-xs font-medium text-foreground-secondary"
-const INPUT =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
+const GENDER_CHOICES: readonly { value: "F" | "M"; label: string }[] = [
+  { value: "F", label: "Women" },
+  { value: "M", label: "Men" },
+]
 
 export type AddedAthlete = { id: string; firstName: string; lastName: string; seasons: string[] }
 
@@ -96,112 +97,77 @@ export default function AddAthleteDialog({
       maxWidth="md"
       onSubmit={handleSubmit}
       footer={
-        <ModalFooter>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isPending}
-            className="flex-1 rounded-lg border border-border-secondary px-4 py-2.5 text-sm font-medium hover:bg-fill-secondary"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={isPending || !swimCloud.valid || !form.gender}
-            className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
-          >
-            {isPending ? "Adding…" : "Add athlete"}
-          </button>
-        </ModalFooter>
+        <DialogActions
+          onCancel={onClose}
+          pending={isPending}
+          submitLabel="Add athlete"
+          pendingLabel="Adding…"
+          submitDisabled={!swimCloud.valid || !form.gender || !form.firstName.trim() || !form.lastName.trim()}
+        />
       }
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="add-athlete-first" className={LABEL}>
-            First name <span className="text-error">*</span>
-          </label>
+      <FieldRow className="grid-cols-1 sm:grid-cols-2">
+        <Field label="First name" htmlFor="add-athlete-first" required>
           <input
             id="add-athlete-first"
             required
+            autoComplete="off"
             value={form.firstName}
             onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
-            className={INPUT}
+            className={fieldInputClass}
           />
-        </div>
-        <div>
-          <label htmlFor="add-athlete-last" className={LABEL}>
-            Last name <span className="text-error">*</span>
-          </label>
+        </Field>
+        <Field label="Last name" htmlFor="add-athlete-last" required>
           <input
             id="add-athlete-last"
             required
+            autoComplete="off"
             value={form.lastName}
             onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
-            className={INPUT}
+            className={fieldInputClass}
           />
-        </div>
-      </div>
+        </Field>
+      </FieldRow>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="add-athlete-preferred" className={LABEL}>
-            Preferred name
-          </label>
+      <FieldRow className="grid-cols-1 sm:grid-cols-2">
+        <Field label="Preferred name" htmlFor="add-athlete-preferred">
           <input
             id="add-athlete-preferred"
             type="text"
+            autoComplete="off"
+            placeholder="Optional"
             value={form.preferredName}
             onChange={(e) => setForm((f) => ({ ...f, preferredName: e.target.value }))}
-            className={INPUT}
+            className={fieldInputClass}
           />
-        </div>
-        <div>
-          <label htmlFor="add-athlete-gender" className={LABEL}>
-            Gender <span className="text-error">*</span>
-          </label>
-          <div className="relative">
-            <select
-              id="add-athlete-gender"
-              required
-              value={form.gender}
-              onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value as Gender | "" }))}
-              className={`${INPUT} appearance-none pr-9 ${form.gender ? "" : "text-foreground-tertiary"}`}
-            >
-              <option value="" disabled>
-                Choose…
-              </option>
-              <option value="F">Women</option>
-              <option value="M">Men</option>
-            </select>
-            <AppIcon
-              name="chevronDown"
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-            />
-          </div>
-        </div>
-      </div>
+        </Field>
+        <Field label="Gender" required>
+          <ChoiceToggle
+            ariaLabel="Gender"
+            value={form.gender}
+            onChange={(gender) => setForm((f) => ({ ...f, gender }))}
+            options={GENDER_CHOICES}
+          />
+        </Field>
+      </FieldRow>
 
-      <div>
-        <label htmlFor="add-athlete-email" className={LABEL}>
-          Email
-        </label>
+      <Field label="Email" htmlFor="add-athlete-email">
         <input
           id="add-athlete-email"
           type="email"
+          autoComplete="off"
+          placeholder="Optional"
           value={form.email}
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-          className={INPUT}
+          className={fieldInputClass}
         />
-      </div>
+      </Field>
 
-      <div>
-        <label htmlFor="add-swimcloud-ids" className={LABEL}>
-          SwimCloud ID/URL
-        </label>
+      <Field label="SwimCloud ID or URL" htmlFor="add-swimcloud-ids">
         <SwimCloudIdsInput field={swimCloud} id="add-swimcloud-ids" />
-      </div>
+      </Field>
 
-      {error && <p className="text-sm text-error">{error}</p>}
+      <FormError>{error}</FormError>
     </Modal>
   )
 }

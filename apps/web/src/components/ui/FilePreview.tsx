@@ -184,8 +184,9 @@ const MIN_ZOOM_PERCENT = 25
 const MAX_ZOOM_PERCENT = 240
 const ZOOM_STEP_PERCENT = 20
 
-// How much one pixel of ctrl+wheel delta (a trackpad pinch, or Ctrl + mouse wheel) zooms, and the
-// most a single event may count for so one mouse-wheel notch doesn't jump too far.
+// How much one pixel of ctrl+wheel delta (a trackpad pinch, or Ctrl + mouse wheel) zooms — 1:1 with
+// the fingers, as browsers size a pinch's delta so exp(-delta / 100) is its scale — and the most a
+// single mouse-wheel notch may count for so it doesn't jump too far.
 const WHEEL_ZOOM_SPEED = 0.01
 const MAX_WHEEL_ZOOM_DELTA = 25
 // ctrl+wheel has no "gesture ended" event, so a pinch counts as over after this long without one.
@@ -638,7 +639,13 @@ export function FilePreviewDialog({
       live ??= beginLiveZoom("wheel", point)
       if (!live) return
       const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY
-      const clampedDelta = Math.max(-MAX_WHEEL_ZOOM_DELTA, Math.min(MAX_WHEEL_ZOOM_DELTA, delta))
+      // Only a mouse wheel's notches (line mode, or whole-number steps) are capped. A trackpad pinch
+      // reports fractional deltas, and capping a quick pinch's larger ones left the zoom lagging
+      // behind the fingers.
+      const isWheelNotch = event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Number.isInteger(delta)
+      const clampedDelta = isWheelNotch
+        ? Math.max(-MAX_WHEEL_ZOOM_DELTA, Math.min(MAX_WHEEL_ZOOM_DELTA, delta))
+        : delta
       update(live.factor * Math.exp(-clampedDelta * WHEEL_ZOOM_SPEED), point)
       clearTimeout(wheelEndTimeout)
       wheelEndTimeout = setTimeout(finish, WHEEL_GESTURE_END_MS)

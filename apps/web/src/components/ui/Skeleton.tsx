@@ -1,4 +1,4 @@
-interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {}
+type SkeletonProps = React.HTMLAttributes<HTMLDivElement>
 
 const HAS_ROUNDED = /(?:^|\s)rounded(?:-\S+)?(?:\s|$)/
 

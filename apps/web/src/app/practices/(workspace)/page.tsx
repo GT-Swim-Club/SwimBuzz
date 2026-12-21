@@ -3,9 +3,12 @@ import { prisma } from "@/lib/prisma"
 import { isStaffUi } from "@/lib/athlete/athlete-view-server"
 import { getSession } from "@/lib/auth/session"
 import { practicePath } from "@/lib/slug"
+import { PRIVATE_PRACTICES_ENABLED } from "@swimbuzz/shared"
 import { practiceListWhere } from "@/lib/practice/practice-access"
 import PracticeDetailLoader from "./PracticeDetailLoader"
 import ReplaceUrl from "./ReplaceUrl"
+import Link from "next/link"
+import { AppIcon } from "@/components/ui/AppIcon"
 
 // Bare /practices has no practice of its own, so it shows the most recently
 // started practice. It renders that practice in place (then swaps the URL to
@@ -40,11 +43,24 @@ export default async function PracticesIndexPage() {
 
   const message = isCoach
     ? "No practices yet. Create one to get started."
-    : "No practices posted yet. Create your own private practice to get started."
+    : PRIVATE_PRACTICES_ENABLED
+      ? "No practices posted yet. Create your own private practice to get started."
+      : "No practices posted yet."
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex flex-1 items-center justify-center rounded-2xl border border-border-secondary bg-background px-4 py-14 text-center text-sm text-foreground-secondary">
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-border-secondary bg-background px-4 py-14 text-center text-sm text-foreground-secondary">
         {message}
+        {/* With nothing to list there's no practices list to open on narrow screens, so a coach gets
+            the sidebar's New practice here instead (from md up the sidebar is beside this). */}
+        {isCoach && (
+          <Link
+            href="/practices/new"
+            className="inline-flex items-center gap-2 rounded-lg border border-primary bg-primary-bg px-3.5 py-2 text-sm font-medium text-accent transition-colors hover:bg-primary-bg-hover md:hidden"
+          >
+            <AppIcon name="plus" className="h-4 w-4" />
+            New practice
+          </Link>
+        )}
       </div>
     </div>
   )

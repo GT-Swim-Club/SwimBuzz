@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom"
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useIsClient } from "@/lib/use-is-client"
 
 type HoverDetailProps = {
   /** A single line of text, or multiple lines (e.g. one per time zone) stacked vertically. */
@@ -46,13 +47,12 @@ export default function HoverDetail({
 }: HoverDetailProps) {
   const anchorRef = useRef<HTMLSpanElement>(null)
   const tooltipRef = useRef<HTMLSpanElement>(null)
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [visible, setVisible] = useState(false)
   const [position, setPosition] = useState<Position>(UNMEASURED_POSITION)
 
-  // The portal only exists client-side (document.body isn't available during SSR) — wait for
-  // mount so the server- and first-client-render markup match, avoiding a hydration mismatch.
-  useEffect(() => setMounted(true), [])
+  // The portal only exists client-side (document.body isn't available during SSR) — `mounted`
+  // stays false through hydration so the server- and first-client-render markup match.
 
   // Rendered in a portal (see below) so an ancestor with `overflow-hidden` — e.g. the
   // collapsible practices sidebar — can never clip it; position is computed from

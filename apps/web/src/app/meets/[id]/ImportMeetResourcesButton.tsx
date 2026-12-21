@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import MeetResourceIcon from "@/components/meet/MeetResourceIcon"
 import { AppIcon } from "@/components/ui/AppIcon"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
@@ -228,14 +228,11 @@ export default function ImportMeetResourcesButton({
   // Pairing from an earlier import waits until the resource editor is closed.
   useBlockAthletePairing(open)
 
-  useEffect(() => {
-    if (!pendingForm) return
-    // The results import saves its own link (SwimPhone may normalize it), so only the
-    // sheet resources have to land before the server copy is trusted again.
-    if (sheetResourcesEqual(pendingForm, initial)) {
-      setPendingForm(null)
-    }
-  }, [initial, pendingForm])
+  // The results import saves its own link (SwimPhone may normalize it), so only the
+  // sheet resources have to land before the server copy is trusted again.
+  if (pendingForm && sheetResourcesEqual(pendingForm, initial)) {
+    setPendingForm(null)
+  }
 
   function openResourceEditor() {
     begin()

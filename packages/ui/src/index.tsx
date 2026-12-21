@@ -475,12 +475,12 @@ export function Button({
         variant === "secondary" && styles.buttonSecondary,
         isDanger && styles.buttonDanger,
         (disabled || loading) && styles.buttonDisabled,
-        pressed && !disabled && !loading && styles.buttonPressed,
+        pressed && !disabled && !loading && (isDanger ? styles.buttonDangerPressed : styles.buttonPressed),
         style as object,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? c.accent : c.text} />
+        <ActivityIndicator color={isPrimary ? c.accent : isDanger ? c.error : c.text} />
       ) : (
         <View style={styles.buttonContent}>
           {icon}
@@ -925,8 +925,15 @@ function makeStyles(c: ColorPalette) {
       borderWidth: 1,
       borderColor: c.border,
     },
+    // Like web's dangerButtonClass (the meet page's trash button): a red ring and red text on the
+    // page background, the soft red wash when pressed — not a solid red fill.
     buttonDanger: {
-      backgroundColor: c.error,
+      backgroundColor: c.bgContainer,
+      borderWidth: 1,
+      borderColor: c.errorBorder,
+    },
+    buttonDangerPressed: {
+      backgroundColor: c.errorBg,
     },
     buttonDisabled: {
       opacity: 0.5,
@@ -943,7 +950,7 @@ function makeStyles(c: ColorPalette) {
       color: c.accent,
     },
     buttonLabelDanger: {
-      color: c.errorContrast,
+      color: c.error,
     },
     actionSheetOverlay: {
       flex: 1,

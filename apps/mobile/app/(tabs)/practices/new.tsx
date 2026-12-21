@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Alert, Switch, View } from "react-native"
-import { useRouter } from "expo-router"
+import { Redirect, useRouter } from "expo-router"
 import {
   Body,
   Button,
@@ -13,6 +13,7 @@ import {
 } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import {
+  PRIVATE_PRACTICES_ENABLED,
   COURSES,
   getViewerTimeZone,
   isStaffRole,
@@ -51,7 +52,7 @@ function emptyForm(isStaff: boolean): NewPracticeForm {
     ? { startTime: TEAM_START_TIME, endTime: TEAM_END_TIME }
     : nextPrivatePracticeSlot(timeZone)
   return {
-    visibility: isStaff ? "TEAM" : "PRIVATE",
+    visibility: isStaff || !PRIVATE_PRACTICES_ENABLED ? "TEAM" : "PRIVATE",
     title: "",
     date: "",
     ...slot,
@@ -173,6 +174,9 @@ export default function NewPracticeScreen() {
     }
   }
 
+  // Only coaches create practices while private practices are off.
+  if (user && !isStaff && !PRIVATE_PRACTICES_ENABLED) return <Redirect href="/practices" />
+
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
@@ -256,7 +260,7 @@ export default function NewPracticeScreen() {
           multiline
           style={{ minHeight: 88, textAlignVertical: "top" }}
         />
-        {isStaff ? (
+        {isStaff && PRIVATE_PRACTICES_ENABLED ? (
           <View style={{ marginBottom: spacing.sm }}>
             <Body style={{ fontWeight: "600" }}>Visibility</Body>
             <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: spacing.xs }}>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -15,25 +15,28 @@ type BackLinkProps = {
   className?: string
 }
 
+const subscribeToNothing = () => () => {}
+
+/** Where "back" leads from the current page, recorded in session storage; null if nowhere safe. */
+function storedBackTarget(): { href: string; label: string } | null {
+  const current = buildFullPath(window.location.pathname, window.location.search.replace(/^\?/, ""))
+  const target = getBackTarget(current)
+  return target && target.href !== current && isSafeInternalPath(target.href) ? target : null
+}
+
+/** The stored target as one string, so React can compare snapshots ("" when there's none). */
+function storedBackTargetKey(): string {
+  const target = storedBackTarget()
+  return target ? `${target.href}\u0000${target.label}` : ""
+}
+
 export default function BackLink({ fallbackHref, fallbackLabel, className }: BackLinkProps) {
   const router = useRouter()
-  const [href, setHref] = useState(fallbackHref)
-  const [label, setLabel] = useState(fallbackLabel)
-
-  useEffect(() => {
-    const current = buildFullPath(
-      window.location.pathname,
-      window.location.search.replace(/^\?/, "")
-    )
-    const target = getBackTarget(current)
-    if (target && target.href !== current && isSafeInternalPath(target.href)) {
-      setHref(target.href)
-      setLabel(target.label)
-      return
-    }
-    setHref(fallbackHref)
-    setLabel(fallbackLabel)
-  }, [fallbackHref, fallbackLabel])
+  // Session storage only exists in the browser, so the server (and hydration) use the fallback.
+  const storedKey = useSyncExternalStore(subscribeToNothing, storedBackTargetKey, () => "")
+  const [storedHref, storedLabel] = storedKey ? storedKey.split("\u0000") : []
+  const href = storedHref ?? fallbackHref
+  const label = storedLabel ?? fallbackLabel
 
   function handleClick(e: React.MouseEvent<HTMLAnchorElement>) {
     const current = buildFullPath(

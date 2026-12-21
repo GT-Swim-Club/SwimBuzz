@@ -1,5 +1,6 @@
 "use client"
 
+import { PRIVATE_PRACTICES_ENABLED } from "@swimbuzz/shared"
 import { useEffect, useState } from "react"
 
 export type PracticeRailView = "week" | "list" | "deleted"
@@ -120,7 +121,8 @@ export function usePracticePrefs(): PracticePrefs {
       )
     )
     setCardLabelState(readString(KEYS.cardLabel, ["time", "tags"] as const, "time"))
-    setScopeState(readString(KEYS.scope, ["all", "team", "mine"] as const, "all"))
+    // With private practices off there is nothing to filter, so a saved Team/Mine is ignored.
+    if (PRIVATE_PRACTICES_ENABLED) setScopeState(readString(KEYS.scope, ["all", "team", "mine"] as const, "all"))
     setReady(true)
   }, [])
   /* eslint-enable react-hooks/set-state-in-effect */

@@ -7,6 +7,7 @@ import { formatDateTime, formatRelativeTime } from "@/lib/utils"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 
 export type NotificationItem = {
   id: string
@@ -39,6 +40,8 @@ export default function NotificationsMenu({
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({})
+  // Fades and scales in and out from the bell's corner, like the app's other dropdowns.
+  const menu = useMenuPresence(open)
 
   // Only resync when the server actually sends a new list; reads are local +
   // API-only, so re-applying the original prop would bring back stale state.
@@ -167,8 +170,8 @@ export default function NotificationsMenu({
         {open ? null : <HoverDetail label="Notifications" />}
       </button>
 
-      {open ? (
-        <div style={panelStyle} className="fixed z-50">
+      {menu.mounted ? (
+        <div style={panelStyle} className={`fixed z-50 ${menuMotion(menu.visible)}`}>
           <div
             role="menu"
             className="w-full overflow-hidden rounded-xl border border-border bg-background shadow-lg"

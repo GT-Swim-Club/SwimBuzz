@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react"
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native"
-import type { IconName, PracticeScope } from "@swimbuzz/shared"
+import { PRIVATE_PRACTICES_ENABLED, type IconName, type PracticeScope } from "@swimbuzz/shared"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { BottomSheet, usePalette } from "@swimbuzz/ui"
 import type {
@@ -77,7 +77,7 @@ export function PracticeSettingsSheet({
           ))}
         </Group>
 
-        {browsing ? (
+        {browsing && PRIVATE_PRACTICES_ENABLED ? (
           <Group divided>
             {SCOPES.map((scope) => (
               <OptionRow

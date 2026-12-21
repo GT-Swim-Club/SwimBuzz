@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef } from "react"
 import { SessionProvider as NextAuthSessionProvider, useSession } from "next-auth/react"
+import type { Session } from "next-auth"
 
 /**
  * next-auth broadcasts sign-out across same-browser tabs (via a "storage"
@@ -30,7 +31,7 @@ export default function SessionProvider({
   session,
 }: {
   children: React.ReactNode
-  session: any
+  session: Session | null
 }) {
   return (
     <NextAuthSessionProvider session={session}>

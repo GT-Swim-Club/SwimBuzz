@@ -1,6 +1,7 @@
 "use client"
 
-import { Children, createContext, type FormEvent, type ReactNode, useContext, useEffect, useState } from "react"
+import { Children, createContext, type FormEvent, type ReactNode, useContext, useEffect } from "react"
+import { useIsClient } from "@/lib/use-is-client"
 import { createPortal } from "react-dom"
 import { useCanScrollDown } from "@/lib/use-can-scroll-down"
 import { useDontReloadWhileBusy } from "@/lib/use-dont-reload"
@@ -83,8 +84,7 @@ export default function Modal({
   /** Long save/scrape in progress — show a don't-reload notice. */
   busy?: boolean
 }) {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  const mounted = useIsClient()
   const [bodyRef, canScrollDown] = useCanScrollDown()
   useDontReloadWhileBusy(open && busy)
   useEscapeToClose(open && presentation !== "inline", onClose, { disabled: closeDisabled })

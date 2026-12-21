@@ -6,6 +6,7 @@ import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { formatClockTime } from "@swimbuzz/shared"
 import { SegmentedToggle, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 type Pairing = {
   code: string
@@ -73,14 +74,34 @@ export default function RunScraperModal({
   const installCommand = commands[platform].install
   const runCommand = commands[platform].run
 
+  // Each opening starts clean and picks up the saved install state and platform — during render,
+  // so the dialog never paints the previous state first. (Closed on the server, so storage is
+  // only read in the browser.)
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setError(null)
+      setInstalled(localStorage.getItem("swimbuzz-scraper-installed") === "1")
+      const saved = localStorage.getItem("swimbuzz-scraper-platform")
+      if (saved === "mac" || saved === "windows") setPlatform(saved)
+    }
+  }
+
   useEffect(() => {
-    if (!open) return
-    setError(null)
-    void refresh()
-    setInstalled(localStorage.getItem("swimbuzz-scraper-installed") === "1")
-    const saved = localStorage.getItem("swimbuzz-scraper-platform")
-    if (saved === "mac" || saved === "windows") setPlatform(saved)
+    if (open) void refresh()
   }, [open, refresh])
+
+  // A pairing code stops working at its expiry; flip to "expired" right then, while the dialog is up.
+  const [expiredCode, setExpiredCode] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pairing) return
+    const timer = setTimeout(
+      () => setExpiredCode(pairing.code),
+      Math.max(0, new Date(pairing.expiresAt).getTime() - Date.now())
+    )
+    return () => clearTimeout(timer)
+  }, [pairing])
 
   function setPlatformAndSave(next: Platform) {
     setPlatform(next)
@@ -136,7 +157,7 @@ export default function RunScraperModal({
   }
 
 
-  const isExpired = pairing ? new Date(pairing.expiresAt).getTime() < Date.now() : false
+  const isExpired = pairing != null && expiredCode === pairing.code
   const shell = platform === "windows" ? "PowerShell" : "Terminal"
 
   const header = (
@@ -206,7 +227,7 @@ export default function RunScraperModal({
                   type="button"
                   onClick={() => void terminateScraper()}
                   disabled={terminating}
-                  className="rounded-lg border border-error bg-error-bg px-4 py-2.5 text-sm font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
+                  className={`rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
                 >
                   {terminating ? "Stopping…" : "Stop scraper"}
                 </button>

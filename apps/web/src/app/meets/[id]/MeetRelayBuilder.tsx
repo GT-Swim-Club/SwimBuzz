@@ -505,7 +505,7 @@ function LegOrderDropdown({
             aria-label="Leg order"
             className={`absolute left-0 top-[calc(100%+6px)] z-[41] flex min-w-[180px] flex-col gap-0.5 ${menuPanelClass}`}
           >
-            {/* The whole row picks Auto; the "?" sits over it (a button can't hold another). */}
+            {/* The whole row picks Auto; the info icon sits over it (a button can't hold another). */}
             <div
               className={`relative ${rowClass(order == null)}`}
               onPointerEnter={(e) => {
@@ -527,9 +527,9 @@ function LegOrderDropdown({
               <button
                 type="button"
                 aria-label={`What does Auto do? ${autoHelp.join(" ")}`}
-                className="relative inline-grid h-4 w-4 place-items-center rounded-full border border-border text-[10px] font-semibold leading-none text-foreground-secondary transition-colors hover:bg-fill hover:text-foreground"
+                className="relative inline-flex rounded-full text-foreground-tertiary transition-colors hover:text-primary focus-visible:text-primary"
               >
-                ?
+                <AppIcon name="info" className="h-3.5 w-3.5" />
                 <HoverDetail label={autoHelp} />
               </button>
               <span className="flex-1" />

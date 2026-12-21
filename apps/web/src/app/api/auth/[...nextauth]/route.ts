@@ -2,6 +2,7 @@ import NextAuth, { NextAuthOptions } from "next-auth"
 import GoogleProvider from "next-auth/providers/google"
 import CredentialsProvider from "next-auth/providers/credentials"
 import { PrismaAdapter } from "@auth/prisma-adapter"
+import type { Adapter } from "next-auth/adapters"
 import { prisma } from "@/lib/prisma"
 import { Role } from "@prisma/client"
 import { verifyEmailLoginCode } from "@/lib/auth/email-login"
@@ -37,7 +38,8 @@ async function resyncStaffIfStale(token: {
 }
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma) as any,
+  // @auth/prisma-adapter is typed against @auth/core's Adapter, which next-auth v4's mirrors.
+  adapter: PrismaAdapter(prisma) as Adapter,
   session: {
     strategy: "jwt",
   },

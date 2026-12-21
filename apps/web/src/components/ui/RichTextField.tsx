@@ -1,11 +1,11 @@
 "use client"
 
-import { useEditor, EditorContent } from "@tiptap/react"
+import { useEditor, EditorContent, type Editor } from "@tiptap/react"
 import { useRef, useState, useEffect } from "react"
 import StarterKit from "@tiptap/starter-kit"
 
 import Modal, { ModalFooter } from "@/components/ui/Modal"
-import { TextSelection } from "@tiptap/pm/state"
+import { TextSelection, type Selection } from "@tiptap/pm/state"
 
 const toolbarBtn =
   "rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground-secondary hover:bg-fill-secondary border-border text-foreground-secondary hover:bg-fill-secondary"
@@ -13,10 +13,11 @@ const toolbarBtn =
 const toolbarBtnActive =
   "rounded-md border border-primary bg-primary-bg px-2 py-1 text-xs font-medium text-accent"
 
-export function RichTextToolbar({ editor, onOpenLink }: { editor: any, onOpenLink: () => void }) {
+export function RichTextToolbar({ editor, onOpenLink }: { editor: Editor | null, onOpenLink: () => void }) {
   const [, setTick] = useState(0)
   
   useEffect(() => {
+    if (!editor) return
     const update = () => setTick(t => t + 1)
     editor.on('transaction', update)
     return () => {
@@ -130,7 +131,7 @@ export default function RichTextField({
   const [showTitleOption, setShowTitleOption] = useState(false)
   const [urlError, setUrlError] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const selectionRef = useRef<any>(null);
+  const selectionRef = useRef<Selection | null>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
   
   const editor = useEditor({
@@ -221,7 +222,7 @@ export default function RichTextField({
     if (!editor) return;
 
     const onFocus = () => setIsFocused(true);
-    const onBlur = ({ event }: { event: any }) => {
+    const onBlur = ({ event }: { event: FocusEvent }) => {
       // If the new focus target is inside our container OR modal is open (linkModalOpen), keep focus
       if (containerRef.current?.contains(event?.relatedTarget as Node) || linkModalOpen) return
       setIsFocused(false)

@@ -5,6 +5,7 @@ import Modal, { ModalFooter } from "@/components/ui/Modal"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { deleteAthleteSwim } from "./athlete.actions"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 type DeleteSwimButtonProps = {
   swimId: string
@@ -72,7 +73,7 @@ export default function DeleteSwimButton({
               type="button"
               onClick={handleDelete}
               disabled={loading}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
             >
               {loading ? "Deleting…" : "Delete"}
             </button>

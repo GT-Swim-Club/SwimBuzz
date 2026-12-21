@@ -71,10 +71,10 @@ const PODIUM_TEXT: Record<number, string> = {
   3: "text-medal-bronze",
 }
 
-/** The large event badge leading a modal's header (swim detail, relay editor). */
+/** The large event badge leading a modal's header (swim detail, relay editor); a size down on phones. */
 export function DetailEventBadge({ number }: { number: number }) {
   return (
-    <span className="inline-flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border border-accent/45 bg-accent/10 text-lg font-semibold tabular-nums text-accent">
+    <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-accent/45 bg-accent/10 text-base font-semibold tabular-nums text-accent sm:size-[60px] sm:text-lg">
       {number}
     </span>
   )
@@ -500,6 +500,8 @@ export default function SwimDetailModal({
   const [mounted, setMounted] = useState(false)
   const [chosenStep, setChosenStep] = useState<number | null>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const nameRef = useRef<HTMLElement>(null)
+  const subLineRef = useRef<HTMLDivElement>(null)
   const combined = detail.kind === "individual" && detail.rounds.length > 1
   const last = detail.rounds[detail.rounds.length - 1]
   const first = detail.rounds[0]
@@ -529,17 +531,22 @@ export default function SwimDetailModal({
   useEscapeToClose(true, onClose)
   const [bodyRef, canScrollDown] = useCanScrollDown()
 
-  // Shrink long event titles to fit one line.
+  // Shrink a long event title, and a long name ("Last, First (Nickname)"), to fit one line; only
+  // past the smallest size does the name cut off with an ellipsis.
   useLayoutEffect(() => {
-    const el = titleRef.current
-    if (!el) return
-    let size = 18
-    el.style.fontSize = `${size}px`
-    while (el.scrollWidth > el.clientWidth + 0.5 && size > 11) {
-      size -= 0.5
+    const fit = (el: HTMLElement | null, from: number, min: number) => {
+      if (!el) return
+      let size = from
       el.style.fontSize = `${size}px`
+      while (el.scrollWidth > el.clientWidth + 0.5 && size > min) {
+        size -= 0.5
+        el.style.fontSize = `${size}px`
+      }
     }
-  }, [mounted, detail.title])
+    fit(titleRef.current, 18, 11)
+    fit(nameRef.current, 14, 12)
+    fit(subLineRef.current, 14, 12)
+  }, [mounted, detail.title, detail.athleteName, detail.subLine, heatLane.editing])
 
   if (!mounted) return null
 
@@ -832,22 +839,29 @@ export default function SwimDetailModal({
         className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-xl"
       >
         <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="px-6 pb-4 pt-5">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex min-w-0 items-center gap-3">
+          <div className="px-4 sm:px-6 pb-4 pt-5">
+            {/* On phones the badge, padding, gaps and time each step down a size, so the event title,
+                name and round fit on one line each instead of shrinking or wrapping. */}
+            <div className="flex items-center justify-between gap-3 sm:gap-4">
+              {/* flex-1: the text gets all the room up to the time. Sized to its content instead, it
+                  shrank along with the title as the title shrank to fit, so long titles never fit. */}
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                 {detail.eventNumber ? <DetailEventBadge number={detail.eventNumber} /> : null}
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   {detail.athleteName ? (
                     detail.athleteHref ? (
                       <Link
+                        ref={nameRef as React.Ref<HTMLAnchorElement>}
                         href={detail.athleteHref}
                         onClick={onClose}
-                        className="text-sm font-medium text-foreground-secondary transition-colors hover:text-accent"
+                        className="block truncate text-sm font-medium text-foreground-secondary transition-colors hover:text-accent"
                       >
                         {detail.athleteName}
                       </Link>
                     ) : (
-                      <p className="text-sm font-medium text-foreground-secondary">{detail.athleteName}</p>
+                      <p ref={nameRef as React.Ref<HTMLParagraphElement>} className="truncate text-sm font-medium text-foreground-secondary">
+                        {detail.athleteName}
+                      </p>
                     )
                   ) : null}
                   <h2
@@ -863,7 +877,11 @@ export default function SwimDetailModal({
                       <HeatLaneActions editor={heatLane} />
                     </div>
                   ) : detail.subLine || heatLane.can("round") ? (
-                    <div className="flex items-center gap-1.5 text-sm text-foreground-secondary">
+                    // One line ("Relay A · Timed Finals"), shrinking a little to fit rather than wrapping.
+                    <div
+                      ref={subLineRef}
+                      className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-sm text-foreground-secondary"
+                    >
                       {detail.subLine}
                       <HeatLanePencil editor={heatLane} group="round" />
                     </div>
@@ -871,8 +889,10 @@ export default function SwimDetailModal({
                 </div>
               </div>
               {head.time || head.status ? (
-                <div className="shrink-0 text-right">
-                  <div className="font-mono text-2xl font-semibold leading-[1.1] tabular-nums">
+                // On phones only as wide as the time: delta · place · points wraps under it when it's
+                // wider, leaving the title the room.
+                <div className="shrink-0 text-right max-sm:w-min">
+                  <div className="font-mono text-xl font-semibold leading-[1.1] tabular-nums sm:text-2xl">
                     {head.time ? formatDisplayTime(head.time) : (
                       <span className="text-warning-text">{head.status}</span>
                     )}
@@ -882,17 +902,18 @@ export default function SwimDetailModal({
                     <div className="mt-0.5 text-xs font-medium text-accent">Unofficial</div>
                   ) : null}
                   {(headDelta || head.place != null || head.points != null) && (
-                    <div className="mt-1.5 flex items-center justify-end gap-2">
+                    // A size down on phones too, so delta · place · points leaves the title room.
+                    <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 whitespace-nowrap sm:gap-2">
                       {headDelta ? (
                         <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-xs font-medium ${deltaPillClass(headDelta)}`}
+                          className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-medium sm:px-2 sm:text-xs ${deltaPillClass(headDelta)}`}
                         >
                           {formatDelta(headDelta)}
                         </span>
                       ) : null}
-                      {head.place != null ? <PlaceText round={head} /> : null}
+                      {head.place != null ? <PlaceText round={head} className="text-xs sm:text-sm" /> : null}
                       {head.points != null ? (
-                        <span className="text-sm tabular-nums text-foreground-tertiary">
+                        <span className="text-xs tabular-nums text-foreground-tertiary sm:text-sm">
                           {formatPoints(head.points)} pts
                         </span>
                       ) : null}
@@ -980,7 +1001,10 @@ export default function SwimDetailModal({
                 ))}
               </div>
             ) : (
-              <div className="mt-3.5 grid grid-cols-[repeat(3,minmax(max-content,1fr))] rounded-lg border border-border">
+              <div className="mt-3.5 grid grid-cols-[auto_minmax(0,1fr)_auto] rounded-lg border border-border sm:grid-cols-[repeat(3,minmax(max-content,1fr))]">
+                {/* Phones: Seed and Lane take just their content's width and Heat the rest, its start
+                    time shrinking to fit (ShrinkToFit), so "3 of 3 05:24 PM" never pushes Lane out of the
+                    box. From sm, three equal columns as before. */}
                 <div className="border-r border-border px-3 py-2">
                   <div className={cellLabel}>Seed</div>
                   <div className="font-mono text-sm tabular-nums">{seedCell(last)}</div>
@@ -1030,7 +1054,7 @@ export default function SwimDetailModal({
 
           {splitTable ? (
             <>
-              <div className="px-6 pt-2">
+              <div className="px-4 sm:px-6 pt-2">
                 <div className="mb-1.5 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <span className="text-xs font-medium uppercase tracking-[0.04em] text-foreground-tertiary">
@@ -1061,14 +1085,14 @@ export default function SwimDetailModal({
                 </div>
                 {chart}
               </div>
-              <div className="px-6 pb-4 pt-3">{splitTable}</div>
+              <div className="px-4 sm:px-6 pb-4 pt-3">{splitTable}</div>
             </>
           ) : null}
         </div>
         {removeTime?.error ? (
-          <p className="shrink-0 px-6 pb-1 text-sm text-error">{removeTime.error}</p>
+          <p className="shrink-0 px-4 sm:px-6 pb-1 text-sm text-error">{removeTime.error}</p>
         ) : null}
-        <div className={`flex shrink-0 gap-3 border-t px-6 pb-3 transition-[padding,border-color] ${canScrollDown ? "border-border-subtle pt-3" : "border-transparent pt-2"}`}>
+        <div className={`flex shrink-0 gap-3 border-t px-4 pb-3 sm:px-6 transition-[padding,border-color] ${canScrollDown ? "border-border-subtle pt-3" : "border-transparent pt-2"}`}>
           {removeTime ? (
             <button
               type="button"

@@ -492,12 +492,16 @@ export function DatePicker({
   const floating = useFloatingPicker(288, 352)
   const todaySelectable = !dayOutOfRange(today, min, max)
 
-  useEffect(() => {
+  // A new value from outside resets the typed text and shows its month (during render, not in an
+  // effect, so it never paints the stale text first).
+  const [syncedValue, setSyncedValue] = useState(value)
+  if (value !== syncedValue) {
+    setSyncedValue(value)
     setTextValue(displayDate(value))
     const parsed = parseDate(value)
     if (parsed) setViewDate(parsed)
     setInvalid(false)
-  }, [value])
+  }
 
   const firstOfMonth = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1)
   const calendarStart = new Date(viewDate.getFullYear(), viewDate.getMonth(), 1 - firstOfMonth.getDay())
@@ -687,7 +691,10 @@ export function TimePicker({
   const hour12 = hour % 12 || 12
   const earliest = earliestAllowedTime(min, minExclusive)
 
-  useEffect(() => {
+  // A new value from outside resets the wheels and typed text (during render, not in an effect).
+  const [syncedValue, setSyncedValue] = useState(value)
+  if (value !== syncedValue) {
+    setSyncedValue(value)
     const next = parseTime(value)
     if (next) {
       setHour(next.hour)
@@ -695,7 +702,7 @@ export function TimePicker({
     }
     setTextValue(displayTime(value))
     setInvalid(false)
-  }, [value])
+  }
 
   function commitTime(nextValue: string) {
     onChange(nextValue)

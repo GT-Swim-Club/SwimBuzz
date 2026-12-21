@@ -56,7 +56,7 @@ export default async function SignInPage({
                 Sign in
               </h1>
               <p className="mt-2 text-[15px] leading-relaxed text-foreground-secondary">
-                to access GTSC roster, meets, and practice tools
+                {"to access GTSC's team management"}
               </p>
             </div>
 

@@ -1,8 +1,9 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Modal, { ModalFooter } from "@/components/ui/Modal"
+import Modal from "@/components/ui/Modal"
 import ActionIcon from "@/components/ui/ActionIcon"
+import { DialogActions, Field, FormError, SelectField, TimeInput } from "@/components/ui/FormFields"
 import { deleteSheetSeed, editSheetSeed } from "./meet-entries.actions"
 import { INDIVIDUAL_SWIM_EVENTS } from "@swimbuzz/shared"
 
@@ -43,7 +44,7 @@ export default function EditSheetSeedButton({
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const initialTime = seedTime?.trim() || (timeStatus?.toUpperCase() === "NT" ? "NT" : "")
-  const [form, setForm] = useState({ event, time: initialTime || "NT" })
+  const [form, setForm] = useState({ event, time: initialTime })
   const loading = isPending
 
   const events =
@@ -58,14 +59,14 @@ export default function EditSheetSeedButton({
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ event, time: initialTime || "NT" })
+      setForm({ event, time: initialTime })
       setError(null)
     }
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.event || !form.time.trim()) return
+    if (!form.event) return
 
     setError(null)
     startTransition(async () => {
@@ -74,7 +75,7 @@ export default function EditSheetSeedButton({
           athleteId,
           event,
           newEvent: form.event,
-          seedTime: form.time.trim(),
+          seedTime: form.time.trim() || "NT",
         })
         setOpen(false)
       } catch (err) {
@@ -84,7 +85,6 @@ export default function EditSheetSeedButton({
   }
 
   function handleDelete() {
-    if (!confirm(`Remove ${athleteName}'s ${event } from the team summary?`)) return
     setError(null)
     startTransition(async () => {
       try {
@@ -104,7 +104,7 @@ export default function EditSheetSeedButton({
           onClick={() => setOpen(true)}
           className={
             className ??
-            "p-1 rounded text-foreground-tertiary hover:text-foreground hover:bg-fill disabled:opacity-50 transition-colors"
+            "rounded p-1 text-foreground-tertiary transition-colors hover:bg-background-hover hover:text-foreground disabled:opacity-50"
           }
           aria-label="Edit roster entry"
         >
@@ -116,71 +116,40 @@ export default function EditSheetSeedButton({
         open={open}
         onClose={() => setOpen(false)}
         closeDisabled={loading}
-        title="Edit roster entry"
+        title="Edit entry"
         description={athleteName}
         maxWidth="md"
         onSubmit={handleSubmit}
         footer={
-          <ModalFooter>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={loading}
-              className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-error bg-background hover:bg-error-bg disabled:opacity-50"
-            >
-              Delete
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              disabled={loading}
-              className="flex-1 rounded-lg border border-border px-4 py-2.5 text-sm font-medium bg-background hover:bg-fill"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !form.time.trim()}
-              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
-            >
-              {loading ? "Saving…" : "Save"}
-            </button>
-          </ModalFooter>
+          <DialogActions
+            onCancel={() => setOpen(false)}
+            pending={loading}
+            submitLabel="Save entry"
+            submitDisabled={!form.event}
+            onDelete={handleDelete}
+            deletePrompt={`Remove ${athleteName}'s ${event}?`}
+          />
         }
       >
-        <div>
-          <label className="block text-xs font-medium text-foreground-secondary mb-1">
-            Event
-          </label>
-          <select
+        <Field label="Event" htmlFor="edit-seed-event">
+          <SelectField
+            id="edit-seed-event"
             value={form.event}
-            onChange={(e) => setForm((f) => ({ ...f, event: e.target.value }))}
-            className="w-full rounded-lg border border-border px-3 py-2 text-sm bg-background"
-          >
-            {!events.includes(form.event) ? <option value={form.event}>{form.event}</option> : null}
-            {events.map((ev) => (
-              <option key={ev} value={ev}>
-                {ev}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-medium text-foreground-secondary mb-1">
-            Seed time <span className="text-error">*</span>
-          </label>
-          <input
-            required
-            type="text"
-            placeholder="1:23.45, 58.32, or NT"
-            value={form.time}
-            onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
-            className="w-full rounded-lg border border-border px-3 py-2 text-sm font-mono bg-background"
+            onChange={(next) => setForm((f) => ({ ...f, event: next }))}
+            options={events.includes(form.event) ? events : [form.event, ...events]}
           />
-        </div>
+        </Field>
 
-        {error && <p className="text-sm text-error">{error}</p>}
+        <Field label="Seed time" htmlFor="edit-seed-time" hint="Leave blank for NT.">
+          <TimeInput
+            id="edit-seed-time"
+            placeholder="NT"
+            value={form.time}
+            onChange={(time) => setForm((f) => ({ ...f, time }))}
+          />
+        </Field>
+
+        <FormError>{error}</FormError>
       </Modal>
     </>
   )

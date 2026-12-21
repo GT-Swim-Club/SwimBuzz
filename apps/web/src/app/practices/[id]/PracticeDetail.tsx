@@ -1,5 +1,6 @@
 "use client"
 
+import { PRIVATE_PRACTICES_ENABLED } from "@swimbuzz/shared"
 import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
@@ -303,7 +304,7 @@ export default function PracticeDetail({
                       <ActionIcon kind="attendance" className="h-5 w-5" />
                       <HoverDetail label="Attendance" />
                     </Link>
-                    <SavePracticeCopyButton practiceId={practiceId} />
+                    {PRIVATE_PRACTICES_ENABLED ? <SavePracticeCopyButton practiceId={practiceId} /> : null}
                   </>
                 )}
                 {canEdit && editLock?.locked && (

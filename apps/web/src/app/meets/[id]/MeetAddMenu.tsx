@@ -29,6 +29,7 @@ export default function MeetAddMenu({
   defaultDate,
   athletes,
   rosterSummaryEntries,
+  eventOptions,
   onOpen,
   variant = "toolbar",
 }: {
@@ -38,6 +39,8 @@ export default function MeetAddMenu({
   defaultDate: string
   athletes: { id: string; name: string; gender?: "M" | "F" }[]
   rosterSummaryEntries: SheetEntry[]
+  /** The meet's individual events (from its order of events), for the Add entry dialog. */
+  eventOptions?: string[]
   /** Called when the menu opens, e.g. to close a sibling menu. */
   onOpen?: () => void
   /** "toolbar" matches the roster summary toolbar; "ledger" matches ledger card icon buttons. */
@@ -104,6 +107,7 @@ export default function MeetAddMenu({
         <AddIndividualEntryButton
           meetId={meetId}
           athletes={athletes}
+          eventOptions={eventOptions}
           trigger={(openDialog) => (
             <MenuItem
               role="menuitem"

@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
 import { useImportTask } from "@/components/ui/ImportTaskProvider"
+import { useIsClient } from "@/lib/use-is-client"
 
 type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right"
 
@@ -94,7 +95,7 @@ function ErrorIcon() {
 
 export default function ImportToast() {
   const { tasks, dismissTask } = useImportTask()
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   // Nothing renders before `mounted`, so reading storage here can't cause a hydration mismatch.
   const [corner, setCorner] = useState<Corner>(readSavedCorner)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -105,8 +106,6 @@ export default function ImportToast() {
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number } | null>(null)
   // Where the stack was when released, so it can glide into its snapped corner.
   const releasedFromRef = useRef<{ left: number; top: number } | null>(null)
-
-  useEffect(() => setMounted(true), [])
 
   // After snapping to a corner, start from the released position and animate to rest.
   useLayoutEffect(() => {

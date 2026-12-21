@@ -9,7 +9,8 @@ import { athletePath } from "@/lib/slug"
 import { ZonedInstantTime } from "@/components/ui/ZonedTime"
 import { RelativeDateTime } from "@/components/ui/RelativeDate"
 import ClearanceFlag, { WarningGlyph } from "@/components/athlete/ClearanceFlag"
-import { clearanceFlagDetail, formatClockTime, type ClearanceCheck } from "@swimbuzz/shared"
+import { clearanceFlagDetail, formatAcademicYear, formatClockTime, normalizeGtid, type ClearanceCheck } from "@swimbuzz/shared"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 type AttendanceRecord = {
   id: string
@@ -32,6 +33,8 @@ type RosterEntry = {
   gender: "M" | "F"
   year: string | null
   uncleared: ClearanceCheck[]
+  /** Normalized GTID, so a scan resolves without waiting on the server. */
+  gtid: string | null
 }
 
 type Feedback =
@@ -46,6 +49,21 @@ const NEW_ROW_MS = 2000
 
 function checkInTime(iso: string) {
   return formatClockTime(new Date(iso))
+}
+
+/** A placeholder row for a check-in the server hasn't confirmed yet. */
+function pendingRecord(entry: RosterEntry, method: "SCAN" | "MANUAL"): AttendanceRecord {
+  return {
+    id: `pending-${entry.id}-${Date.now()}`,
+    athleteId: entry.id,
+    athleteSlug: entry.slug,
+    name: entry.name,
+    gender: entry.gender,
+    year: entry.year,
+    method,
+    recordedAt: new Date().toISOString(),
+    uncleared: entry.uncleared,
+  }
 }
 
 export default function AttendanceManager({
@@ -79,6 +97,8 @@ export default function AttendanceManager({
   const [pending, setPending] = useState(false)
   const [newIds, setNewIds] = useState<Set<string>>(() => new Set())
   const [removingId, setRemovingId] = useState<string | null>(null)
+  // The row whose ✕ was clicked once: it turns into a red trash button to confirm before anyone leaves the list.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [query, setQuery] = useState("")
 
   const scanInputRef = useRef<HTMLInputElement>(null)
@@ -90,6 +110,12 @@ export default function AttendanceManager({
     () => new Set(attendance.map((record) => record.athleteId)),
     [attendance]
   )
+
+  const rosterByGtid = useMemo(() => {
+    const map = new Map<string, RosterEntry>()
+    for (const entry of roster) if (entry.gtid) map.set(entry.gtid, entry)
+    return map
+  }, [roster])
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -130,17 +156,25 @@ export default function AttendanceManager({
 
   const checkIn = useCallback(
     (payload: { gtid: string } | { athleteId: string }, optimistic?: AttendanceRecord) => {
-      // Manual check-in already knows the athlete's identity, so show their
-      // card immediately instead of waiting on the round trip — matching how
-      // removal feels instant. A scan can't do this: the identity is only
-      // known once the server resolves the GTID.
+      // When the athlete is already known (picked by name, or a scan whose GTID
+      // is on the roster), show their card and the confirmation immediately
+      // instead of waiting on the round trip — matching how removal feels
+      // instant. The server's reply only swaps in the saved record (or rolls
+      // back). A GTID not on the roster waits for the server to resolve it.
       if (optimistic) {
         setAttendance((current) => [optimistic, ...current])
-        markNew(optimistic.id)
+        markNew(optimistic.athleteId)
+        showFeedback({
+          kind: "added",
+          name: optimistic.name,
+          via: optimistic.method,
+          uncleared: optimistic.uncleared ?? [],
+        })
       }
       const tempId = optimistic?.id
       queueRef.current = queueRef.current.then(async () => {
-        setPending(true)
+        // The spinner is for scans still waiting to learn who it is.
+        if (!tempId) setPending(true)
         try {
           const res = await fetch(`/api/practices/${practiceId}/attendance`, {
             method: "POST",
@@ -169,11 +203,18 @@ export default function AttendanceManager({
             showFeedback({ kind: "duplicate", name: record.name, uncleared: record.uncleared ?? [] })
             return
           }
-          setAttendance((current) => {
-            const withoutTemp = tempId ? current.filter((r) => r.id !== tempId) : current
-            return [record, ...withoutTemp.filter((r) => r.id !== record.id)]
-          })
-          markNew(record.id)
+          if (tempId) {
+            // Already shown and announced — swap the saved record in where the
+            // placeholder sits (rows key on athleteId, so it doesn't re-animate).
+            setAttendance((current) =>
+              current.some((r) => r.id === tempId)
+                ? current.map((r) => (r.id === tempId ? record : r))
+                : [record, ...current.filter((r) => r.id !== record.id)]
+            )
+            return
+          }
+          setAttendance((current) => [record, ...current.filter((r) => r.id !== record.id)])
+          markNew(record.athleteId)
           showFeedback({ kind: "added", name: record.name, via: record.method, uncleared: record.uncleared ?? [] })
         } catch {
           if (tempId) setAttendance((current) => current.filter((r) => r.id !== tempId))
@@ -187,7 +228,33 @@ export default function AttendanceManager({
     [practiceId, showFeedback, markNew]
   )
 
+  // Any click outside the row's Remove button, or Escape, cancels the confirmation.
+  useEffect(() => {
+    if (!confirmingId) return
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target as Element | null
+      if (target?.closest("[data-attendance-remove-confirm]")) return
+      setConfirmingId(null)
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setConfirmingId(null)
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [confirmingId])
+
+  // Once the confirmation closes (removed or cancelled), hand focus back to the scan field so the
+  // next Buzzcard isn't typed into nowhere.
+  useEffect(() => {
+    if (!confirmingId && recording) scanInputRef.current?.focus()
+  }, [confirmingId, recording])
+
   async function removeAttendee(record: AttendanceRecord, index: number) {
+    setConfirmingId(null)
     // Let the row animate out before it leaves the list.
     setRemovingId(record.id)
     await new Promise((resolve) => setTimeout(resolve, REMOVE_ANIMATION_MS))
@@ -208,12 +275,23 @@ export default function AttendanceManager({
     }
   }
 
+  function checkInByName(entry: RosterEntry) {
+    setQuery("")
+    void checkIn({ athleteId: entry.id }, pendingRecord(entry, "MANUAL"))
+  }
+
   function handleScanSubmit(event: React.FormEvent) {
     event.preventDefault()
     const value = scanValue.trim()
     setScanValue("")
     if (!value) return
-    void checkIn({ gtid: value })
+    const scanned = normalizeGtid(value)
+    const entry = scanned ? rosterByGtid.get(scanned) : undefined
+    if (entry && attendedIds.has(entry.id)) {
+      showFeedback({ kind: "duplicate", name: entry.name, uncleared: entry.uncleared })
+      return
+    }
+    void checkIn({ gtid: value }, entry ? pendingRecord(entry, "SCAN") : undefined)
   }
 
   function startRecording() {
@@ -341,7 +419,7 @@ export default function AttendanceManager({
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-base font-medium text-foreground">Buzzcard check-in</p>
+              <p className="text-base font-medium text-foreground">Buzzcard Check-In</p>
               <p className="text-sm text-foreground-tertiary">
                 Start recording, then scan each athlete&apos;s Buzzcard as they arrive.
               </p>
@@ -430,6 +508,12 @@ export default function AttendanceManager({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              // Enter checks in the top match.
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                if (matches[0]) checkInByName(matches[0])
+              }}
               placeholder="Check in by name…"
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
             />
@@ -440,23 +524,7 @@ export default function AttendanceManager({
                 <li key={entry.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      setQuery("")
-                      void checkIn(
-                        { athleteId: entry.id },
-                        {
-                          id: `pending-${entry.id}-${Date.now()}`,
-                          athleteId: entry.id,
-                          athleteSlug: entry.slug,
-                          name: entry.name,
-                          gender: entry.gender,
-                          year: entry.year,
-                          method: "MANUAL",
-                          recordedAt: new Date().toISOString(),
-                          uncleared: entry.uncleared,
-                        }
-                      )
-                    }}
+                    onClick={() => checkInByName(entry)}
                     className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-fill-secondary"
                   >
                     <span className="flex min-w-0 items-center gap-2">
@@ -480,7 +548,7 @@ export default function AttendanceManager({
           <ul className="mt-4 space-y-2">
             {attendance.map((record, index) => (
               <li
-                key={record.id}
+                key={record.athleteId}
                 className={
                   "attendance-row-in relative flex items-center gap-3 overflow-hidden rounded-xl border border-border px-3 py-2.5 " +
                   (removingId === record.id ? "attendance-row-out" : "")
@@ -493,7 +561,7 @@ export default function AttendanceManager({
                       : undefined
                 }
               >
-                {newIds.has(record.id) && (
+                {newIds.has(record.athleteId) && (
                   <span
                     aria-hidden
                     className="attendance-row-flash pointer-events-none absolute inset-0 rounded-xl"
@@ -522,19 +590,33 @@ export default function AttendanceManager({
                       <span suppressHydrationWarning>{checkInTime(record.recordedAt)}</span>
                     </ZonedInstantTime>
                     {record.method === "MANUAL" ? " · added by name" : " · Buzzcard"}
-                    {record.year ? ` · ${record.year}` : ""}
+                    {record.year ? ` · ${formatAcademicYear(record.year)}` : ""}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void removeAttendee(record, index)}
-                  disabled={removingId === record.id}
-                  aria-label={`Remove ${record.name} from attendance`}
-                  className="group relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-foreground-tertiary transition-colors hover:bg-error-bg hover:text-error disabled:opacity-40 "
-                >
-                  <ActionIcon kind="close" className="h-4 w-4" />
-                  <HoverDetail label="Remove" />
-                </button>
+                {confirmingId === record.id ? (
+                  <button
+                    type="button"
+                    data-attendance-remove-confirm
+                    autoFocus
+                    onClick={() => void removeAttendee(record, index)}
+                    aria-label={`Confirm removing ${record.name} from attendance`}
+                    className={`attendance-feedback-in group relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${dangerButtonClass}`}
+                  >
+                    <ActionIcon kind="delete" className="h-4 w-4" />
+                    <HoverDetail label="Confirm remove" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingId(record.id)}
+                    disabled={removingId === record.id}
+                    aria-label={`Remove ${record.name} from attendance`}
+                    className="group relative z-10 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-foreground-tertiary transition-colors hover:bg-error-bg hover:text-error disabled:opacity-40 "
+                  >
+                    <ActionIcon kind="close" className="h-4 w-4" />
+                    <HoverDetail label="Remove" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>

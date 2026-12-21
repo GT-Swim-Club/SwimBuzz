@@ -9,6 +9,7 @@ import Modal, { ModalFooter } from "@/components/ui/Modal"
 import type { DeletePracticesResult } from "@/lib/practice/practice-bulk-delete"
 import { deletePractices } from "./PracticeSelection.actions"
 import { MONTH_SHORT_NAMES, type PracticeRailItem } from "./workspace-params"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 /** The sidebar's selection state, passed down to the rails. */
 export type RailSelection = {
@@ -389,7 +390,7 @@ export function PracticeSelectionBar({
               type="button"
               onClick={handleDelete}
               disabled={busy === "delete"}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
             >
               {busy === "delete" ? (allPrivate ? "Deleting…" : "Moving…") : deleteLabel}
             </button>

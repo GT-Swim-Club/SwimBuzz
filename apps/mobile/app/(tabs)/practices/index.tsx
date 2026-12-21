@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PracticeSummary } from "@swimbuzz/shared"
-import { isStaffRole } from "@swimbuzz/shared"
+import { PRIVATE_PRACTICES_ENABLED, isStaffRole } from "@swimbuzz/shared"
 import { EmptyState, Screen, ScrollView, Skeleton, usePalette } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
@@ -293,7 +293,7 @@ export default function PracticesScreen() {
       }
       onOpenSettings={() => setSettingsOpen(true)}
       newLabel={isStaff ? "New practice" : "New private practice"}
-      onNew={() => router.push("/practices/new")}
+      onNew={isStaff || PRIVATE_PRACTICES_ENABLED ? () => router.push("/practices/new") : undefined}
     />
   )
 

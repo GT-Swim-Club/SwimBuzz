@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import { toPng } from "html-to-image"
 import { practiceShareText, practiceShareUrl, zonedDayKey, type PracticeShareSet } from "@swimbuzz/shared"
 import ActionIcon from "@/components/ui/ActionIcon"
+import { useKeepInWindow } from "@/lib/use-keep-in-window"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { practicePdfFilename } from "@/lib/practice/practice-pdf"
 import {
@@ -87,6 +88,9 @@ export default function SharePracticeButton({
   const [copied, setCopied] = useState<Copied>(null)
   const [error, setError] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  // Right-aligned under the button, but on a narrow screen the actions sit at the left, so the
+  // menu slides back inside the window instead of hanging off its left edge.
+  const menuRef = useKeepInWindow(open, 8)
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -269,6 +273,7 @@ export default function SharePracticeButton({
       </button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           className="export-menu-fade-in absolute right-0 top-full z-40 mt-1 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
         >

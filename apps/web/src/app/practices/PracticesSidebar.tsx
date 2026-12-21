@@ -669,18 +669,9 @@ export default function PracticesSidebar({
         </div>
       </div>
 
-      <div className="group/practice-pane flex min-w-0 flex-1 flex-col gap-5 md:w-full">
-        {/* Narrow screens open the list from a button beside the practice's title
-            (PracticesDrawerButton); this one is only for pages without a title (the empty state),
-            and hides whenever the page has its own. */}
-        <button
-          type="button"
-          onClick={openMobileSidebar}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border-secondary bg-background px-3 py-2 text-[13px] font-medium text-foreground-secondary transition-colors hover:bg-fill-secondary hover:text-foreground md:hidden group-has-[[data-practices-drawer-button]]/practice-pane:hidden"
-        >
-          <SidebarIcon />
-          Practices
-        </button>
+      {/* Narrow screens open the list from a button beside the practice's title
+          (PracticesDrawerButton); the empty state has nothing to list, so it has none. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-5 md:w-full">
         {(pendingPracticePath || athleteViewRedirectPending) && <PracticeViewSkeleton />}
         {/* Kept mounted (just hidden) so the in-flight router transition isn't disturbed. */}
         <div className={pendingPracticePath || athleteViewRedirectPending ? "hidden" : "contents"}>

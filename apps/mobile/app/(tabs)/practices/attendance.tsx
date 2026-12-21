@@ -6,9 +6,11 @@ import Svg, { Path } from "react-native-svg"
 import {
   clearanceFlagDetail,
   DEFAULT_TIME_ZONE,
+  formatAcademicYear,
   formatClockTime,
   formatFullDate,
   isStaffRole,
+  normalizeGtid,
   type ClearanceCheck,
   type PracticeAttendanceRecord,
   type PracticeCheckInInput,
@@ -72,6 +74,25 @@ function WarningIcon({ size = 14, color }: { size?: number; color: string }) {
   )
 }
 
+/** A placeholder row for a check-in the server hasn't confirmed yet. */
+function pendingRecord(entry: RosterEntry, method: "SCAN" | "MANUAL"): PracticeAttendanceRecord {
+  return {
+    id: `pending-${entry.id}-${Date.now()}`,
+    athleteId: entry.id,
+    athleteSlug: entry.slug,
+    name: entry.name,
+    gender: entry.gender,
+    year: null,
+    method,
+    recordedAt: new Date().toISOString(),
+    staffTitle: null,
+    uncleared: entry.uncleared,
+  }
+}
+
+/** How long a row's trash button waits for the confirming tap before going back to ✕. */
+const REMOVE_CONFIRM_MS = 4000
+
 function checkInTime(iso: string) {
   return formatClockTime(new Date(iso))
 }
@@ -114,10 +135,11 @@ export default function PracticeAttendanceScreen() {
     queryFn: () => api.listClearance(season as string),
     enabled: isStaff && Boolean(season),
   })
+  // Staff always load the full list: it carries GTIDs, so a Buzzcard scan resolves instantly.
   const { data: allAthletes } = useQuery({
     queryKey: ["athletes"],
     queryFn: () => api.listAthletes(),
-    enabled: isStaff && seasonRoster != null && seasonRoster.athletes.length === 0,
+    enabled: isStaff,
   })
   const email = user?.email?.trim().toLowerCase() ?? null
   const { data: athletesForViewer } = useQuery({
@@ -147,6 +169,8 @@ export default function PracticeAttendanceScreen() {
         ],
       }))
     }
+    // Fall back to everyone only once the season roster is known to be empty.
+    if (!seasonRoster) return []
     return (allAthletes ?? []).map((a) => ({
       id: a.id,
       slug: a.slug ?? null,
@@ -156,6 +180,28 @@ export default function PracticeAttendanceScreen() {
       uncleared: [],
     }))
   }, [seasonRoster, allAthletes])
+
+  /** Scan → roster entry, for check-ins that don't wait on the server to say who it is. */
+  const rosterByGtid = useMemo(() => {
+    const byId = new Map(roster.map((entry) => [entry.id, entry]))
+    const map = new Map<string, RosterEntry>()
+    for (const a of allAthletes ?? []) {
+      const gtid = normalizeGtid(a.gtid)
+      if (!gtid) continue
+      map.set(
+        gtid,
+        byId.get(a.id) ?? {
+          id: a.id,
+          slug: a.slug ?? null,
+          name: `${a.firstName} ${a.lastName}`.trim(),
+          preferredName: a.preferredName,
+          gender: a.gender,
+          uncleared: [],
+        }
+      )
+    }
+    return map
+  }, [roster, allAthletes])
 
   const [recording, setRecording] = useState(false)
   const [scanValue, setScanValue] = useState("")
@@ -189,21 +235,37 @@ export default function PracticeAttendanceScreen() {
   const checkIn = useCallback(
     (payload: PracticeCheckInInput, optimistic?: PracticeAttendanceRecord) => {
       if (!practiceId) return
-      // By name we already know who it is, so show them at once (like web); a scan waits for the server.
-      if (optimistic) setRecords((records) => [optimistic, ...records])
+      // By name, or a scan whose GTID is on the roster, we already know who it is, so show them at once
+      // (like web); an unknown GTID waits for the server to resolve it.
+      // The confirmation shows at once too; the server's reply only swaps in the saved record (or rolls back).
+      if (optimistic) {
+        setRecords((records) => [optimistic, ...records])
+        showFeedback({
+          kind: "added",
+          name: optimistic.name,
+          via: optimistic.method,
+          uncleared: optimistic.uncleared ?? [],
+        })
+      }
       const tempId = optimistic?.id
       queueRef.current = queueRef.current.then(async () => {
-        setPending(true)
+        // "Saving check-in…" is for scans still waiting to learn who it is.
+        if (!tempId) setPending(true)
         try {
           const res = await api.checkInPracticeAttendance(practiceId, payload)
           const record = res.record
           setRecords((records) => {
+            if (tempId && !res.duplicate && records.some((r) => r.id === tempId)) {
+              return records.map((r) => (r.id === tempId ? record : r))
+            }
             const withoutTemp = tempId ? records.filter((r) => r.id !== tempId) : records
             if (res.duplicate) {
               return withoutTemp.some((r) => r.athleteId === record.athleteId) ? withoutTemp : [record, ...withoutTemp]
             }
             return [record, ...withoutTemp.filter((r) => r.id !== record.id)]
           })
+          // A by-name check-in was already announced above.
+          if (tempId && !res.duplicate) return
           showFeedback(
             res.duplicate
               ? { kind: "duplicate", name: record.name, uncleared: record.uncleared ?? [] }
@@ -223,7 +285,17 @@ export default function PracticeAttendanceScreen() {
     [practiceId, setRecords, showFeedback]
   )
 
+  // The row whose ✕ was tapped once turns it into a red trash button; a second tap removes them.
+  // Left alone, it goes back to the ✕ after a few seconds.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!confirmingId) return
+    const timer = setTimeout(() => setConfirmingId(null), REMOVE_CONFIRM_MS)
+    return () => clearTimeout(timer)
+  }, [confirmingId])
+
   async function removeAttendee(record: PracticeAttendanceRecord, index: number) {
+    setConfirmingId(null)
     if (!practiceId) return
     setRecords((records) => records.filter((r) => r.id !== record.id))
     try {
@@ -239,10 +311,23 @@ export default function PracticeAttendanceScreen() {
     }
   }
 
+  function checkInByName(entry: RosterEntry) {
+    setQuery("")
+    checkIn({ athleteId: entry.id }, pendingRecord(entry, "MANUAL"))
+  }
+
   function submitScan() {
     const value = scanValue.trim()
     setScanValue("")
-    if (value) checkIn({ gtid: value })
+    if (value) {
+      const scanned = normalizeGtid(value)
+      const entry = scanned ? rosterByGtid.get(scanned) : undefined
+      if (entry && attendedIds.has(entry.id)) {
+        showFeedback({ kind: "duplicate", name: entry.name, uncleared: entry.uncleared })
+      } else {
+        checkIn({ gtid: value }, entry ? pendingRecord(entry, "SCAN") : undefined)
+      }
+    }
     // Keep the field focused so the next card can be scanned straight away.
     scanInputRef.current?.focus()
   }
@@ -353,7 +438,7 @@ export default function PracticeAttendanceScreen() {
               </>
             ) : (
               <>
-                <Text style={styles.cardTitle}>Buzzcard check-in</Text>
+                <Text style={styles.cardTitle}>Buzzcard Check-In</Text>
                 <Muted style={{ marginBottom: spacing.sm }}>
                   Start recording, then scan each athlete’s Buzzcard as they arrive (a card reader paired to
                   this device as a keyboard), or type their GTID.
@@ -459,6 +544,12 @@ export default function PracticeAttendanceScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 clearButtonMode="while-editing"
+                // Return checks in the top match and keeps the keyboard up for the next name.
+                returnKeyType="done"
+                submitBehavior="submit"
+                onSubmitEditing={() => {
+                  if (matches[0]) checkInByName(matches[0])
+                }}
               />
               {matches.length > 0 ? (
                 <View style={styles.matches}>
@@ -467,24 +558,7 @@ export default function PracticeAttendanceScreen() {
                       key={entry.id}
                       accessibilityRole="button"
                       accessibilityLabel={`Check in ${entry.name}`}
-                      onPress={() => {
-                        setQuery("")
-                        checkIn(
-                          { athleteId: entry.id },
-                          {
-                            id: `pending-${entry.id}-${Date.now()}`,
-                            athleteId: entry.id,
-                            athleteSlug: entry.slug,
-                            name: entry.name,
-                            gender: entry.gender,
-                            year: null,
-                            method: "MANUAL",
-                            recordedAt: new Date().toISOString(),
-                            staffTitle: null,
-                            uncleared: entry.uncleared,
-                          }
-                        )
-                      }}
+                      onPress={() => checkInByName(entry)}
                       style={({ pressed }) => [
                         styles.matchRow,
                         i > 0 && { borderTopWidth: 1, borderTopColor: c.borderSecondary },
@@ -517,7 +591,7 @@ export default function PracticeAttendanceScreen() {
                 const isYou = !isStaff && record.athleteId === viewerAthleteId
                 return (
                   <Pressable
-                    key={record.id}
+                    key={record.athleteId}
                     onPress={() => router.push(`/roster/${record.athleteId}`)}
                     style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.bgHover }]}
                   >
@@ -538,16 +612,29 @@ export default function PracticeAttendanceScreen() {
                       <Text style={styles.meta}>
                         {checkInTime(record.recordedAt)}
                         {isStaff ? (record.method === "MANUAL" ? " · added by name" : " · Buzzcard") : ""}
-                        {record.year ? ` · ${record.year}` : ""}
+                        {record.year ? ` · ${formatAcademicYear(record.year)}` : ""}
                       </Text>
                     </View>
-                    {isStaff ? (
+                    {isStaff && confirmingId === record.id ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Confirm removing ${record.name} from attendance`}
+                        hitSlop={8}
+                        onPress={() => void removeAttendee(record, index)}
+                        style={({ pressed }) => [
+                          styles.removeButton,
+                          { borderWidth: 1, borderColor: c.errorBorder, backgroundColor: pressed ? c.errorBorder : c.errorBg },
+                        ]}
+                      >
+                        <Icon name="trash" size={16} color={c.error} />
+                      </Pressable>
+                    ) : isStaff ? (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Remove ${record.name} from attendance`}
                         hitSlop={8}
                         disabled={record.id.startsWith("pending-")}
-                        onPress={() => void removeAttendee(record, index)}
+                        onPress={() => setConfirmingId(record.id)}
                         style={({ pressed }) => [styles.removeButton, pressed && { backgroundColor: c.errorBg }]}
                       >
                         <Icon name="x" size={16} color={c.textTertiary} />

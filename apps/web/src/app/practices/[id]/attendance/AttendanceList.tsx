@@ -4,7 +4,7 @@ import ActionIcon from "@/components/ui/ActionIcon"
 import InfoIcon from "@/components/ui/InfoIcon"
 import StaffBadge from "@/components/ui/StaffBadge"
 import { athletePath } from "@/lib/slug"
-import { formatClockTime, type StaffTitle } from "@swimbuzz/shared"
+import { formatAcademicYear, formatClockTime, type StaffTitle } from "@swimbuzz/shared"
 import { ZonedInstantTime } from "@/components/ui/ZonedTime"
 import { RelativeDateTime } from "@/components/ui/RelativeDate"
 
@@ -110,7 +110,7 @@ export default function AttendanceList({
                       <ZonedInstantTime at={record.recordedAt}>
                         <span suppressHydrationWarning>{formatClockTime(new Date(record.recordedAt))}</span>
                       </ZonedInstantTime>
-                      {record.year ? ` · ${record.year}` : ""}
+                      {record.year ? ` · ${formatAcademicYear(record.year)}` : ""}
                     </p>
                   </div>
                   {record.method === "SCAN" && (

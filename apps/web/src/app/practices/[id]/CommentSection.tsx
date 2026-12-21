@@ -7,6 +7,7 @@ import InfoIcon from "@/components/ui/InfoIcon"
 import StaffBadge from "@/components/ui/StaffBadge"
 import type { StaffTitle } from "@swimbuzz/shared"
 import { formatDateTime, formatRelativeTime } from "@/lib/utils"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 export type CommentDTO = {
   id: string
@@ -335,7 +336,7 @@ export default function CommentSection({
                   onClick={() => void handleDelete(comment.id)}
                   disabled={loading}
                   aria-label="Confirm delete"
-                  className="group relative inline-flex h-9 w-9 items-center justify-center rounded-md bg-error text-error-contrast transition-colors hover:bg-error-hover disabled:opacity-40"
+                  className={`group relative inline-flex h-9 w-9 items-center justify-center rounded-md ${dangerButtonClass} disabled:opacity-40`}
                 >
                   <ActionIcon kind="check" className="h-5 w-5" />
                   <HoverDetail label="Confirm delete" />

@@ -24,9 +24,23 @@ export function useDeletedItems(kind: "practice" | "meet") {
     }
   }, [kind])
 
+  // First load: state is set only once the request is back (and not after unmount or a kind change).
   useEffect(() => {
-    void load()
-  }, [load])
+    let cancelled = false
+    api
+      .listRecentlyDeleted()
+      .then((res) => {
+        if (cancelled) return
+        setItems(res.items.filter((item) => item.kind === kind))
+        setError("")
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load deleted items")
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind])
 
   async function restore(item: DeletedItem) {
     setBusy({ id: item.id, action: "restore" })

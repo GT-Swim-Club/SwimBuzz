@@ -30,6 +30,13 @@ export type MeetSummary = {
   athleteCount?: number
 }
 
+/**
+ * Private practices (owner-only, any user can make them) are switched off for now. The code stays:
+ * flip this to true to bring back athletes' New private practice / Save a copy, the coaches'
+ * Team/Private toggle, and the All/Team/Mine filter, on web and mobile.
+ */
+export const PRIVATE_PRACTICES_ENABLED = false
+
 /** TEAM practices follow the publish flow; PRIVATE ones are visible only to their owner. */
 export type PracticeVisibility = "TEAM" | "PRIVATE"
 
@@ -71,6 +78,8 @@ export type AthleteSummary = {
   timesSyncedAt?: string | null
   /** The linked user's id. */
   userId?: string | null
+  /** Georgia Tech ID — staff, or the athlete themself; null otherwise. */
+  gtid?: string | null
   /** Physical & concussion test completion (status icons beside the name) — for staff, or the athlete themself. */
   clearance?: AthleteClearanceSummary
   user: {

@@ -9,6 +9,7 @@ import { AppIcon } from "@/components/ui/AppIcon"
 import StaffBadge from "@/components/ui/StaffBadge"
 import type { StaffTitle } from "@swimbuzz/shared"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 
 function initialsFromName(name?: string | null, email?: string | null) {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean)
@@ -46,6 +47,8 @@ export default function ProfileMenu({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const initials = initialsFromName(name, email)
+  // Fades and scales in and out from the avatar's corner, like the app's other dropdowns.
+  const menu = useMenuPresence(open)
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -97,8 +100,10 @@ export default function ProfileMenu({
       <div
         ref={rootRef}
         className="relative"
-        onMouseEnter={openMenu}
-        onMouseLeave={scheduleClose}
+        // Hover opens it for a mouse only: a tap also sends hover events, and opening on those and
+        // then toggling on the click shut it again straight away on phones.
+        onPointerEnter={(event) => event.pointerType === "mouse" && openMenu()}
+        onPointerLeave={(event) => event.pointerType === "mouse" && scheduleClose()}
       >
         <button
           type="button"
@@ -116,8 +121,8 @@ export default function ProfileMenu({
           )}
         </button>
 
-        {open ? (
-          <div className="absolute right-0 z-50 pt-2">
+        {menu.mounted ? (
+          <div className={`absolute right-0 z-50 pt-2 ${menuMotion(menu.visible)}`}>
             <div
               role="menu"
               className="w-56 overflow-hidden rounded-xl border border-border-secondary bg-background shadow-lg"

@@ -6,7 +6,9 @@ import { PRACTICE_TAG_MAX_COUNT, PRACTICE_TAG_NAME_MAX_LENGTH } from "@/lib/prac
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
+import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import { createPracticeTag, deletePracticeTag } from "./PracticeTagManager.actions"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 type PracticeTag = { id: string; name: string }
 
@@ -43,7 +45,9 @@ export default function PracticeTagManager({
   const draftInputRef = useRef<HTMLInputElement>(null)
   const closingDraftRef = useRef(false)
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const [position, setPosition] = useState<{ top: number; left: number; above: boolean } | null>(null)
+  // Fades and scales in and out like the other dropdowns (the settings and add menus).
+  const menu = useMenuPresence(open)
   const [tags, setTags] = useState(initialTags)
   const [draft, setDraft] = useState("")
   const [adding, setAdding] = useState(false)
@@ -78,7 +82,7 @@ export default function PracticeTagManager({
         Math.min(triggerRect.right - panelWidth, window.innerWidth - VIEWPORT_PADDING - panelWidth)
       )
 
-      setPosition({ top, left })
+      setPosition({ top, left, above: !fitsBelow })
     }
     updatePosition()
     window.addEventListener("resize", updatePosition)
@@ -218,26 +222,20 @@ export default function PracticeTagManager({
           )}
           {!open && <HoverDetail label="Filter by tag" />}
         </button>
-        {open &&
+        {menu.mounted &&
           createPortal(
             <div
               ref={panelRef}
               {...{ [FLYOUT_SCOPE_ATTR]: true }}
               style={{ position: "fixed", top: position?.top ?? -9999, left: position?.left ?? -9999 }}
-              className="z-40 flex max-h-[360px] w-max min-w-[180px] max-w-[280px] flex-col overflow-hidden rounded-xl border border-border-secondary bg-background p-2 shadow-lg"
+              // Above the phone practices drawer (z-50) it opens from; dropped back under it while the
+              // tag removal dialog (also z-50) is up, so the dialog isn't covered.
+              className={
+                (pendingRemoval ? "z-40 " : "z-[60] ") +
+                "flex max-h-[360px] w-max min-w-[220px] max-w-[280px] flex-col overflow-hidden rounded-xl border border-border-secondary bg-background p-2 shadow-lg " +
+                menuMotion(menu.visible, position?.above ? "origin-bottom-right" : "origin-top-right")
+              }
             >
-              <div className="mb-1.5 flex shrink-0 items-center justify-between gap-3 border-b border-border-secondary px-2 pb-2 pt-1">
-                <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">Filter by tag</span>
-                {activeTags.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onTagsChange([])}
-                    className="text-xs font-medium text-accent hover:opacity-80"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
               <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
                 {tags.map((tag) => {
                   const selected = activeTags.includes(tag.name)
@@ -279,11 +277,22 @@ export default function PracticeTagManager({
                   <p className="px-1 py-2 text-sm text-foreground-tertiary">No tags yet.</p>
                 )}
               </div>
+              {activeTags.length > 0 && (
+                <div className="mt-1.5 shrink-0 border-t border-border-secondary pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onTagsChange([])}
+                    className="flex w-full items-center rounded-lg px-2 py-2 text-left text-sm font-medium text-accent hover:bg-fill-secondary"
+                  >
+                    Clear tags
+                  </button>
+                </div>
+              )}
               {isCoach && (
                 <div className="mt-1.5 shrink-0 border-t border-border-secondary pt-1.5">
                   {draftMounted ? (
                     <span
-                      className={`practice-tag-form-${adding ? "open" : "close"} relative flex items-center gap-1`}
+                      className={`practice-tag-form-${adding ? "open" : "close"} relative flex w-full items-center gap-1 px-0.5 py-0.5`}
                       onAnimationEnd={handleDraftAnimationEnd}
                       onBlur={(event) => {
                         if (closingDraftRef.current) return
@@ -300,7 +309,8 @@ export default function PracticeTagManager({
                         maxLength={PRACTICE_TAG_NAME_MAX_LENGTH}
                         disabled={saving}
                         aria-label="New practice tag"
-                        className="w-full min-w-0 flex-1 rounded-md border border-primary bg-fill-secondary px-2 py-1.5 text-[13px] text-foreground outline-none ring-2 ring-primary/20 placeholder:text-foreground-tertiary disabled:opacity-50"
+                        // w-0 + flex-1: fills the row without widening the dropdown.
+                        className="h-8 w-0 min-w-0 flex-1 rounded-lg border border-border-secondary bg-background px-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-tertiary focus:border-primary disabled:opacity-50"
                         placeholder="New tag"
                       />
                       <button
@@ -308,18 +318,20 @@ export default function PracticeTagManager({
                         onClick={() => void saveDraft()}
                         disabled={saving || !draft.trim()}
                         aria-label="Save new practice tag"
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+                        className="group relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <ActionIcon kind="check" className="h-3 w-3" />
+                        <ActionIcon kind="check" className="h-4 w-4" />
+                        <HoverDetail label="Add tag" />
                       </button>
                       <button
                         type="button"
                         onClick={cancelDraft}
                         disabled={saving}
                         aria-label="Cancel new practice tag"
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-foreground-secondary transition-colors hover:bg-fill-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                        className="group relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-foreground-secondary transition-colors hover:bg-fill-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <ActionIcon kind="close" className="h-3 w-3" />
+                        <ActionIcon kind="close" className="h-4 w-4" />
+                        <HoverDetail label="Cancel" />
                       </button>
                     </span>
                   ) : (
@@ -376,7 +388,7 @@ export default function PracticeTagManager({
               type="button"
               onClick={removePendingTag}
               disabled={saving}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
             >
               {saving ? "Removing…" : "Remove tag"}
             </button>

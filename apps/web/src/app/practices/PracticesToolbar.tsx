@@ -1,8 +1,9 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react"
 import { createPortal } from "react-dom"
+import { PRIVATE_PRACTICES_ENABLED } from "@swimbuzz/shared"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
@@ -238,6 +239,14 @@ function SortSubmenu({ prefs, onSelect }: { prefs: PracticePrefs; onSelect: () =
   function scheduleClose() {
     closeTimer.current = setTimeout(() => setOpen(false), 150)
   }
+  // Hover opens it for a mouse only: a tap also sends hover events, and opening on those and then
+  // toggling on the click shut it again straight away on phones.
+  function onPointerEnter(event: ReactPointerEvent) {
+    if (event.pointerType === "mouse") openMenu()
+  }
+  function onPointerLeave(event: ReactPointerEvent) {
+    if (event.pointerType === "mouse") scheduleClose()
+  }
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current)
   }, [])
@@ -256,23 +265,33 @@ function SortSubmenu({ prefs, onSelect }: { prefs: PracticePrefs; onSelect: () =
     const panelHeight = panelRef.current?.offsetHeight ?? 0
     const gap = 4
 
+    const maxLeft = window.innerWidth - VIEWPORT_PADDING - panelWidth
     const fitsRight = triggerRect.right + gap + panelWidth <= window.innerWidth - VIEWPORT_PADDING
-    const left = fitsRight
-      ? triggerRect.right + gap
-      : Math.max(VIEWPORT_PADDING, triggerRect.left - gap - panelWidth)
-    const top = Math.min(
-      triggerRect.top,
-      Math.max(VIEWPORT_PADDING, window.innerHeight - VIEWPORT_PADDING - panelHeight)
-    )
+    const fitsLeft = triggerRect.left - gap - panelWidth >= VIEWPORT_PADDING
+    const clampTop = (top: number) =>
+      Math.min(top, Math.max(VIEWPORT_PADDING, window.innerHeight - VIEWPORT_PADDING - panelHeight))
+    // Beside the row when there's room on either side; on a narrow screen neither side fits, so it
+    // drops below the row instead of covering the menu it came from.
+    const { left, top } =
+      fitsRight || fitsLeft
+        ? {
+            left: fitsRight ? triggerRect.right + gap : triggerRect.left - gap - panelWidth,
+            top: clampTop(triggerRect.top),
+          }
+        : {
+            left: Math.max(VIEWPORT_PADDING, Math.min(triggerRect.left, maxLeft)),
+            top: clampTop(triggerRect.bottom + gap),
+          }
 
     setPosition({ top, left })
   }, [open])
 
   return (
-    <div ref={triggerRef} className="relative" onMouseEnter={openMenu} onMouseLeave={scheduleClose}>
+    <div ref={triggerRef} className="relative" onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        // Opens (never closes) on a click or tap — with a mouse, hover has usually opened it already.
+        onClick={openMenu}
         aria-haspopup="true"
         aria-expanded={open}
         className={"w-full " + optionRowClass(open)}
@@ -286,10 +305,11 @@ function SortSubmenu({ prefs, onSelect }: { prefs: PracticePrefs; onSelect: () =
           <div
             ref={panelRef}
             {...{ [FLYOUT_SCOPE_ATTR]: true }}
-            onMouseEnter={openMenu}
-            onMouseLeave={scheduleClose}
+            onPointerEnter={onPointerEnter}
+            onPointerLeave={onPointerLeave}
             style={{ position: "fixed", top: position?.top ?? -9999, left: position?.left ?? -9999 }}
-            className="z-40 w-max rounded-xl border border-border-secondary bg-background p-2 shadow-lg"
+            // Above the phone practices drawer (z-50) the settings menu sits in.
+            className="z-[60] w-max rounded-xl border border-border-secondary bg-background p-2 shadow-lg"
           >
             <div className="flex flex-col gap-0.5">
               {SORT_OPTIONS.map(([value, label, Icon]) => (
@@ -359,7 +379,7 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
             ))}
           </div>
 
-          {(prefs.view === "week" || prefs.view === "list") && (
+          {PRIVATE_PRACTICES_ENABLED && (prefs.view === "week" || prefs.view === "list") && (
             <div className="mt-1.5 border-t border-border-secondary pt-1.5">
               <div className="flex flex-col gap-0.5">
                 {(["all", "team", "mine"] as const).map((value) => (
@@ -559,14 +579,16 @@ export default function PracticesToolbar({
           onTagsChange={onTagsChange}
         />
         <SettingsPopover prefs={prefs} isCoach={isCoach} />
-        <Link
-          href="/practices/new"
-          aria-label={isCoach ? "New practice" : "New private practice"}
-          className={`${controlShapeClass} border-primary bg-primary-bg text-accent hover:bg-primary-bg-hover`}
-        >
-          <PlusIcon />
-          <HoverDetail label={isCoach ? "New practice" : "New private practice"} />
-        </Link>
+        {isCoach || PRIVATE_PRACTICES_ENABLED ? (
+          <Link
+            href="/practices/new"
+            aria-label={isCoach ? "New practice" : "New private practice"}
+            className={`${controlShapeClass} border-primary bg-primary-bg text-accent hover:bg-primary-bg-hover`}
+          >
+            <PlusIcon />
+            <HoverDetail label={isCoach ? "New practice" : "New private practice"} />
+          </Link>
+        ) : null}
         {onCloseDrawer ? hideSidebarButton : null}
       </div>
     </div>

@@ -1,12 +1,12 @@
 "use client"
 
-import { softGoldPillClass } from "@/components/ui/pill-styles"
+import { softGoldPillClass, dangerButtonClass } from "@/components/ui/pill-styles"
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import RichTextField from "@/components/ui/RichTextField"
 import { DatePicker, TimePicker, TimeZonePicker } from "@/components/ui/CustomDateTimePicker"
 import { useViewerTimeZone } from "@/components/ui/ZonedTime"
-import { DEFAULT_TIME_ZONE, getViewerTimeZone, nextPrivatePracticeSlot } from "@swimbuzz/shared"
+import { DEFAULT_TIME_ZONE, PRIVATE_PRACTICES_ENABLED, getViewerTimeZone, nextPrivatePracticeSlot } from "@swimbuzz/shared"
 import { PRACTICE_EDIT_IDLE_TIMEOUT_MS, PRACTICE_EDIT_LOCK_HEARTBEAT_MS, PRACTICE_EDIT_LOCK_TOKEN_HEADER, type PracticeEditLockInfo } from "@/lib/practice/practice-edit-lock-shared"
 import { broadcastPracticeEditLockChanged } from "@/lib/practice/practice-edit-lock-client"
 import { ATHLETE_VIEW_ENABLING_EVENT } from "@/lib/athlete/athlete-view"
@@ -215,7 +215,7 @@ export default function PracticeEditor({
   const [setPendingDeletion, setSetPendingDeletion] = useState<{ dragId: string; title: string } | null>(null)
   const [form, setForm] = useState<PracticeFormState>(() => {
     const base = initial ?? emptyPractice
-    const visibility = base.visibility ?? (canChooseVisibility ? "TEAM" : "PRIVATE")
+    const visibility = base.visibility ?? (canChooseVisibility || !PRIVATE_PRACTICES_ENABLED ? "TEAM" : "PRIVATE")
     return ensureSetDragIds(
       normalizePracticeTimes(
         initial ? { ...base, visibility } : withVisibilityTimes(base, visibility, null)
@@ -1373,7 +1373,7 @@ export default function PracticeEditor({
                 )
               })}
             </div>
-          ) : (
+          ) : !PRIVATE_PRACTICES_ENABLED && !isPrivate ? null : (
             <span
               title={isPrivate ? "Only you can see this practice" : undefined}
               className={`shrink-0 rounded-full ${softGoldPillClass} px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide`}
@@ -1812,7 +1812,7 @@ export default function PracticeEditor({
             <button
               type="button"
               onClick={confirmSetDeletion}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass}`}
             >
               Delete
             </button>

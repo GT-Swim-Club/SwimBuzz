@@ -218,15 +218,12 @@ export function buildMeetData(body: Record<string, unknown>, opts: BuildOptions 
     if (photos === null || photos === undefined) {
       data.photos = null
     } else if (Array.isArray(photos)) {
-      data.photos = photos.filter((p: any) => p && p.url && p.url.trim()).slice(0, 15)
+      data.photos = photos.filter(isPhotoLink).slice(0, 15)
     } else if (typeof photos === "object") {
-      const links = (photos as any).links
-      const previews = (photos as any).previews
-      const validatedLinks = Array.isArray(links)
-        ? links.filter((p: any) => p && p.url && p.url.trim()).slice(0, 15)
-        : []
+      const { links, previews } = photos as { links?: unknown; previews?: unknown }
+      const validatedLinks = Array.isArray(links) ? links.filter(isPhotoLink).slice(0, 15) : []
       const validatedPreviews = Array.isArray(previews)
-        ? previews.filter((url: any) => url && typeof url === "string" && url.trim()).slice(0, 20)
+        ? previews.filter((url): url is string => typeof url === "string" && url.trim() !== "").slice(0, 20)
         : []
       data.photos = { links: validatedLinks, previews: validatedPreviews }
     } else {
@@ -235,4 +232,14 @@ export function buildMeetData(body: Record<string, unknown>, opts: BuildOptions 
   }
 
   return data
+}
+
+/** A meet photo link worth keeping: an object with a non-blank `url`. */
+function isPhotoLink(p: unknown): p is { url: string } {
+  return (
+    typeof p === "object" &&
+    p !== null &&
+    typeof (p as { url?: unknown }).url === "string" &&
+    (p as { url: string }).url.trim() !== ""
+  )
 }

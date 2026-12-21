@@ -119,6 +119,39 @@ import {
 /** Card headers inset like the rows below them, so badges and avatars line up. */
 const summaryHeaderInset = { paddingLeft: SUMMARY_INSET, paddingRight: SUMMARY_INSET }
 
+/**
+ * A single manual swim's round, place and splits for the Edit swim dialog: the round is whichever
+ * of the entry's prelims / finals / timed-final swims it is, and the place and splits are that round's.
+ */
+function manualSwimRoundFields(
+  entry: Pick<
+    SheetEntry,
+    | "swimId"
+    | "prelimSwimId"
+    | "finalSwimId"
+    | "resultPlace"
+    | "prelimPlace"
+    | "finalPlace"
+    | "splits"
+    | "prelimSplits"
+    | "finalSplits"
+  >
+): { round: "" | "P" | "F"; place?: number; splits: string[] } {
+  const round = entry.swimId && entry.swimId === entry.prelimSwimId
+    ? "P"
+    : entry.swimId && entry.swimId === entry.finalSwimId
+      ? "F"
+      : ""
+  const place = round === "P" ? entry.prelimPlace : round === "F" ? entry.finalPlace : entry.resultPlace
+  const saved = (round === "P" ? entry.prelimSplits : round === "F" ? entry.finalSplits : entry.splits) ?? []
+  const splits: string[] = []
+  for (const split of saved) {
+    const index = Math.round(split.distance / 50) - 1
+    if (index >= 0 && split.splitTime) splits[index] = split.splitTime
+  }
+  return { round, place, splits: Array.from(splits, (s) => s ?? "") }
+}
+
 function formatHeat(entry: SheetSummary["entries"][number]) {
   // Alternates are finals-only; prelim rows may still carry the flag from merge.
   if (isAlternateRow(entry)) {
@@ -1128,6 +1161,7 @@ function SummaryEntryRow({
           course={entry.course}
           date={entry.date}
           timeMs={entry.timeMs}
+          {...manualSwimRoundFields(entry)}
           open={editOpen}
           onOpenChange={setEditOpen}
           hideTrigger
@@ -2350,6 +2384,7 @@ export default function MeetSheetSummarySection({
               defaultDate={defaultDate ?? ""}
               athletes={athletes}
               rosterSummaryEntries={entriesSummary?.entries ?? []}
+              eventOptions={individualEventOptions}
               onOpen={() => setSettingsOpen(false)}
             />
           ) : null}

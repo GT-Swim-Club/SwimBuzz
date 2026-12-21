@@ -32,7 +32,8 @@ export function PracticesToolbar({
   tagsButton: ReactNode
   onOpenSettings: () => void
   newLabel: string
-  onNew: () => void
+  /** Absent hides the New practice button (athletes, while private practices are off). */
+  onNew?: () => void
 }) {
   const c = usePalette()
   const { colorScheme } = useThemePreference()
@@ -104,7 +105,7 @@ export function PracticesToolbar({
       <View style={styles.right}>
         {tagsButton}
         <ToolbarButton icon="settings" label="View settings" onPress={onOpenSettings} />
-        <ToolbarButton icon="plus" label={newLabel} variant="primary" onPress={onNew} />
+        {onNew ? <ToolbarButton icon="plus" label={newLabel} variant="primary" onPress={onNew} /> : null}
       </View>
     </View>
   )

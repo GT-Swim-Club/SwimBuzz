@@ -13,6 +13,7 @@ import { practicePath } from "@/lib/slug"
 import { buildWorkspaceHref, MONTH_SHORT_NAMES, type DeletedPracticeRailItem } from "./workspace-params"
 import { sortPractices } from "./PracticeListRail"
 import type { PracticeListSort } from "./usePracticePrefs"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 const api = createApiClient({})
 
@@ -181,7 +182,7 @@ export default function DeletedPracticeListRail({
               type="button"
               onClick={() => confirmDelete && void purge(confirmDelete)}
               disabled={!!busy}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
             >
               Delete permanently
             </button>

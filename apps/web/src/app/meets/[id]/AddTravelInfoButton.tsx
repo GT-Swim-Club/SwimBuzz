@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { useEffect, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import TravelInfoIcon, { type TravelInfoKind } from "@/components/ui/TravelInfoIcon"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import {
@@ -82,13 +82,17 @@ export default function AddTravelInfoButton({
     setOpen(false)
   }
 
-  useEffect(() => {
+  // Opening (or fresh server data while open) starts the form from what's saved — during render,
+  // so the dialog never paints the previous edit first.
+  const [synced, setSynced] = useState({ open, initial })
+  if (synced.open !== open || synced.initial !== initial) {
+    setSynced({ open, initial })
     if (open) {
       setForm(initial)
       setExpanded(null)
       setError(null)
     }
-  }, [open, initial])
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

@@ -7,6 +7,7 @@ import { recoveryCountdown } from "@swimbuzz/shared"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 const api = createApiClient({})
 
@@ -106,7 +107,7 @@ export default function DeletedPracticeActions({
               type="button"
               onClick={() => void purge()}
               disabled={busy}
-              className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+              className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
             >
               {action === "purge" ? "Deleting…" : "Delete permanently"}
             </button>

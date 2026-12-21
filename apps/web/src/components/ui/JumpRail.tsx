@@ -258,11 +258,8 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
             }}
             style={{ height: itemPx, fontSize: fontPx, lineHeight: `${itemPx}px` }}
             className={`w-full cursor-pointer rounded text-center font-semibold tabular-nums transition-colors hover:text-primary ${
-              scrubIndex === index
-                ? "text-primary"
-                : currentIndex === index
-                  ? "bg-primary-bg text-accent"
-                  : "text-foreground-secondary"
+              // The entry in view isn't highlighted (it's only marked for screen readers, via aria-current).
+              scrubIndex === index ? "text-primary" : "text-foreground-secondary"
             }`}
           >
             {item.label}

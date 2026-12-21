@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import { deleteMeetEntirely } from "./meet-update.actions"
+import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 type DeleteOption = "meet" | "swims" | "both"
 
@@ -74,7 +75,7 @@ export default function DeleteMeetModal({
             type="button"
             onClick={handleDelete}
             disabled={isPending}
-            className="flex-1 rounded-lg bg-error px-4 py-2.5 text-sm font-medium text-error-contrast hover:bg-error-hover disabled:opacity-50"
+            className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-medium ${dangerButtonClass} disabled:opacity-50`}
           >
             {deleteOption === "swims" && hasSwims
               ? isPending ? "Deleting…" : "Delete swims"

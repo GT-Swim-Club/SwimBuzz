@@ -14,29 +14,29 @@ const athleteFeatures: FeatureItem[] = [
   {
     title: "Follow meets",
     description:
-      "Find dates, entries, heat sheets, travel info, and livestreams."},
+      "Find dates, entries, heat sheets, results, travel info, and livestreams."},
   {
     title: "Read practice plans",
     description: "Read the workout, intervals, and notes before you get to the pool."},
   {
-    title: "See Nationals qualifiers",
-    description: "See who has qualified this season."},
+    title: "See qualifiers and records",
+    description: "See who has qualified for Nationals, plus team records and Top 10s."},
   {
     title: "Track personal bests",
-    description: "Look up your best times, meet results, and teammates' swims."},
+    description: "Look up your best times, splits, and drops, and your teammates' swims."},
 ]
 
 const coachFeatures: FeatureItem[] = [
   {
     title: "Keep the roster up to date",
-    description: "Import a roster, update profiles, and pull in new times when you need to."},
+    description: "Import the roster and clearances, update profiles, and pull in new times."},
   {
     title: "Set up meets",
     description:
-      "Add meet info, share the files swimmers need, and manage entries."},
+      "Add meet info, import heat sheets and results, and manage entries."},
   {
     title: "Write practices",
-    description: "Write the plan once and publish it for the team."},
+    description: "Write the plan once, then publish or share it with the team."},
   {
     title: "Nationals tracking",
     description:
@@ -44,7 +44,7 @@ const coachFeatures: FeatureItem[] = [
   {
     title: "Plan relays",
     description:
-      "Try lineups using personal bests."},
+      "Build lineups from best times and splits, then publish them."},
 ]
 
 function FeatureList({ items }: { items: FeatureItem[] }) {
@@ -99,7 +99,7 @@ export default async function HomePage() {
             SwimBuzz
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground-secondary sm:text-lg">
-            Meet, practice, and times management—all in one place.
+            Team management for swimmers and coaches.
           </p>
           <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
             <Link

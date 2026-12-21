@@ -265,12 +265,12 @@ function RelayModal({
         className="relative z-10 flex w-full max-w-md max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="shrink-0 px-6 pt-6 pb-2">
+        <div className="shrink-0 px-4 pt-6 pb-2 sm:px-6">
           {header ? (
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               {header.eventNumber ? <DetailEventBadge number={header.eventNumber} /> : null}
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground-secondary">{header.kicker}</p>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground-secondary">{header.kicker}</p>
                 <h2 className="m-0 truncate text-lg font-semibold leading-[1.3] tracking-[-0.01em] text-foreground">
                   {title}
                 </h2>
@@ -285,7 +285,7 @@ function RelayModal({
         </div>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-6 py-4 space-y-4">
+          <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4 sm:px-6">
           {!rosterOnly ? (
             <>
           <div className="grid grid-cols-2 gap-3">
@@ -463,7 +463,7 @@ function RelayModal({
           )}
           </div>
 
-          <div className={`shrink-0 flex gap-3 border-t px-6 pb-4 transition-[padding,border-color] ${canScrollDown ? "border-border-secondary pt-4" : "border-transparent pt-2"}`}>
+          <div className={`shrink-0 flex gap-3 border-t px-4 pb-4 sm:px-6 transition-[padding,border-color] ${canScrollDown ? "border-border-secondary pt-4" : "border-transparent pt-2"}`}>
             {allowDelete && (
               <button
                 type="button"
