@@ -91,25 +91,42 @@ export function progressionDotRadius(plotWidthPx: number, pointCount: number): n
 }
 
 /**
+ * Swims sharing a meet key further apart than this (from the key's last swim) are separate meets:
+ * a meet held every year under the same name ("CIF Central Coast Section Championship") keys
+ * alike when only its name is known, but each year's swims compare to that year's pre-meet best.
+ */
+const SAME_MEET_MAX_GAP_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
  * For swims oldest first: which were a best when swum (the first swim counts), and each
  * swim's time against the best from before its meet (negative = faster; null when the event
  * has no earlier meet). `meetKey` groups a meet's swims, so a prelims and finals swim both
  * compare to the pre-meet best rather than to each other; without it each swim is its own meet.
+ * With a `date`, swims under one key more than a week apart count as separate meets.
  */
-export function progressionBests<T extends { id: string; timeMs: number }>(
+export function progressionBests<T extends { id: string; timeMs: number; date?: string }>(
   chrono: T[],
   meetKey?: (swim: T) => string
 ): { pbAtTime: Set<string>; improvement: Map<string, number | null> } {
   const pbAtTime = new Set<string>()
   const improvement = new Map<string, number | null>()
-  const baselineByMeet = new Map<string, number | null>()
+  /** Per meet key: the best going into its current meet, and that meet's latest swim so far. */
+  const meets = new Map<string, { baseline: number | null; lastMs: number }>()
   let best: number | null = null
   for (const swim of chrono) {
     const key = meetKey?.(swim)
     let baseline = best
     if (key != null) {
-      if (baselineByMeet.has(key)) baseline = baselineByMeet.get(key)!
-      else baselineByMeet.set(key, best)
+      const at = swim.date ? Date.parse(swim.date) : NaN
+      const meet = meets.get(key)
+      const sameMeet =
+        meet != null && (!Number.isFinite(at) || !Number.isFinite(meet.lastMs) || at - meet.lastMs <= SAME_MEET_MAX_GAP_MS)
+      if (sameMeet) {
+        baseline = meet.baseline
+        if (Number.isFinite(at)) meet.lastMs = Number.isFinite(meet.lastMs) ? Math.max(meet.lastMs, at) : at
+      } else {
+        meets.set(key, { baseline: best, lastMs: at })
+      }
     }
     improvement.set(swim.id, baseline == null ? null : swim.timeMs - baseline)
     if (best == null || swim.timeMs < best) {

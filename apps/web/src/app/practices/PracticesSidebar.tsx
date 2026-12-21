@@ -32,6 +32,7 @@ import {
 } from "./workspace-params"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import HoverDetail from "@/components/ui/HoverDetail"
+import { PracticesDrawerContext, SidebarIcon } from "./PracticesDrawerButton"
 import { usePresence } from "@/lib/use-presence"
 
 const MIN_WIDTH = 310
@@ -91,15 +92,6 @@ function matchesSearch(item: { tags: string[]; searchText: string }, tags: strin
   return true
 }
 
-function SidebarIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-      <rect width="18" height="18" x="3" y="3" rx="2" />
-      <path d="M9 3v18" />
-    </svg>
-  )
-}
-
 export default function PracticesSidebar({
   isCoach,
   managedTags,
@@ -144,6 +136,7 @@ export default function PracticesSidebar({
   // persisted, since it's transient overlay state like the main mobile nav
   // menu, not a layout preference.
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const openMobileSidebar = useCallback(() => setMobileSidebarOpen(true), [])
 
   // The detail page has no Suspense boundary of its own (so a cold load
   // reveals sidebar + detail together), which means a client navigation to
@@ -676,18 +669,23 @@ export default function PracticesSidebar({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-5 md:w-full">
+      <div className="group/practice-pane flex min-w-0 flex-1 flex-col gap-5 md:w-full">
+        {/* Narrow screens open the list from a button beside the practice's title
+            (PracticesDrawerButton); this one is only for pages without a title (the empty state),
+            and hides whenever the page has its own. */}
         <button
           type="button"
-          onClick={() => setMobileSidebarOpen(true)}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border-secondary bg-background px-3 py-2 text-[13px] font-medium text-foreground-secondary transition-colors hover:bg-fill-secondary hover:text-foreground md:hidden"
+          onClick={openMobileSidebar}
+          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-border-secondary bg-background px-3 py-2 text-[13px] font-medium text-foreground-secondary transition-colors hover:bg-fill-secondary hover:text-foreground md:hidden group-has-[[data-practices-drawer-button]]/practice-pane:hidden"
         >
           <SidebarIcon />
           Practices
         </button>
         {(pendingPracticePath || athleteViewRedirectPending) && <PracticeViewSkeleton />}
         {/* Kept mounted (just hidden) so the in-flight router transition isn't disturbed. */}
-        <div className={pendingPracticePath || athleteViewRedirectPending ? "hidden" : "contents"}>{children}</div>
+        <div className={pendingPracticePath || athleteViewRedirectPending ? "hidden" : "contents"}>
+          <PracticesDrawerContext.Provider value={openMobileSidebar}>{children}</PracticesDrawerContext.Provider>
+        </div>
       </div>
 
       {!isDesktop && mobileDrawer.mounted ? (

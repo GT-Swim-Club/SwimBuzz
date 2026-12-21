@@ -2,15 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import HoverDetail from "@/components/ui/HoverDetail"
 import { formatDateRange, formatSwimDate, formatTime } from "@/lib/utils"
 import UnofficialMark from "@/components/ui/UnofficialMark"
-import { AppIcon } from "@/components/ui/AppIcon"
 import {
   compareSwimsNewestFirst,
   groupSwimsByMeet,
   isDeletableSwim,
-  pageButtons,
   paginateMeetGroups,
   RELAY_SPLIT_LABEL,
   swimMeetHref,
@@ -20,6 +17,7 @@ import {
 } from "@/lib/athlete/swim-history"
 import { MeetListThumb } from "@/app/meets/MeetListMeta"
 import DeleteSwimButton from "./DeleteSwimButton"
+import HistoryMeetPicker from "./HistoryMeetPicker"
 import { DeltaPill, PbBadge } from "./SwimMarks"
 
 const COLS_COACH =
@@ -89,6 +87,14 @@ export default function SwimHistory({
   const current = Math.min(Math.max(1, page), totalPages)
   const [first, last] = pages[current - 1] ?? [0, -1]
   const visible = groups.slice(first, last + 1)
+  // The meet picked in the dropdown while its page shows; otherwise the page's first meet.
+  const [chosen, setChosen] = useState<number | null>(null)
+  const selected = chosen != null && chosen >= first && chosen <= last ? chosen : first
+  const jumpToMeet = (index: number) => {
+    setChosen(index)
+    const target = pages.findIndex(([from, to]) => index >= from && index <= to)
+    if (target >= 0) onPageChange(target + 1)
+  }
   // The delete column only earns its space when a swim on this page can be deleted.
   const showDelete = isCoach && visible.some((group) => group.swims.some(isDeletableSwim))
   const cols = showDelete ? COLS_COACH : COLS_ATHLETE
@@ -96,47 +102,11 @@ export default function SwimHistory({
   return (
     <section className="flex flex-col gap-1.5">
       <div className="flex min-h-[34px] items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.16em] text-accent">History</h2>
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <h2 className="shrink-0 text-sm font-semibold uppercase tracking-[0.16em] text-accent">History</h2>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
           {totalPages > 1 && (
-            <nav aria-label="History pages" className="flex items-center gap-0.5">
-              <PagerButton
-                onClick={() => onPageChange(current - 1)}
-                disabled={current <= 1}
-                ariaLabel="Previous page"
-                iconOnly
-              >
-                <AppIcon name="chevronLeft" className="h-4 w-4" />
-              </PagerButton>
-              {pageButtons(current, totalPages).map((n, i) =>
-                n === "gap" ? (
-                  <span
-                    key={`gap-${i}`}
-                    aria-hidden
-                    className="inline-flex min-w-5 justify-center text-foreground-tertiary"
-                  >
-                    …
-                  </span>
-                ) : (
-                  <PagerButton
-                    key={n}
-                    onClick={() => onPageChange(n)}
-                    active={n === current}
-                    ariaLabel={`Page ${n}`}
-                  >
-                    {n}
-                  </PagerButton>
-                )
-              )}
-              <PagerButton
-                onClick={() => onPageChange(current + 1)}
-                disabled={current >= totalPages}
-                ariaLabel="Next page"
-                iconOnly
-              >
-                <AppIcon name="chevronRight" className="h-4 w-4" />
-              </PagerButton>
-            </nav>
+            // Jumps to the page holding the picked meet, in place of paging through them.
+            <HistoryMeetPicker groups={groups} selected={selected} onSelect={jumpToMeet} />
           )}
           {actions}
         </div>
@@ -185,16 +155,17 @@ export default function SwimHistory({
                       href ? "transition-colors hover:bg-background-hover" : ""
                     }`}
                   >
+                    {/* The event name never gives up room: the round label is cut first. */}
                     <span className="flex min-w-0 items-baseline gap-1.5">
                       <button
                         type="button"
                         onClick={() => onOpenEvent(swim.event, swim.course, Boolean(swim.relaySplit))}
-                        className="relative z-[1] truncate text-left font-semibold text-foreground transition-colors hover:text-primary"
+                        className="relative z-[1] shrink-0 whitespace-nowrap text-left font-semibold text-foreground transition-colors hover:text-primary"
                       >
                         {swim.event}
                       </button>
                       <span className="shrink-0 text-foreground-secondary">{swim.course}</span>
-                      {round && <span className="truncate text-foreground-secondary">{round}</span>}
+                      {round && <span className="min-w-0 truncate text-foreground-secondary">{round}</span>}
                     </span>
                     <span className="flex items-center justify-end gap-2.5 font-mono font-medium tabular-nums text-foreground">
                       <DeltaPill delta={marks.improvement.get(swim.id) ?? null} />
@@ -241,40 +212,5 @@ export default function SwimHistory({
         </div>
       )}
     </section>
-  )
-}
-
-function PagerButton({
-  onClick,
-  disabled = false,
-  active = false,
-  ariaLabel,
-  iconOnly = false,
-  children,
-}: {
-  onClick: () => void
-  disabled?: boolean
-  active?: boolean
-  ariaLabel: string
-  /** Prev/next chevrons get a hover label; page numbers already say what they are. */
-  iconOnly?: boolean
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      aria-current={active ? "page" : undefined}
-      className={`inline-flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 font-mono text-xs tabular-nums transition-colors disabled:opacity-40 ${
-        active
-          ? "bg-primary-bg font-semibold text-accent"
-          : "text-foreground-secondary enabled:hover:bg-fill-secondary enabled:hover:text-foreground"
-      }`}
-    >
-      {children}
-      {iconOnly && <HoverDetail label={ariaLabel} />}
-    </button>
   )
 }

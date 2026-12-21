@@ -1,15 +1,22 @@
 "use client"
 
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
+import { SegmentedToggle, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
 import { toolbarIconButtonClass, useToolbarCondensed } from "@/components/ui/FluidToolbar"
 import type { EventsAndCuts, EventsAndCutsSide } from "@/lib/qualifiers/events-and-cuts"
 
 const LABEL = "Events & Cuts"
 const linkClass = "shrink-0 whitespace-nowrap px-1 text-sm text-accent hover:underline"
 const MISSING = "—"
+
+type Gender = "women" | "men"
+const GENDERS: [Gender, string][] = [
+  ["women", "Women"],
+  ["men", "Men"],
+]
 
 type TimeColumn = { head: string; marked: boolean; pick: (side: EventsAndCutsSide) => string | null }
 
@@ -53,7 +60,7 @@ function SessionTable({
   const columnCount = 1 + 2 * (timeColumns.length + (numbered ? 1 : 0) + (showHeats ? 1 : 0))
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border">
+    <div className="overflow-hidden rounded-xl border border-border max-sm:hidden">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] border-collapse">
           <thead>
@@ -110,6 +117,90 @@ function SessionTable({
 }
 
 /**
+ * A session's table on a phone, where the mirrored table can't fit: one gender's events (number,
+ * event with its heats, then the times), picked by the modal's Women | Men toggle.
+ */
+function GenderSessionTable({
+  label,
+  rows,
+  data,
+  timeColumns,
+  gender,
+}: {
+  label: string | null
+  rows: EventsAndCuts["sessions"][number]["rows"]
+  data: EventsAndCuts
+  timeColumns: TimeColumn[]
+  gender: Gender
+}) {
+  const { numbered, showHeats } = data
+  const sides = rows.flatMap((row) => {
+    const side = row[gender]
+    return side ? [{ event: row.event, side }] : []
+  })
+  if (!sides.length) return null
+  const columnCount = (numbered ? 1 : 0) + 1 + timeColumns.length
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-border sm:hidden">
+      <table className="w-full border-collapse">
+        <thead>
+          {label ? (
+            <tr>
+              <th
+                colSpan={columnCount}
+                scope="colgroup"
+                className="border-b border-border bg-background-layout px-3 py-1.5 text-center text-xs font-semibold uppercase tracking-wider text-accent"
+              >
+                {label}
+              </th>
+            </tr>
+          ) : null}
+          <tr className="border-b border-border">
+            {numbered ? <th scope="col" className={`${headClass} w-8 pl-2.5 text-left`}>#</th> : null}
+            <th scope="col" className={`${headClass} text-left`}>Event</th>
+            {timeColumns.map((column) => (
+              <th key={column.head} scope="col" className={`${headClass} text-right last:pr-2.5`}>
+                {column.head}
+                {column.marked ? "*" : ""}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sides.map(({ event, side }, index) => (
+            <tr key={`${event}-${index}`} className="border-t border-border-subtle first:border-t-0">
+              {numbered ? <td className="py-1.5 pl-2.5 pr-1 text-sm font-semibold tabular-nums text-accent">{side.number}</td> : null}
+              <td className="px-1.5 py-1.5 text-[13px] leading-tight text-foreground">
+                {event}
+                {showHeats && side.heats != null ? (
+                  <span className="block text-[11px] text-foreground-tertiary">
+                    {side.heats} {side.heats === 1 ? "heat" : "heats"}
+                  </span>
+                ) : null}
+              </td>
+              {timeColumns.map((column) => {
+                const value = column.pick(side)
+                return (
+                  <td
+                    key={column.head}
+                    className={`whitespace-nowrap px-1.5 py-1.5 text-right font-mono text-[13px] tabular-nums last:pr-2.5 ${
+                      value ? "text-foreground" : "text-foreground-tertiary"
+                    }`}
+                  >
+                    {value || MISSING}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
  * "Events & Cuts" in the Nationals toolbar (an icon button once the toolbar condenses): the
  * season's Nationals order of events a session per table, with last season's Nationals champion
  * and 24th place times and this season's cuts, as the qualifiers PDF opens with. Without a
@@ -117,6 +208,8 @@ function SessionTable({
  */
 export default function EventsAndCutsModal({ data }: { data: EventsAndCuts }) {
   const [open, setOpen] = useState(false)
+  // Phones show one gender at a time (see GenderSessionTable).
+  const [gender, setGender] = useState<Gender>("women")
   const condensed = useToolbarCondensed()
   const marked = Boolean(data.placeTimesNote)
   // Outside in, on the women's side: CHAMP, 24TH, then the cut beside the event.
@@ -171,8 +264,36 @@ export default function EventsAndCutsModal({ data }: { data: EventsAndCuts }) {
           </ModalFooter>
         }
       >
+        <div className="sm:hidden">
+          <SegmentedToggle
+            selectedIndex={GENDERS.findIndex(([value]) => value === gender)}
+            fullWidth
+            className="rounded-lg border border-border bg-background"
+          >
+            {GENDERS.map(([value, text]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={value === gender}
+                onClick={() => setGender(value)}
+                className={segmentedOptionClass(value === gender)}
+              >
+                {text}
+              </button>
+            ))}
+          </SegmentedToggle>
+        </div>
         {data.sessions.map((session, index) => (
-          <SessionTable key={index} label={session.label} rows={session.rows} data={data} timeColumns={timeColumns} />
+          <Fragment key={index}>
+            <SessionTable label={session.label} rows={session.rows} data={data} timeColumns={timeColumns} />
+            <GenderSessionTable
+              label={session.label}
+              rows={session.rows}
+              data={data}
+              timeColumns={timeColumns}
+              gender={gender}
+            />
+          </Fragment>
         ))}
       </Modal>
     </div>

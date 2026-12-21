@@ -14,7 +14,11 @@ export default function PracticeViewSkeleton() {
         <Skeleton className="h-4 w-24" />
         <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div className="min-w-0 flex-1 space-y-3">
-            <Skeleton className="h-10 w-3/5 max-w-xl" />
+            {/* The practices list's button beside the title on narrow screens (PracticesDrawerButton). */}
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-lg md:hidden" />
+              <Skeleton className="h-10 w-3/5 max-w-xl" />
+            </div>
             <Skeleton className="h-5 w-52" />
             <Skeleton className="h-4 w-72" />
           </div>

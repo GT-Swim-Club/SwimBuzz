@@ -21,9 +21,9 @@ import ProgressionChart from "./ProgressionChart"
 import { DeltaPill, PbBadge } from "./SwimMarks"
 
 const COLS_COACH =
-  "grid-cols-[var(--time-w)_44px_72px_minmax(0,1fr)_112px_28px] max-[600px]:grid-cols-[76px_36px_60px_minmax(0,1fr)_28px]"
+  "grid-cols-[var(--time-w)_44px_72px_minmax(0,1fr)_112px_28px] max-[600px]:grid-cols-[var(--time-w)_36px_60px_minmax(0,1fr)_28px]"
 const COLS_ATHLETE =
-  "grid-cols-[var(--time-w)_44px_72px_minmax(0,1fr)_112px] max-[600px]:grid-cols-[76px_36px_60px_minmax(0,1fr)]"
+  "grid-cols-[var(--time-w)_44px_72px_minmax(0,1fr)_112px] max-[600px]:grid-cols-[var(--time-w)_36px_60px_minmax(0,1fr)]"
 
 /** "2026-2027" → "2026–27" */
 function shortSeason(season: string): string {
@@ -222,20 +222,40 @@ export default function EventDrilldown({
                 <span className="flex">
                   <DeltaPill delta={marks.improvement.get(swim.id) ?? null} />
                 </span>
-                <span className="flex min-w-0 items-baseline gap-1.5 pl-3 text-foreground-secondary">
-                  <span className="truncate">
-                    {href ? (
-                      <Link
-                        href={href}
-                        className="after:absolute after:inset-0"
-                      >
-                        {swim.meet || "—"}
-                      </Link>
-                    ) : (
-                      swim.meet || "—"
+                {/* The meet comes first: with room the flag ("Relay lead-off", "Extracted") follows it on
+                    the line; in a narrow column it drops to a small line under it rather than
+                    squeezing the meet's name out. On a phone, where the Date column is hidden, that
+                    small line always shows, leading with the swim's date. */}
+                <span className="@container min-w-0 pl-3 text-foreground-secondary">
+                  <span className="flex min-w-0 flex-col @[15rem]:flex-row @[15rem]:items-baseline @[15rem]:gap-1.5">
+                    <span className="min-w-0 truncate">
+                      {href ? (
+                        <Link
+                          href={href}
+                          className="after:absolute after:inset-0"
+                        >
+                          {swim.meet || "—"}
+                        </Link>
+                      ) : (
+                        swim.meet || "—"
+                      )}
+                    </span>
+                    {flags && (
+                      <span className="truncate text-xs leading-4 text-foreground-tertiary max-[600px]:hidden @[15rem]:shrink-0 @[15rem]:text-[15px] @[15rem]:leading-[22px]">
+                        {flags}
+                      </span>
                     )}
                   </span>
-                  {flags && <span className="shrink-0 text-foreground-tertiary">{flags}</span>}
+                  {/* The date and the flag each stay whole: without room for both, the flag wraps. */}
+                  <span className="hidden text-xs leading-4 text-foreground-tertiary max-[600px]:block">
+                    <span className="whitespace-nowrap">{formatSwimDate(swim.date)}</span>
+                    {flags ? (
+                      <>
+                        {" "}
+                        <span className="whitespace-nowrap">· {flags}</span>
+                      </>
+                    ) : null}
+                  </span>
                 </span>
                 <span className="whitespace-nowrap text-right text-sm text-foreground-secondary max-[600px]:hidden">
                   {formatSwimDate(swim.date)}

@@ -8,6 +8,7 @@ import ToolbarSelect from "@/components/ui/ToolbarSelect"
 import { toolbarIconButtonClass, useToolbarCondensed } from "@/components/ui/FluidToolbar"
 import { MenuItem, MenuSubmenu, menuPanel } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import { useKeepInWindow } from "@/lib/use-keep-in-window"
 import type { QualifierGenderFilter as NationalsGender } from "@/lib/qualifiers/qualifier-events"
 
 const GENDER_OPTIONS: [NationalsGender, string][] = [
@@ -161,6 +162,7 @@ function FiltersMenu({
   const [submenu, setSubmenu] = useState<Submenu | null>(null)
 
   useEscapeToClose(open, () => setOpen(false))
+  const panelRef = useKeepInWindow(open)
 
   const submenuProps = (key: Submenu) => ({
     open: submenu === key,
@@ -193,8 +195,8 @@ function FiltersMenu({
       {open ? (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          {/* Opens rightward: on a phone the gear sits left of center, with no room to its left. */}
-          <div role="menu" className={`${menuPanel} !left-0 !right-auto`}>
+          {/* Hangs off the gear's right edge, slid back inside the window wherever the gear sits. */}
+          <div ref={panelRef} role="menu" className={menuPanel}>
             <MenuSubmenu icon="users" label="Gender" value={genderLabel} active={gender !== "all"} {...submenuProps("gender")}>
               {GENDER_OPTIONS.map(([value, text]) => (
                 <MenuItem

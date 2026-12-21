@@ -9,6 +9,7 @@ import PracticeActions, { SavePracticeCopyButton } from "./PracticeActions"
 import PrivateBadge from "../PrivateBadge"
 import DeletedPracticeActions from "./DeletedPracticeActions"
 import SharePracticeButton from "./SharePracticeButton"
+import PracticesDrawerButton from "../PracticesDrawerButton"
 import PracticeExportCapture from "./PracticeExportCapture"
 import CommentSection from "./CommentSection"
 import { type PracticeFormState } from "../PracticeEditor"
@@ -195,17 +196,21 @@ export default function PracticeDetail({
             their own row once even the (unbreakable) date line can't share one with them. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="w-min min-w-0 flex-[1_1_auto]">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 text-4xl font-semibold text-foreground sm:text-[42px]">{title}</h1>
-              {isPrivate ? (
-                <PrivateBadge />
-              ) : (
-                isCoach && !published && (
-                  <span className="text-[10px] uppercase tracking-wide rounded-full bg-primary/20 dark:bg-primary/30 px-2 py-0.5 text-accent shadow-sm">
-                    Draft
-                  </span>
-                )
-              )}
+            {/* Narrow screens: the practices list's button leads the title's first line. */}
+            <div className="flex items-start gap-3">
+              <PracticesDrawerButton className="mt-0.5 sm:mt-[5px]" />
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="min-w-0 text-4xl font-semibold text-foreground sm:text-[42px]">{title}</h1>
+                {isPrivate ? (
+                  <PrivateBadge />
+                ) : (
+                  isCoach && !published && (
+                    <span className="text-[10px] uppercase tracking-wide rounded-full bg-primary/20 dark:bg-primary/30 px-2 py-0.5 text-accent shadow-sm">
+                      Draft
+                    </span>
+                  )
+                )}
+              </div>
             </div>
             <div className="mt-1.5 text-lg text-foreground-secondary sm:text-[19px]">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -99,6 +99,25 @@ const TRAVEL_TEXT_SECTIONS: {
   { key: "itinerary", label: "Itinerary", icon: "itinerary" },
 ]
 
+/**
+ * An unofficial meet's name with its pill set inline after the last word, as part of the text:
+ * it wraps with the name, and stays with the last word so it never sits on a line by itself.
+ */
+function UnofficialMeetName({ name }: { name: string }) {
+  const cut = name.trimEnd().lastIndexOf(" ")
+  const lead = cut >= 0 ? name.slice(0, cut + 1) : ""
+  const lastWord = name.slice(lead.length).trimEnd()
+  return (
+    <>
+      {lead}
+      <span className="whitespace-nowrap">
+        {lastWord}{" "}
+        <UnofficialMeetBadge meetName={name} className="relative -top-[0.15em] align-middle" />
+      </span>
+    </>
+  )
+}
+
 async function MeetPageContent({
   params,
   searchParams,
@@ -351,11 +370,10 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
             )}
             <div className="@container/meet-title min-w-0 flex-1">
               <div className="flex items-center justify-between gap-3">
-                {/* The heading takes only its text's width, so an unofficial meet's pill sits right after
-                    the name — or under it when the column is narrow, so the name isn't squeezed. */}
-                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 @lg/meet-title:flex-row @lg/meet-title:items-center @lg/meet-title:gap-4">
-                  <FitHeading className="min-w-0 max-w-full text-4xl font-semibold text-foreground sm:text-5xl">{meet.name}</FitHeading>
-                  {meet.unofficial ? <UnofficialMeetBadge meetName={meet.name} className="shrink-0" /> : null}
+                <div className="min-w-0 flex-1">
+                  <FitHeading className="min-w-0 max-w-full text-4xl font-semibold text-foreground sm:text-5xl">
+                    {meet.unofficial ? <UnofficialMeetName name={meet.name} /> : meet.name}
+                  </FitHeading>
                 </div>
                 {isCoach && (
                   <MeetActions

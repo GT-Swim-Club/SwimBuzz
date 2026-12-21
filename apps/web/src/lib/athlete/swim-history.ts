@@ -234,17 +234,6 @@ export function paginateMeetGroups(groups: MeetGroup[], budgetPx: number): Array
   return pages
 }
 
-/** Page buttons: all pages when ≤ 3, else first, current and last with gaps between. */
-export function pageButtons(page: number, total: number): Array<number | "gap"> {
-  if (total <= 3) return Array.from({ length: total }, (_, i) => i + 1)
-  const out: Array<number | "gap"> = [1]
-  if (page > 2) out.push("gap")
-  if (page !== 1 && page !== total) out.push(page)
-  if (page < total - 1) out.push("gap")
-  out.push(total)
-  return out
-}
-
 /** Signed time delta, e.g. "-0.42" / "+1:02.10"; "–" when there's nothing to compare. */
 export function formatImprovement(delta: number | null): string {
   if (delta == null) return "–"

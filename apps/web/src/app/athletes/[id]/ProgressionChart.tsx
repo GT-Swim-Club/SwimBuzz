@@ -27,8 +27,11 @@ const PAD_TOP = 26
 const PAD_BOTTOM = 10
 /** Keeps the first and last dots off the plot's edges. */
 const PAD_X = 14
-const Y_AXIS_W = 52
-const Y_AXIS_GAP = 12
+/** The y-axis labels' font size (px); they're monospaced, so their width follows from their length. */
+const Y_AXIS_FONT_PX = 11
+/** A monospace glyph's advance as a share of the font size (a touch over the usual 0.6). */
+const MONO_ADVANCE = 0.62
+const Y_AXIS_GAP = 8
 /** A year label closer than this (px) to the previous one would collide. */
 const YEAR_LABEL_GAP_PX = 44
 /** Room (px) the month-year labels at either end of the x-axis take. */
@@ -97,6 +100,10 @@ export default function ProgressionChart({
     if (prev && tick.x - prev.x < YEAR_LABEL_GAP_PX) continue
     yearLabels.push(tick)
   }
+  // The y-axis is only as wide as its longest label ("20" vs "1:02.5"), so short times don't
+  // leave a wide empty margin left of the plot.
+  const axisLabels = axis.ticks.map((t) => formatProgressionAxisTime(t, axis.step))
+  const yAxisW = Math.ceil(Math.max(0, ...axisLabels.map((l) => l.length)) * Y_AXIS_FONT_PX * MONO_ADVANCE) + 2
   const fastestMs = all.length ? Math.min(...all.map((s) => s.timeMs)) : 0
 
   // One swim shows no progression; that state says so rather than draw a lone dot.
@@ -156,7 +163,7 @@ export default function ProgressionChart({
     )
   }
 
-  const tipX = hovered ? Y_AXIS_W + Y_AXIS_GAP + hovered.x - (hover?.scrollLeft ?? 0) : 0
+  const tipX = hovered ? yAxisW + Y_AXIS_GAP + hovered.x - (hover?.scrollLeft ?? 0) : 0
   const improvement = hovered ? (marks.improvement.get(hovered.swim.id) ?? null) : null
   const roundLabel = hovered && !hovered.swim.relaySplit ? swimRoundLabel(hovered.swim.tags) : ""
 
@@ -168,14 +175,18 @@ export default function ProgressionChart({
         aria-label={`Progression of ${points.length} ${noun} from ${formatMonthYear(new Date(firstMs))} to ${formatMonthYear(new Date(lastMs))}, ${formatTime(fastestMs)} fastest`}
       >
         <div className="flex" style={{ gap: Y_AXIS_GAP }}>
-          <div aria-hidden className="relative shrink-0 text-[11px] text-foreground-tertiary" style={{ width: Y_AXIS_W, height: PLOT_H }}>
-            {axis.ticks.map((t) => (
+          <div
+            aria-hidden
+            className="relative shrink-0 text-foreground-tertiary"
+            style={{ width: yAxisW, height: PLOT_H, fontSize: Y_AXIS_FONT_PX }}
+          >
+            {axis.ticks.map((t, i) => (
               <span
                 key={t}
-                className="absolute right-0 -translate-y-1/2 font-mono tabular-nums"
+                className="absolute right-0 -translate-y-1/2 whitespace-nowrap font-mono tabular-nums"
                 style={{ top: yAt(t) }}
               >
-                {formatProgressionAxisTime(t, axis.step)}
+                {axisLabels[i]}
               </span>
             ))}
           </div>
@@ -325,7 +336,7 @@ export default function ProgressionChart({
               top: hovered.y,
               // Keep it inside the card at either end; open below points near the top.
               transform: `translate(${
-                tipX - Y_AXIS_W < 96 ? "-16px" : tipX > Y_AXIS_W + Y_AXIS_GAP + frameW - 96 ? "calc(-100% + 16px)" : "-50%"
+                tipX - yAxisW < 96 ? "-16px" : tipX > yAxisW + Y_AXIS_GAP + frameW - 96 ? "calc(-100% + 16px)" : "-50%"
               }, ${hovered.y < PLOT_H * 0.45 ? "16px" : "calc(-100% - 16px)"})`,
             }}
           >

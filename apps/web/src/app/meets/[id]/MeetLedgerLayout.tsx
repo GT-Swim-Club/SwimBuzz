@@ -3,9 +3,8 @@ import ResizableSidebarLayout from "@/components/ui/ResizableSidebarLayout"
 
 /**
  * Two-column meet layout: a resizable ledger sidebar beside the main content (the roster summary).
- * Stacked on a phone (≤900px) it reads `lead` (the highlights), then the main content, then the rest
- * of the ledger — the summary is what people come for during a meet, so it doesn't wait under every
- * logistics card. `lead` sits at the top of the sidebar on wider screens.
+ * Stacked on a phone (≤900px) it reads like the sidebar, top to bottom: `lead` (the highlights),
+ * the rest of the ledger (countdown, competition, travel, photos), then the roster summary.
  */
 export default function MeetLedgerLayout({
   lead,
@@ -20,7 +19,7 @@ export default function MeetLedgerLayout({
     <ResizableSidebarLayout
       sidebar={
         <>
-          {lead ? <div className="flex flex-col max-[900px]:hidden">{lead}</div> : null}
+          {lead ? <div className="flex flex-col">{lead}</div> : null}
           {ledger}
         </>
       }
@@ -28,10 +27,9 @@ export default function MeetLedgerLayout({
       defaultWidth={420}
       minWidth={280}
       maxWidth={640}
-      sidebarClassName="gap-4 max-[900px]:order-2 max-[900px]:mt-8"
-      mainClassName="gap-8 max-[900px]:order-1 max-[900px]:!mt-0"
+      sidebarClassName="gap-4"
+      mainClassName="gap-8"
     >
-      {lead ? <div className="flex flex-col min-[901px]:hidden">{lead}</div> : null}
       {children}
     </ResizableSidebarLayout>
   )
