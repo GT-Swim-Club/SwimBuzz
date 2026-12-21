@@ -34,6 +34,7 @@ export function GalleryViewToggle({
             <Icon
               name={option.icon}
               size={18}
+              strokeWidth={2.25}
               color={selected ? c.accent : c.textSecondary}
             />
           </SegmentedOption>

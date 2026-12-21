@@ -116,11 +116,19 @@ export function SegmentedToggle({
   )
 }
 
+// py-2 makes a text toggle 36px tall (its track adds 2px a side and a border) where nothing sets its height.
 export const segmentedOptionClass = (active: boolean) =>
-  "relative z-10 flex h-full w-full items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium leading-none transition-colors duration-200 " +
+  "relative z-10 flex h-full w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium leading-none transition-colors duration-200 " +
   (active
     ? "text-accent"
     : "text-foreground-secondary hover:text-foreground")
+
+/**
+ * An icon toggle's icon: the usual 16px, drawn a touch heavier so it reads as strongly as a text
+ * toggle's medium-weight label (pair with `segmentedIconStroke`).
+ */
+export const segmentedIconClass = "h-4 w-4 shrink-0"
+export const segmentedIconStroke = 2.25
 
 export const segmentedIconOptionClass = (active: boolean) =>
   "relative z-10 flex size-8 items-center justify-center rounded-md leading-none [&_svg]:block transition-colors duration-200 " +

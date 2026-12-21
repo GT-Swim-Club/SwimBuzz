@@ -87,7 +87,12 @@ import { athletePath, relayAnchorId } from "@/lib/slug"
 import { LedgerIcon } from "@/components/meet/Ledger"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { AppIcon } from "@/components/ui/AppIcon"
-import { SegmentedToggle, segmentedIconOptionClass } from "@/components/ui/SegmentedToggle"
+import {
+  SegmentedToggle,
+  segmentedIconClass,
+  segmentedIconOptionClass,
+  segmentedIconStroke,
+} from "@/components/ui/SegmentedToggle"
 import RosterName from "@/components/athlete/RosterName"
 import TeamPill, { teamPillColumnWidth } from "@/components/meet/TeamPill"
 import EditMeetSwimButton from "./EditMeetSwimButton"
@@ -1348,7 +1353,7 @@ function SummaryViewSwitch({
             onClick={() => onChange(option.value)}
             className={"group relative size-7! cursor-pointer " + segmentedIconOptionClass(selected)}
           >
-            <LedgerIcon name={option.icon} className="h-4 w-4 shrink-0" />
+            <LedgerIcon name={option.icon} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
             <HoverDetail label={option.label} />
           </button>
         )

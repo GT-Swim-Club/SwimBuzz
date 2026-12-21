@@ -195,9 +195,10 @@ const stylesOption = StyleSheet.create({
     height: ICON_HIT,
     width: ICON_HIT,
   },
+  // Text options: a little taller than an icon's hit area, so a text toggle stands 40pt tall.
   flex: {
     flex: 1,
-    minHeight: ICON_HIT,
+    minHeight: 34,
     paddingHorizontal: 12,
   },
 })

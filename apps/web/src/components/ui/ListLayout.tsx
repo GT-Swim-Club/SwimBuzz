@@ -3,7 +3,12 @@
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from "react"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
-import { SegmentedToggle, segmentedIconOptionClass } from "@/components/ui/SegmentedToggle"
+import {
+  SegmentedToggle,
+  segmentedIconClass,
+  segmentedIconOptionClass,
+  segmentedIconStroke,
+} from "@/components/ui/SegmentedToggle"
 import { toolbarIconButtonClass } from "@/components/ui/FluidToolbar"
 import { readSavedListLayout, saveListLayout, type ListLayout, type ListLayoutPage } from "@/lib/list-layout"
 
@@ -105,7 +110,7 @@ export function ListLayoutToggle() {
               aria-pressed={layout === value}
               className={"group relative " + segmentedIconOptionClass(layout === value)}
             >
-              <AppIcon name={value} className="h-4 w-4 shrink-0" />
+              <AppIcon name={value} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
               <HoverDetail label={value === "list" ? "List" : "Gallery"} />
             </button>
           ))}

@@ -225,6 +225,7 @@ export default function SettingsScreen() {
                     color={preference === value ? c.accent : c.textSecondary}
                     name={icon}
                     size={16}
+                    strokeWidth={2.25}
                   />
                 </SegmentedOption>
               ))}

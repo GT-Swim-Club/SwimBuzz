@@ -266,16 +266,18 @@ export type LedgerIconName = keyof typeof LEDGER_ICONS
 export function LedgerIcon({
   name,
   className = "h-4 w-4 shrink-0",
+  strokeWidth = 2,
 }: {
   name: LedgerIconName
   className?: string
+  strokeWidth?: number
 }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}

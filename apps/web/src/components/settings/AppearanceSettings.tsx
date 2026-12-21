@@ -5,7 +5,12 @@ import { useEffect, useState } from "react"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { AppIcon } from "@/components/ui/AppIcon"
 import SettingsRowLabel from "@/components/settings/SettingsRowLabel"
-import { SegmentedToggle, segmentedIconOptionClass } from "@/components/ui/SegmentedToggle"
+import {
+  SegmentedToggle,
+  segmentedIconClass,
+  segmentedIconOptionClass,
+  segmentedIconStroke,
+} from "@/components/ui/SegmentedToggle"
 import type { IconName } from "@swimbuzz/shared"
 
 const OPTIONS: {
@@ -49,7 +54,7 @@ export default function AppearanceSettings() {
               onClick={() => setTheme(option.value)}
               className={"group relative " + segmentedIconOptionClass(isSelected)}
             >
-              <AppIcon name={option.icon} className="h-4 w-4" />
+              <AppIcon name={option.icon} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
               <HoverDetail label={option.label} />
             </button>
           )
