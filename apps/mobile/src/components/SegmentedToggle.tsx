@@ -10,7 +10,7 @@ import {
 } from "react-native"
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect"
 import { radii, type ColorPalette } from "@swimbuzz/tokens"
-import { usePalette } from "@swimbuzz/ui"
+import { softGoldToggle, usePalette } from "@swimbuzz/ui"
 import { useThemePreference } from "../lib/theme"
 
 const EASE = Easing.bezier(0.32, 0.72, 0, 1)
@@ -213,26 +213,30 @@ function makeStyles(c: ColorPalette, colorScheme: "light" | "dark") {
       borderWidth: 1,
       flexDirection: "row",
       overflow: "hidden",
-      padding: 3,
+      // A slim gap between the track and the selected option, as on web's course switch.
+      padding: 2,
     },
     trackGlass: {
       backgroundColor: "transparent",
       borderColor: colorScheme === "dark" ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.08)",
       borderRadius: 22,
-      padding: 4,
+      padding: 2,
     },
     trackGlassFallback: {
       backgroundColor:
         colorScheme === "dark" ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.72)",
       borderRadius: 22,
     },
+    // The selected option's soft gold (softGoldToggle), not a solid primary fill.
     pill: {
-      backgroundColor: c.primary,
+      backgroundColor: softGoldToggle(c).backgroundColor,
+      borderColor: softGoldToggle(c).borderColor,
       borderRadius: radii.sm,
+      borderWidth: 1,
       position: "absolute",
     },
     pillOnGlass: {
-      borderRadius: 18,
+      borderRadius: 20,
     },
     slot: {
       alignItems: "center",

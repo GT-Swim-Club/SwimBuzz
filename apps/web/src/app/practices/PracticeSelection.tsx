@@ -36,11 +36,11 @@ function SelectCheckbox({ checked }: { checked: boolean }) {
       aria-hidden
       className={
         "flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] border transition-colors " +
-        (checked ? "border-primary bg-primary" : "border-foreground-tertiary/50 bg-background group-hover/check:border-primary")
+        (checked ? "border-primary bg-primary-bg" : "border-foreground-tertiary/50 bg-background group-hover/check:border-primary")
       }
     >
       {checked && (
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3.5 w-3.5 text-primary-contrast">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3.5 w-3.5 text-accent">
           <path d="m3.25 8.25 3 3 6.5-6.5" />
         </svg>
       )}
@@ -329,7 +329,7 @@ export function PracticeSelectionBar({
           aria-busy={busy === "pdf"}
           className={
             barButtonClass +
-            " border-transparent bg-primary text-primary-contrast hover:bg-primary-hover" +
+            " border-primary border bg-primary-bg text-accent hover:bg-primary-bg-hover" +
             (busy === "pdf" ? " animate-pulse" : "")
           }
         >

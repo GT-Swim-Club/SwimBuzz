@@ -10,8 +10,10 @@ import type { PracticePrefs, PracticeRailView } from "./usePracticePrefs"
 
 type ManagedTag = { id: string; name: string }
 
-const controlClass =
-  "group relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border-secondary bg-background text-foreground transition-colors hover:bg-fill-secondary"
+/** A toolbar button's shape alone, for one with its own colors (the gold New practice). */
+const controlShapeClass =
+  "group relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors"
+const controlClass = `${controlShapeClass} border-border-secondary bg-background text-foreground hover:bg-fill-secondary`
 
 function SidebarHideIcon() {
   return (
@@ -556,7 +558,7 @@ export default function PracticesToolbar({
         <Link
           href="/practices/new"
           aria-label={isCoach ? "New practice" : "New private practice"}
-          className={controlClass + " border-0 bg-primary text-primary-contrast hover:bg-primary-hover"}
+          className={`${controlShapeClass} border-primary bg-primary-bg text-accent hover:bg-primary-bg-hover`}
         >
           <PlusIcon />
           <HoverDetail label={isCoach ? "New practice" : "New private practice"} />

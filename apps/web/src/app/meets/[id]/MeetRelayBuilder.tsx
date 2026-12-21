@@ -1,4 +1,5 @@
 "use client"
+import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/Skeleton"
@@ -2033,7 +2034,7 @@ export default function MeetRelayBuilder({
           aria-label="Publish"
           onClick={requestPublish}
           disabled={!canAct}
-          className={`${iconButtonClass} bg-primary text-primary-contrast hover:bg-primary-hover disabled:hover:bg-primary`}
+          className={`${iconButtonClass} border border-primary bg-primary-bg text-accent hover:bg-primary-bg-hover disabled:hover:bg-primary-bg`}
         >
           <ActionIcon kind="publish" className="h-4 w-4" />
           <HoverDetail label="Publish" />
@@ -2144,7 +2145,7 @@ export default function MeetRelayBuilder({
             <div
               role="group"
               aria-label="Relays"
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-border bg-background px-[3px]"
+              className="inline-flex h-9 items-stretch gap-0.5 rounded-lg border border-border bg-background p-0.5"
             >
               {RELAY_LETTERS.map((letter, index) => {
                 const on = index < teamCount + adding
@@ -2156,9 +2157,9 @@ export default function MeetRelayBuilder({
                     disabled={loading || !editable}
                     onClick={() => pickRelayCount(index)}
                     className={
-                      "h-7 w-7 rounded-md text-[13px] font-medium transition-colors disabled:cursor-not-allowed " +
+                      "w-8 rounded-md text-[13px] font-medium transition-colors disabled:cursor-not-allowed " +
                       (on
-                        ? "bg-primary text-primary-contrast"
+                        ? segmentedActiveClass
                         : "text-foreground-secondary hover:bg-fill hover:text-foreground")
                     }
                   >
@@ -2757,7 +2758,7 @@ export default function MeetRelayBuilder({
             <button
               type="button"
               onClick={publish}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
             >
               Publish
             </button>
@@ -2783,7 +2784,7 @@ export default function MeetRelayBuilder({
             <button
               type="button"
               onClick={saveDraft}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover"
             >
               Save draft and unpublish
             </button>
@@ -2892,7 +2893,7 @@ export default function MeetRelayBuilder({
             <button
               type="button"
               onClick={makeTimedFinal}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover"
             >
               Make timed final
             </button>
@@ -2910,7 +2911,7 @@ export default function MeetRelayBuilder({
             <button
               type="button"
               onClick={() => setIdleRestarts((n) => n + 1)}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover"
             >
               Keep editing
             </button>

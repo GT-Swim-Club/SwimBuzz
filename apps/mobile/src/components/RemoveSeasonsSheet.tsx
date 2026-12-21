@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import { BottomSheet, Button, Muted, usePalette } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { useThemePreference } from "../lib/theme"
 import { Icon } from "./Icon"
 
 /**
@@ -32,8 +31,6 @@ export function RemoveSeasonsSheet({
   onDeletePermanently: () => void
 }) {
   const c = usePalette()
-  const { colorScheme } = useThemePreference()
-  const brandColor = colorScheme === "dark" ? c.primaryHover : c.primaryActive
   const styles = useMemo(() => makeStyles(c), [c])
   // "2025-2026" labels sort chronologically as strings; newest first.
   const ordered = useMemo(() => [...seasons].sort().reverse(), [seasons])
@@ -66,12 +63,12 @@ export function RemoveSeasonsSheet({
                 style={[
                   styles.box,
                   checked
-                    ? { backgroundColor: brandColor, borderColor: brandColor }
+                    ? { backgroundColor: c.primaryBg, borderColor: c.primary }
                     : { borderColor: c.border },
                 ]}
               >
                 {checked ? (
-                  <Icon color={c.primaryContrast} name="check" size={11} strokeWidth={3} />
+                  <Icon color={c.accent} name="check" size={11} strokeWidth={3} />
                 ) : null}
               </View>
               <Text style={styles.rowLabel} numberOfLines={1}>

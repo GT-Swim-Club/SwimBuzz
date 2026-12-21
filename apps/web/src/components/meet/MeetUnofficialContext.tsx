@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { createContext, useContext, type CSSProperties, type ReactNode, type Ref } from "react"
 import { unofficialLabel } from "@swimbuzz/shared"
 
@@ -38,7 +39,7 @@ export function UnofficialMeetBadge({
       ref={ref}
       style={style}
       title={unofficialLabel(meetName)}
-      className={`inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.08em] text-accent ${className}`}
+      className={`inline-flex items-center rounded-full ${softGoldPillClass} px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.08em] ${className}`}
     >
       Unofficial
     </span>

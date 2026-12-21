@@ -24,8 +24,7 @@ import {
   SubtitleSegments,
   TextField,
   Title,
-  usePalette,
-} from "@swimbuzz/ui"
+  usePalette, softGold } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
 import { useAuth } from "../../../src/lib/auth"
@@ -688,8 +687,8 @@ function makeStyles(c: ColorPalette) {
     },
     rowNumber: { width: 24, textAlign: "right" as const, fontSize: 12, color: c.textTertiary },
     rowName: { flexShrink: 1, fontSize: 15, fontWeight: "600" as const, color: c.text },
-    youPill: { backgroundColor: c.primary, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
-    youPillText: { fontSize: 11, fontWeight: "700" as const, color: c.primaryContrast },
+    youPill: { backgroundColor: softGold(c).backgroundColor, borderColor: softGold(c).borderColor, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
+    youPillText: { fontSize: 11, fontWeight: "700" as const, color: c.accent },
     removeButton: {
       width: 32,
       height: 32,

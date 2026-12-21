@@ -1,5 +1,6 @@
 "use client"
 
+import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -626,7 +627,7 @@ export function DatePicker({
                   outOfRange
                     ? "cursor-not-allowed text-foreground-quaternary opacity-40"
                     : selected
-                      ? "bg-primary font-bold text-primary-contrast"
+                      ? `${segmentedActiveClass} font-bold`
                       : isToday
                         ? "bg-primary-bg font-bold text-accent hover:bg-primary-bg-hover"
                         : outsideMonth
@@ -817,7 +818,7 @@ export function TimePicker({
                 periodDisabled(option)
                   ? "cursor-not-allowed text-foreground-quaternary opacity-40"
                   : period === option
-                    ? "bg-primary font-bold text-primary-contrast"
+                    ? `${segmentedActiveClass} font-bold`
                     : "text-foreground-secondary hover:text-foreground"
               }`}
             >
@@ -840,7 +841,7 @@ export function TimePicker({
                   unavailable
                     ? "cursor-not-allowed bg-fill-secondary text-foreground-quaternary opacity-40"
                     : hour12 === option
-                      ? "bg-primary font-bold text-primary-contrast"
+                      ? `${segmentedActiveClass} font-bold`
                       : "bg-fill-secondary text-foreground-secondary hover:bg-primary-bg hover:text-primary-active"
                 }`}
               >
@@ -866,7 +867,7 @@ export function TimePicker({
                     unavailable
                       ? "cursor-not-allowed bg-fill-secondary text-foreground-quaternary opacity-40"
                       : minute === option
-                        ? "bg-primary font-bold text-primary-contrast"
+                        ? `${segmentedActiveClass} font-bold`
                         : "bg-fill-secondary text-foreground-secondary hover:bg-primary-bg hover:text-primary-active",
                   ].join(" ")}
                 >

@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { ScrollView, usePalette } from "@swimbuzz/ui"
+import { goldButton, ScrollView, usePalette, softGoldToggle } from "@swimbuzz/ui"
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
@@ -663,13 +663,13 @@ function makeStyles(c: ColorPalette) {
     weekday: { color: c.textTertiary, flex: 1, fontSize: 11, fontWeight: "700", textAlign: "center" },
     calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
     day: { alignItems: "center", aspectRatio: 1, justifyContent: "center", padding: 3, width: "14.2857%" },
-    daySelected: { backgroundColor: c.primaryActive, borderRadius: 999 },
+    daySelected: { backgroundColor: softGoldToggle(c).backgroundColor, borderColor: softGoldToggle(c).borderColor, borderRadius: 999, borderWidth: 1 },
     dayPressed: { backgroundColor: c.primaryBg, borderRadius: 999 },
     dayDisabled: { opacity: 0.35 },
     dayLabel: { color: c.text, fontSize: 15, fontWeight: "600" },
     dayOutsideMonth: { color: c.textTertiary, fontWeight: "400" },
     dayToday: { color: c.primaryActive, fontWeight: "800" },
-    dayLabelSelected: { color: c.bgContainer, fontWeight: "800" },
+    dayLabelSelected: { color: c.accent, fontWeight: "800" },
     dayLabelDisabled: { color: c.textTertiary, fontWeight: "400" },
     timeDisplay: { alignItems: "baseline", flexDirection: "row", justifyContent: "center", marginBottom: spacing.md },
     timeDisplayNumber: { color: c.primaryActive, fontSize: 42, fontVariant: ["tabular-nums"], fontWeight: "800", letterSpacing: -1 },
@@ -681,16 +681,16 @@ function makeStyles(c: ColorPalette) {
     hourOption: { alignItems: "center", backgroundColor: c.fillSecondary, borderColor: c.fillSecondary, borderRadius: radii.sm, borderWidth: 1, flexBasis: "31%", flexGrow: 1, justifyContent: "center", minHeight: 42 },
     minutesRow: { flexDirection: "row", gap: spacing.xs, marginBottom: spacing.md },
     minuteOption: { alignItems: "center", backgroundColor: c.fillSecondary, borderColor: c.fillSecondary, borderRadius: radii.sm, borderWidth: 1, flex: 1, justifyContent: "center", minHeight: 42 },
-    optionSelected: { backgroundColor: c.primaryBg, borderColor: c.primaryActive },
+    optionSelected: { backgroundColor: softGoldToggle(c).backgroundColor, borderColor: softGoldToggle(c).borderColor },
     optionPressed: { borderColor: c.primaryHover },
     optionDisabled: { opacity: 0.4 },
     optionText: { color: c.textSecondary, fontSize: 14, fontWeight: "700" },
-    optionTextSelected: { color: c.primaryText },
+    optionTextSelected: { color: c.accent },
     optionTextDisabled: { color: c.textTertiary },
     actions: { alignItems: "center", borderTopColor: c.border, borderTopWidth: 1, flexDirection: "row", justifyContent: "space-between", marginTop: spacing.xs, paddingTop: spacing.sm },
     textAction: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
     textActionLabel: { color: c.accent, fontSize: 15, fontWeight: "800" },
-    confirmButton: { alignItems: "center", backgroundColor: c.primary, borderRadius: radii.sm, justifyContent: "center", minHeight: 44, minWidth: 96, paddingHorizontal: spacing.md },
-    confirmButtonLabel: { color: c.primaryContrast, fontSize: 15, fontWeight: "800" },
+    confirmButton: { alignItems: "center", backgroundColor: goldButton(c).backgroundColor, borderColor: goldButton(c).borderColor, borderWidth: 1, borderRadius: radii.sm, justifyContent: "center", minHeight: 44, minWidth: 96, paddingHorizontal: spacing.md },
+    confirmButtonLabel: { color: c.accent, fontSize: 15, fontWeight: "800" },
   })
 }

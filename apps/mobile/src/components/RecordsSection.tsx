@@ -410,7 +410,7 @@ function makeStyles(c: ColorPalette) {
     },
     pressed: { opacity: 0.72 },
     toggleText: { color: c.textSecondary, fontSize: 14, fontWeight: "700" },
-    toggleTextOn: { color: c.primaryContrast },
+    toggleTextOn: { color: c.accent },
     group: { marginBottom: spacing.md },
     groupTitle: {
       color: c.accent,

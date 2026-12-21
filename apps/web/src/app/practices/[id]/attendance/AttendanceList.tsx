@@ -1,3 +1,4 @@
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import Link from "next/link"
 import ActionIcon from "@/components/ui/ActionIcon"
 import InfoIcon from "@/components/ui/InfoIcon"
@@ -99,7 +100,7 @@ export default function AttendanceList({
                         <span className="truncate font-medium text-foreground">{record.name}</span>
                       )}
                       {isYou && (
-                        <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-contrast">
+                        <span className={`rounded-full ${softGoldPillClass} px-2 py-0.5 text-[11px] font-semibold`}>
                           You
                         </span>
                       )}

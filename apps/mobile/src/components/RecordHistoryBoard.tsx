@@ -12,7 +12,7 @@ import {
   type RecordGender,
   type TeamRecordItem,
 } from "@swimbuzz/shared"
-import { ErrorBlock, Skeleton, usePalette } from "@swimbuzz/ui"
+import { ErrorBlock, Skeleton, usePalette, softGold } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../lib/api"
 import { recordsErrorMessage } from "./RecordSheets"
@@ -170,8 +170,8 @@ function makeStyles(c: ColorPalette) {
     nameLine: { alignItems: "center", flexDirection: "row", gap: 6, minWidth: 0 },
     name: { color: c.text, flexShrink: 1, fontSize: 14 },
     meta: { color: c.textSecondary, fontSize: 12 },
-    pill: { backgroundColor: c.primary, borderRadius: 999, paddingHorizontal: 6 },
-    pillText: { color: c.primaryContrast, fontSize: 11, fontWeight: "700", lineHeight: 16 },
+    pill: { backgroundColor: softGold(c).backgroundColor, borderColor: softGold(c).borderColor, borderWidth: 1, borderRadius: 999, paddingHorizontal: 6 },
+    pillText: { color: c.accent, fontSize: 11, fontWeight: "700", lineHeight: 16 },
     time: { color: c.text, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "700", minWidth: 58, textAlign: "right" },
     thisSeason: { color: c.accent, fontWeight: "800" },
     /** The gold "*" before a manually added record's time. */

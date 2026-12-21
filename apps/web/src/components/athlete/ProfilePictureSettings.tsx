@@ -319,7 +319,7 @@ export default function ProfilePictureSettings({
                 type="button"
                 disabled={loading || !croppedAreaPixels}
                 onClick={saveCroppedPhoto}
-                className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+                className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
               >
                 {loading ? "Saving…" : "Save"}
               </button>

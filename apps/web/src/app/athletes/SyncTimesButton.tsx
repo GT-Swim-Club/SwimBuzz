@@ -207,7 +207,7 @@ function SwimCloudIdEditor({
           aria-label="Save"
           disabled={parsed === null || saving}
           onClick={() => void save()}
-          className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-md bg-primary text-primary-contrast transition-[background-color,opacity] duration-200 hover:enabled:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-md border border-primary bg-primary-bg text-accent transition-[background-color,opacity] duration-200 hover:enabled:bg-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <CheckIcon className="h-3.5 w-3.5" strokeWidth={2.5} />
           <HoverDetail label="Save" />
@@ -553,7 +553,7 @@ export default function SyncTimesButton({
                                       aria-hidden="true"
                                       className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors duration-200 peer-focus-visible:border-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary/34 ${
                                         checked
-                                          ? "border-primary bg-primary text-primary-contrast"
+                                          ? "border-primary bg-primary-bg text-accent"
                                           : "border-border bg-background text-transparent group-hover:border-primary"
                                       }`}
                                     >
@@ -665,7 +665,7 @@ export default function SyncTimesButton({
                 type="button"
                 onClick={handleSync}
                 disabled={loadingRoster || selectedCount === 0}
-                className="min-h-11 flex-1 rounded-lg border border-transparent bg-primary px-6 text-[15px] leading-none font-semibold tabular-nums text-primary-contrast shadow-xs transition-[background-color,opacity] duration-200 hover:enabled:bg-primary-hover active:enabled:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-primary bg-primary-bg px-6 text-[15px] leading-none font-semibold tabular-nums text-accent shadow-xs transition-[background-color,opacity] duration-200 hover:enabled:bg-primary-bg-hover active:enabled:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {selectedCount === 0
                   ? "Import"

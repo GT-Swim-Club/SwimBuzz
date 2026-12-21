@@ -349,7 +349,7 @@ export default function AttendanceManager({
             <button
               type="button"
               onClick={startRecording}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast transition-colors hover:bg-primary-hover"
+              className="inline-flex items-center gap-2 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-primary-bg-hover"
             >
               <ActionIcon kind="scan" className="h-4 w-4" />
               Start recording

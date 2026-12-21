@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { useMemo } from "react"
 import { formatPracticeDistance, formatZonedInstantRange } from "@swimbuzz/shared"
 import { MONTH_SHORT_NAMES, buildWorkspaceHref, type PracticeRailItem } from "./workspace-params"
@@ -83,7 +84,7 @@ export default function PracticeListRail({
                   <PrivateBadge compact />
                 ) : (
                   !practice.published && (
-                    <span className="rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-accent dark:bg-primary/30">
+                    <span className={`rounded-full ${softGoldPillClass} px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide`}>
                       Draft
                     </span>
                   )

@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { formatPracticeDistance, formatZonedInstantRange, groupPracticeSetsIntoRows } from "@swimbuzz/shared"
 import { FormattedText, isHtmlEmpty } from "@/components/ui/FormattedText"
 import InfoIcon from "@/components/ui/InfoIcon"
@@ -51,7 +52,7 @@ export default function PracticeExportCapture({
             {title}
           </h1>
           {showDraft && (
-            <span className="rounded-full bg-primary/20 px-2 py-0.5 text-[10px] uppercase tracking-wide text-accent shadow-sm dark:bg-primary/30">
+            <span className={`rounded-full ${softGoldPillClass} px-2 py-0.5 text-[10px] uppercase tracking-wide`}>
               Draft
             </span>
           )}

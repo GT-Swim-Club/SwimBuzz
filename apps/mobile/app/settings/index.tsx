@@ -222,7 +222,7 @@ export default function SettingsScreen() {
                   onPress={() => void setPreference(value as ThemePreference)}
                 >
                   <Icon
-                    color={preference === value ? c.primaryContrast : c.textSecondary}
+                    color={preference === value ? c.accent : c.textSecondary}
                     name={icon}
                     size={16}
                   />

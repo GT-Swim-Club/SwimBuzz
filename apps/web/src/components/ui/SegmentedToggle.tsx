@@ -8,6 +8,14 @@ import {
   type ReactNode,
 } from "react"
 
+/**
+ * A toggle's selected option: the soft gold wash with a faint gold ring and gold text, as on the
+ * athlete page's course switch and the staff/athlete view switch — not a solid gold fill.
+ */
+export const segmentedActiveFillClass =
+  "bg-primary-bg shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand-color-primary)_25%,transparent)]"
+export const segmentedActiveClass = `${segmentedActiveFillClass} text-accent`
+
 export function SegmentedToggle({
   selectedIndex,
   children,
@@ -67,14 +75,15 @@ export function SegmentedToggle({
       ref={trackRef}
       className={
         (fullWidth ? "flex w-full " : "inline-flex ") +
-        "relative p-1 " +
+        // A slim gap between the track and the selected option, as on the athlete page's course switch.
+        "relative p-0.5 " +
         className
       }
     >
       <div
         aria-hidden
         className={
-          "pointer-events-none absolute left-0 top-0 rounded-md bg-primary shadow-sm motion-reduce:transition-none" +
+          `pointer-events-none absolute left-0 top-0 rounded-md ${segmentedActiveFillClass} motion-reduce:transition-none` +
           (animate
             ? " transition-[transform,width,height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
             : "")
@@ -110,11 +119,11 @@ export function SegmentedToggle({
 export const segmentedOptionClass = (active: boolean) =>
   "relative z-10 flex h-full w-full items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium leading-none transition-colors duration-200 " +
   (active
-    ? "text-primary-contrast"
+    ? "text-accent"
     : "text-foreground-secondary hover:text-foreground")
 
 export const segmentedIconOptionClass = (active: boolean) =>
   "relative z-10 flex size-8 items-center justify-center rounded-md leading-none [&_svg]:block transition-colors duration-200 " +
   (active
-    ? "text-primary-contrast"
+    ? "text-accent"
     : "text-foreground-secondary hover:text-foreground")

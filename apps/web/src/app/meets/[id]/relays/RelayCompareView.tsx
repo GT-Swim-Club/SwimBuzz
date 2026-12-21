@@ -107,7 +107,7 @@ export default function RelayCompareView({
             type="button"
             onClick={onLoadRight}
             disabled={loadDisabled}
-            className="h-9 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-contrast transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-9 rounded-lg border border-primary bg-primary-bg px-3.5 text-sm font-medium text-accent transition-colors hover:bg-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             Load {right.label}
           </button>

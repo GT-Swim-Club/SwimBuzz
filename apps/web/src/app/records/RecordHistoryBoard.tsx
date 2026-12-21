@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { createApiClient } from "@swimbuzz/api"
@@ -39,7 +40,7 @@ function swimmerLabels(record: TeamRecordItem): string[] {
 /** The gold pill on an event's current record. */
 function CurrentPill() {
   return (
-    <span className="shrink-0 rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-4 text-primary-contrast">
+    <span className={`shrink-0 rounded-full ${softGoldPillClass} px-1.5 text-[11px] font-semibold leading-4`}>
       {RECORD_HISTORY_CURRENT}
     </span>
   )

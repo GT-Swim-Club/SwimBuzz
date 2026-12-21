@@ -1,5 +1,6 @@
 "use client"
 
+import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
@@ -89,7 +90,7 @@ export default function UploadStandardsButton({
             resetForm()
             setOpen(true)
           }}
-          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-contrast transition-colors hover:bg-primary-hover"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-primary bg-primary-bg px-3.5 text-sm font-medium text-accent transition-colors hover:bg-primary-bg-hover"
         >
           <AppIcon name="upload" className="h-4 w-4 shrink-0" />
           Upload standards
@@ -102,7 +103,7 @@ export default function UploadStandardsButton({
             setOpen(true)
           }}
           aria-label="Upload standards"
-          className="group relative inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg bg-primary text-primary-contrast transition-colors hover:bg-primary-hover"
+          className="group relative inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover"
         >
           <AppIcon name="plus" className="h-[18px] w-[18px] shrink-0" />
           <HoverDetail label="Upload standards" />
@@ -127,7 +128,7 @@ export default function UploadStandardsButton({
             </button>
             <button
               type="submit"
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
             >
               Save standards
             </button>
@@ -148,7 +149,7 @@ export default function UploadStandardsButton({
                 className={
                   "text-xs px-2 py-0.5 rounded-md border border-border transition-colors " +
                   (source === s
-                    ? "bg-primary text-primary-contrast border-primary"
+                    ? `${segmentedActiveClass} border-transparent`
                     : "border-border text-foreground-secondary hover:bg-fill-secondary")
                 }
               >

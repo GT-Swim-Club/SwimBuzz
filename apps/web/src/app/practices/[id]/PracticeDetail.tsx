@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -205,7 +206,7 @@ export default function PracticeDetail({
                   <PrivateBadge />
                 ) : (
                   isCoach && !published && (
-                    <span className="text-[10px] uppercase tracking-wide rounded-full bg-primary/20 dark:bg-primary/30 px-2 py-0.5 text-accent shadow-sm">
+                    <span className={`rounded-full ${softGoldPillClass} px-2 py-0.5 text-[10px] uppercase tracking-wide`}>
                       Draft
                     </span>
                   )

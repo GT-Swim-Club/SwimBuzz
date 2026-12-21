@@ -1,5 +1,6 @@
 "use client"
 
+import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
 import type { ReactNode } from "react"
 import { useState } from "react"
 import { useSearchParams } from "next/navigation"
@@ -160,7 +161,7 @@ export default function ImportMeetButton({
                 !team.trim() ||
                 (!swimphoneUrl.trim() && !resultsPdfUrl.trim() && !selectedFile)
               }
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
             >
               Import
             </button>
@@ -189,7 +190,7 @@ export default function ImportMeetButton({
                 onClick={() => setMode("file")}
                 className={`text-xs px-2 py-1 rounded-md transition-colors ${
                   mode === "file"
-                    ? "bg-primary text-primary-contrast shadow-sm"
+                    ? segmentedActiveClass
                     : "bg-fill-secondary text-foreground-secondary hover:bg-fill"
                 }`}
               >
@@ -200,7 +201,7 @@ export default function ImportMeetButton({
                 onClick={() => setMode("url")}
                 className={`text-xs px-2 py-1 rounded-md transition-colors ${
                   mode === "url"
-                    ? "bg-primary text-primary-contrast shadow-sm"
+                    ? segmentedActiveClass
                     : "bg-fill-secondary text-foreground-secondary hover:bg-fill"
                 }`}
               >

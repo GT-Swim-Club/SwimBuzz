@@ -47,7 +47,7 @@ export default function RosterAddMenu({ season }: { season: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="group relative inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg bg-primary text-primary-contrast transition-colors hover:bg-primary-hover"
+        className="group relative inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover"
       >
         <LedgerIcon name="plus" className="h-4 w-4 shrink-0" />
         {!open && <HoverDetail label="Add" />}

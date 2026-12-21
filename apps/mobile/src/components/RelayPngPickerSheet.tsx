@@ -77,12 +77,12 @@ export function RelayPngPickerSheet({
                 style={[
                   styles.box,
                   checked
-                    ? { backgroundColor: brandColor, borderColor: brandColor }
+                    ? { backgroundColor: c.primaryBg, borderColor: c.primary }
                     : { borderColor: c.border },
                 ]}
               >
                 {checked ? (
-                  <Icon color={c.primaryContrast} name="check" size={11} strokeWidth={3} />
+                  <Icon color={c.accent} name="check" size={11} strokeWidth={3} />
                 ) : null}
               </View>
               <Text style={styles.rowLabel} numberOfLines={1}>

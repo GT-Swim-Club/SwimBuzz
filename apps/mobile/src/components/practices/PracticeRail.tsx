@@ -131,7 +131,7 @@ export function PracticeRailRow({
     >
       {selection ? (
         <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-          {checked ? <Icon name="check" size={14} strokeWidth={3} color={c.primaryContrast} /> : null}
+          {checked ? <Icon name="check" size={14} strokeWidth={3} color={c.accent} /> : null}
         </View>
       ) : null}
       <DateColumn top={dateTop} dateNumber={dateNumber} isToday={isToday} />
@@ -202,7 +202,7 @@ function makeStyles(c: ColorPalette) {
       justifyContent: "center",
       width: 20,
     },
-    checkboxChecked: { backgroundColor: c.primary, borderColor: c.primary },
+    checkboxChecked: { backgroundColor: c.primaryBg, borderColor: c.primary },
     dateColumn: { alignItems: "center", width: 40 },
     dateTop: {
       color: c.textTertiary,
@@ -219,7 +219,9 @@ function makeStyles(c: ColorPalette) {
     dateNumberDimmed: { color: c.textTertiary },
     todayCircle: {
       alignItems: "center",
-      backgroundColor: c.primary,
+      backgroundColor: c.primaryBg,
+      borderColor: c.primary,
+      borderWidth: 1,
       borderRadius: 12,
       height: 24,
       justifyContent: "center",
@@ -228,7 +230,7 @@ function makeStyles(c: ColorPalette) {
       paddingHorizontal: 6,
     },
     todayNumber: {
-      color: c.primaryContrast,
+      color: c.accent,
       fontSize: 13,
       fontVariant: ["tabular-nums"],
       fontWeight: "700",

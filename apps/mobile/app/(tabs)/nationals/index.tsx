@@ -13,7 +13,7 @@ import {
   formatTime,
   nationalsQualifiersPdfFilename,
 } from "@swimbuzz/shared"
-import { Chip, EmptyState, ErrorBlock, LoadingBlock, Screen, ScrollView, TextField, usePalette } from "@swimbuzz/ui"
+import { Chip, EmptyState, ErrorBlock, LoadingBlock, Screen, ScrollView, TextField, usePalette, softGold } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api, API_URL, getAccessToken } from "../../../src/lib/api"
 import { Icon } from "../../../src/components/Icon"
@@ -547,7 +547,7 @@ function makeStyles(c: ColorPalette) {
     shareButton: { alignItems: "center", borderRadius: radii.md, height: 36, justifyContent: "center", width: 36 },
     pressed: { opacity: 0.72 },
     toggleText: { color: c.textSecondary, fontSize: 14, fontWeight: "700" },
-    toggleTextOn: { color: c.primaryContrast },
+    toggleTextOn: { color: c.accent },
     chipRow: {
       alignItems: "center",
       paddingBottom: spacing.sm,
@@ -622,12 +622,12 @@ function makeStyles(c: ColorPalette) {
     },
     athleteMeta: { color: c.textSecondary, fontSize: 12, marginTop: 1 },
     youPill: {
-      backgroundColor: c.primary,
+      backgroundColor: softGold(c).backgroundColor, borderColor: softGold(c).borderColor, borderWidth: 1,
       borderRadius: 999,
       paddingHorizontal: 6,
     },
     youPillText: {
-      color: c.primaryContrast,
+      color: c.accent,
       fontSize: 11,
       fontWeight: "700",
       lineHeight: 16,

@@ -173,10 +173,10 @@ function makeStyles(c: ColorPalette) {
       justifyContent: "center",
       minWidth: 28,
     },
-    dayCircleToday: { backgroundColor: c.primary },
+    dayCircleToday: { backgroundColor: c.primaryBg, borderColor: c.primary, borderWidth: 1 },
     day: { color: c.text, fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "500" },
     dayMuted: { color: c.textQuaternary },
-    dayToday: { color: c.primaryContrast, fontWeight: "700" },
+    dayToday: { color: c.accent, fontWeight: "700" },
     dot: { backgroundColor: c.primary, borderRadius: 2, height: 4, marginTop: 2, width: 4 },
     dotHidden: { opacity: 0 },
   })

@@ -27,7 +27,7 @@ export default function PublishAllRelaysButton({
         aria-label="Publish all"
         onClick={() => setConfirming(true)}
         disabled={count === 0 || busy}
-        className="group relative inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-contrast transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-primary"
+        className="group relative inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-primary-bg"
       >
         <ActionIcon kind="publish" className="h-4 w-4" />
         <HoverDetail label="Publish all" />
@@ -53,7 +53,7 @@ export default function PublishAllRelaysButton({
                 setConfirming(false)
                 onPublish()
               }}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
             >
               Publish
             </button>

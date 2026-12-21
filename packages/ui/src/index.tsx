@@ -167,7 +167,7 @@ export function Chip({
   )
 }
 
-function withAlpha(hex: string, alpha: number) {
+export function withAlpha(hex: string, alpha: number) {
   const raw = hex.replace("#", "")
   const normalized =
     raw.length === 3
@@ -180,6 +180,49 @@ function withAlpha(hex: string, alpha: number) {
   const g = Number.parseInt(normalized.slice(2, 4), 16)
   const b = Number.parseInt(normalized.slice(4, 6), 16)
   return `rgba(${r},${g},${b},${alpha})`
+}
+
+type Palette = ReturnType<typeof usePalette>
+
+/**
+ * The mellow gold for pills (web's `softGoldPillClass`, the Unofficial pill): a soft gold wash with
+ * a faint gold border and gold text, instead of a solid `primary` fill with contrast text.
+ */
+export function softGold(c: Palette) {
+  return {
+    backgroundColor: withAlpha(c.primary, 0.1),
+    borderColor: withAlpha(c.primary, 0.3),
+    borderWidth: 1,
+    color: c.accent,
+  }
+}
+
+/**
+ * A gold (primary) button, styled like the practices week rail's Today button: the primary wash,
+ * a gold border and gold text, instead of a solid `primary` fill with contrast text. `pressed` is
+ * the wash's hover shade.
+ */
+export function goldButton(c: Palette) {
+  return {
+    backgroundColor: c.primaryBg,
+    borderColor: c.primary,
+    borderWidth: 1,
+    color: c.accent,
+    pressed: c.primaryBgHover,
+  }
+}
+
+/**
+ * A toggle's selected option (web's `segmentedActiveClass`): the primary wash with a faint gold
+ * ring and gold text, as on the athlete page's course switch.
+ */
+export function softGoldToggle(c: Palette) {
+  return {
+    backgroundColor: c.primaryBg,
+    borderColor: withAlpha(c.primary, 0.25),
+    borderWidth: 1,
+    color: c.accent,
+  }
 }
 
 export function TextField({
@@ -437,7 +480,7 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? c.primaryContrast : c.text} />
+        <ActivityIndicator color={isPrimary ? c.accent : c.text} />
       ) : (
         <View style={styles.buttonContent}>
           {icon}
@@ -744,8 +787,8 @@ function makeStyles(c: ColorPalette) {
       paddingVertical: spacing.xs,
     },
     chipSelected: {
-      backgroundColor: c.primaryBg,
-      borderColor: c.primaryActive,
+      backgroundColor: softGoldToggle(c).backgroundColor,
+      borderColor: softGoldToggle(c).borderColor,
     },
     chipLabel: {
       fontSize: 13,
@@ -753,7 +796,7 @@ function makeStyles(c: ColorPalette) {
       fontWeight: "500",
     },
     chipLabelSelected: {
-      color: c.primaryText,
+      color: c.accent,
       fontWeight: "700",
     },
     field: {
@@ -873,7 +916,9 @@ function makeStyles(c: ColorPalette) {
       gap: spacing.sm,
     },
     buttonPrimary: {
-      backgroundColor: c.primary,
+      backgroundColor: goldButton(c).backgroundColor,
+      borderColor: goldButton(c).borderColor,
+      borderWidth: 1,
     },
     buttonSecondary: {
       backgroundColor: c.bgContainer,
@@ -895,7 +940,7 @@ function makeStyles(c: ColorPalette) {
       color: c.text,
     },
     buttonLabelPrimary: {
-      color: c.primaryContrast,
+      color: c.accent,
     },
     buttonLabelDanger: {
       color: c.errorContrast,

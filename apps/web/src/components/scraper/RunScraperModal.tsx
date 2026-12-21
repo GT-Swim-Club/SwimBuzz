@@ -194,7 +194,7 @@ export default function RunScraperModal({
                 type="button"
                 onClick={onContinue}
                 disabled={!connected}
-                className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast transition-colors hover:enabled:bg-primary-hover disabled:opacity-50"
+                className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:enabled:bg-primary-bg-hover disabled:opacity-50"
               >
                 {continueLabel}
               </button>
@@ -214,7 +214,7 @@ export default function RunScraperModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast transition-colors hover:bg-primary-hover"
+                className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-primary-bg-hover"
               >
                 Done
               </button>

@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native"
 import type { PracticeSummary } from "@swimbuzz/shared"
 import { formatFullDate, formatPracticeDistance } from "@swimbuzz/shared"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { usePalette } from "@swimbuzz/ui"
+import { usePalette, softGold } from "@swimbuzz/ui"
 import { useMemo } from "react"
 import { Icon } from "./Icon"
 import { PrivateBadge } from "./PrivateBadge"
@@ -122,13 +122,13 @@ function makeStyles(c: ColorPalette) {
       fontWeight: "700",
     },
     draft: {
-      backgroundColor: c.primary,
+      backgroundColor: softGold(c).backgroundColor, borderColor: softGold(c).borderColor, borderWidth: 1,
       borderRadius: 999,
       paddingHorizontal: 6,
       paddingVertical: 2,
     },
     draftText: {
-      color: c.primaryContrast,
+      color: c.accent,
       fontSize: 10,
       fontWeight: "800",
       letterSpacing: 0.4,
@@ -147,13 +147,13 @@ function makeStyles(c: ColorPalette) {
       marginTop: 6,
     },
     tag: {
-      backgroundColor: c.primary,
+      backgroundColor: softGold(c).backgroundColor, borderColor: softGold(c).borderColor, borderWidth: 1,
       borderRadius: 999,
       paddingHorizontal: 8,
       paddingVertical: 2,
     },
     tagText: {
-      color: c.primaryContrast,
+      color: c.accent,
       fontSize: 11,
       fontWeight: "700",
     },

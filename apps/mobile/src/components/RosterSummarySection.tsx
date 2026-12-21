@@ -1050,7 +1050,7 @@ export function RosterSummarySection({
               style={{
                 fontSize: 14,
                 fontWeight: "600",
-                color: mode === value ? c.primaryContrast : c.textSecondary,
+                color: mode === value ? c.accent : c.textSecondary,
               }}
             >
               {label}

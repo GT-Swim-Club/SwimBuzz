@@ -253,7 +253,7 @@ export default function PracticeTagManager({
                           className={
                             "flex h-4 w-4 shrink-0 items-center justify-center rounded border " +
                             (selected
-                              ? "border-primary bg-primary text-primary-contrast"
+                              ? "border-primary bg-primary-bg text-accent"
                               : "border-border-secondary")
                           }
                         >
@@ -308,7 +308,7 @@ export default function PracticeTagManager({
                         onClick={() => void saveDraft()}
                         disabled={saving || !draft.trim()}
                         aria-label="Save new practice tag"
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-contrast transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <ActionIcon kind="check" className="h-3 w-3" />
                       </button>

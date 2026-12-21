@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import RichTextField from "@/components/ui/RichTextField"
@@ -1375,7 +1376,7 @@ export default function PracticeEditor({
           ) : (
             <span
               title={isPrivate ? "Only you can see this practice" : undefined}
-              className="rounded-full bg-primary/20 dark:bg-primary/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent shadow-sm shrink-0"
+              className={`shrink-0 rounded-full ${softGoldPillClass} px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide`}
             >
               {isPrivate ? "Private Practice" : "Team Practice"}
             </span>
@@ -1767,8 +1768,8 @@ export default function PracticeEditor({
               title={waitingForAutosave ? "Wait until changes are saved" : undefined}
               className={
                 barCompact
-                  ? "group relative grid h-10 w-10 place-items-center rounded-lg bg-primary text-primary-contrast transition-colors hover:bg-primary-hover disabled:opacity-50"
-                  : "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+                  ? "group relative grid h-10 w-10 place-items-center rounded-lg border border-primary bg-primary-bg text-accent transition-colors hover:bg-primary-bg-hover disabled:opacity-50"
+                  : "flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
               }
             >
               {barCompact ? (
@@ -1850,7 +1851,7 @@ export default function PracticeEditor({
                 setConfirmPublishState(null)
                 if (next != null) save(next)
               }}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover"
             >
               {confirmPublishState ? "Publish" : "Revert to Draft"}
             </button>

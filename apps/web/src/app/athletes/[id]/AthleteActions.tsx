@@ -206,7 +206,7 @@ export default function AthleteActions({
             <button
               type="submit"
               disabled={loading || !swimCloud.valid || !gtidOk}
-              className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
             >
               {loading ? "Saving…" : "Save changes"}
             </button>
@@ -409,7 +409,7 @@ export default function AthleteActions({
                       aria-hidden="true"
                       className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors duration-200 peer-focus-visible:border-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary/34 ${
                         checked
-                          ? "border-primary bg-primary text-primary-contrast"
+                          ? "border-primary bg-primary-bg text-accent"
                           : "border-border bg-background text-transparent group-hover:border-primary"
                       }`}
                     >

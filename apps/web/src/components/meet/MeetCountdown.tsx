@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { useEffect, useRef, useState } from "react"
 import { LedgerPanel, LedgerStatTile } from "./Ledger"
 import { eventDaysAhead, useTodayKey, wholeWeeks } from "@/components/ui/RelativeDate"
@@ -23,8 +24,7 @@ function pad(n: number) {
 type Variant = "pill" | "inline" | "banner" | "ledger" | "glass"
 type Tone = "default" | "onDark"
 
-const upcomingPillClass =
-  "text-[10px] uppercase font-semibold tracking-wide rounded-full bg-primary/90 text-primary-contrast px-2 py-0.5"
+const upcomingPillClass = `text-[10px] uppercase font-semibold tracking-wide rounded-full ${softGoldPillClass} px-2 py-0.5`
 
 function AnimatedCountdownValue({ value }: { value: string }) {
   const targetValue = Number(value)

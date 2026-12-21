@@ -104,11 +104,12 @@ export default function MonthPickerPopover({
             const hasPractice = dayPractices.length > 0
             const base = "flex aspect-square items-center justify-center rounded-full text-xs tabular-nums transition-colors"
             const textTone = isToday
-              ? "text-primary-contrast font-semibold"
+              ? "text-accent font-semibold"
               : hasPractice && inMonth
                 ? "text-foreground"
                 : "text-foreground-tertiary"
-            const bgTone = isToday ? "bg-primary" : isSelected ? "bg-primary/15" : ""
+            // Today wears the Today button's style (gold border on the soft gold wash).
+            const bgTone = isToday ? "border border-primary bg-primary-bg" : isSelected ? "bg-primary/15" : ""
             const opacityTone = hasPractice ? "" : "opacity-40"
 
             if (!hasPractice) {

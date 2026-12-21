@@ -1,5 +1,6 @@
 "use client"
 
+import { softGoldPillClass } from "@/components/ui/pill-styles"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { formatPracticeDistance, formatZonedInstantRange } from "@swimbuzz/shared"
 import { getLocalDayKey, getLocalWeekStartKey } from "./PracticeCalendarLocal"
@@ -265,7 +266,7 @@ function DateColumn({
         {weekday}
       </div>
       {isToday ? (
-        <span className="mt-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-[13px] font-semibold tabular-nums text-primary-contrast">
+        <span className="mt-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-primary bg-primary-bg px-1.5 text-[13px] font-semibold tabular-nums text-accent">
           {dateNumber}
         </span>
       ) : (
@@ -334,7 +335,7 @@ function WeekRailRow({
             <PrivateBadge compact />
           ) : (
             !practice.published && (
-              <span className="rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-accent dark:bg-primary/30">
+              <span className={`rounded-full ${softGoldPillClass} px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide`}>
                 Draft
               </span>
             )

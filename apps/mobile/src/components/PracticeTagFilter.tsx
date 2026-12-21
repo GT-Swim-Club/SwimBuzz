@@ -234,7 +234,7 @@ export function PracticeTagFilter({
                         (!draft.trim() || saving) && styles.draftDisabled,
                       ]}
                     >
-                      <Icon color={c.primaryContrast} name="check" size={12} strokeWidth={2.8} />
+                      <Icon color={c.accent} name="check" size={12} strokeWidth={2.8} />
                     </Pressable>
                   </View>
                 </View>
@@ -259,8 +259,6 @@ function TagRow({
   trailing?: ReactNode
 }) {
   const c = usePalette()
-  const { colorScheme } = useThemePreference()
-  const brandColor = colorScheme === "dark" ? c.primaryHover : c.primaryActive
   const styles = useMemo(() => makeStyles(c), [c])
   return (
     <Pressable
@@ -273,12 +271,12 @@ function TagRow({
         style={[
           styles.dot,
           selected
-            ? { backgroundColor: brandColor }
+            ? { backgroundColor: c.primaryBg, borderColor: c.primary, borderWidth: 1.5 }
             : { borderColor: c.border, borderWidth: 1.5 },
         ]}
       >
         {selected ? (
-          <Icon color={c.primaryContrast} name="check" size={11} strokeWidth={3} />
+          <Icon color={c.accent} name="check" size={11} strokeWidth={3} />
         ) : null}
       </View>
       <Text style={styles.rowLabel}>{label}</Text>
@@ -406,7 +404,9 @@ function makeStyles(c: ColorPalette) {
     },
     draftSave: {
       alignItems: "center",
-      backgroundColor: c.primary,
+      backgroundColor: c.primaryBg,
+      borderColor: c.primary,
+      borderWidth: 1,
       borderRadius: 9,
       height: 18,
       justifyContent: "center",

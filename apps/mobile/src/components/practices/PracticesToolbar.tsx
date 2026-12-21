@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Pressable, StyleSheet, TextInput, View } from "react-native"
 import type { IconName } from "@swimbuzz/shared"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { usePalette } from "@swimbuzz/ui"
+import { goldButton, usePalette } from "@swimbuzz/ui"
 import { useThemePreference } from "../../lib/theme"
 import { Icon } from "../Icon"
 
@@ -147,7 +147,7 @@ export function ToolbarButton({
       <Icon
         name={icon}
         size={18}
-        color={primary ? c.primaryContrast : active ? c.accent : c.text}
+        color={primary || active ? c.accent : c.text}
       />
       {dot ? <View style={styles.dot} /> : null}
     </Pressable>
@@ -169,8 +169,8 @@ function makeStyles(c: ColorPalette) {
       width: 40,
     },
     buttonActive: { backgroundColor: c.primaryBg, borderColor: c.primary },
-    buttonPrimary: { backgroundColor: c.primary, borderColor: c.primary },
-    buttonPrimaryPressed: { backgroundColor: c.primaryHover, borderColor: c.primaryHover },
+    buttonPrimary: { backgroundColor: goldButton(c).backgroundColor, borderColor: goldButton(c).borderColor },
+    buttonPrimaryPressed: { backgroundColor: goldButton(c).pressed, borderColor: goldButton(c).borderColor },
     pressed: { backgroundColor: c.bgHover },
     dot: {
       backgroundColor: c.primary,

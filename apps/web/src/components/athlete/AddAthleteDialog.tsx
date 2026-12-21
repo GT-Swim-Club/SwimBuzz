@@ -108,7 +108,7 @@ export default function AddAthleteDialog({
           <button
             type="submit"
             disabled={isPending || !swimCloud.valid || !form.gender}
-            className="flex-1 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+            className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
           >
             {isPending ? "Adding…" : "Add athlete"}
           </button>

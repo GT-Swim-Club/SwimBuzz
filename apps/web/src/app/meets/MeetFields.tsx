@@ -1,5 +1,6 @@
 "use client"
 
+import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
 import BannerCropper from "@/components/athlete/BannerCropper"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
@@ -474,9 +475,9 @@ function MeetDateRangePanel({
               })}
               className={`aspect-square rounded-md text-xs transition-colors ${
                 isEnd
-                  ? "bg-primary font-semibold text-primary-contrast"
+                  ? `${segmentedActiveClass} font-semibold`
                   : inRange
-                    ? "bg-primary/20 text-foreground"
+                    ? "bg-primary/10 text-foreground"
                     : outsideMonth
                       ? "text-foreground-quaternary hover:bg-fill"
                       : "text-foreground hover:bg-fill"
@@ -632,7 +633,7 @@ export function MeetImageHeader({
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="flex h-8 items-center rounded-lg bg-primary px-3.5 text-[13px] font-medium text-primary-contrast transition-colors hover:bg-primary-hover">
+                <span className="flex h-8 items-center rounded-lg border border-primary bg-primary-bg px-3.5 text-[13px] font-medium text-accent transition-colors hover:bg-primary-bg-hover">
                   {bannerUploading ? "Uploading…" : "Click or drop to replace"}
                 </span>
                 {!bannerUploading ? (
