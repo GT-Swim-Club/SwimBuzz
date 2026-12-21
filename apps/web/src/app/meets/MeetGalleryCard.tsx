@@ -236,16 +236,20 @@ export default function MeetGalleryCard({
         <div className="pointer-events-none absolute inset-0 -z-[5] hidden bg-linear-to-br @max-[480px]:block from-black/90 via-black/78 via-15% to-transparent to-40%" />
       )}
 
-      {/* The badge sits beside the corner icon, centered on it, and wraps under it
-          when the row would run into the top-right actions (the max width leaves
-          room for one action button: 2.57em at the action size, plus a gap). */}
+      {/* With the icon in the top-left corner, the badge takes the top-right one —
+          unless actions sit there, when it stays beside the icon, centered on it, and
+          wraps under it when the row would run into them (the max width leaves room
+          for one action button: 2.57em at the action size, plus a gap). On wider
+          cards the corner icon is hidden, so the badge alone sits top-left. */}
       {(badge || iconUrl) && (
         <div
-          className="pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-wrap items-center gap-2 *:pointer-events-auto"
+          className={`pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-wrap gap-2 *:pointer-events-auto ${
+            actions ? "items-center" : "right-[clamp(12px,1.3cqw,16px)] items-start justify-between"
+          }`}
           style={
             actions
               ? { maxWidth: `calc(100% - 2 * clamp(12px, 1.3cqw, 16px) - 2.57 * ${TYPE.action} - 8px)` }
-              : { maxWidth: "calc(100% - 2 * clamp(12px, 1.3cqw, 16px))" }
+              : undefined
           }
         >
           {iconUrl && (
