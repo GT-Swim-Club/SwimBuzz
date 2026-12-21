@@ -177,7 +177,7 @@ export async function saveRelayTeam(meetId: string, input: SaveRelayInput) {
     (!existingEntry || !existingEntry.manual)
   ) {
     throw new Error(
-      "Cannot add relay seeds to the roster summary after results have been imported."
+      "Cannot add relay seeds to the team summary after results have been imported."
     )
   }
 

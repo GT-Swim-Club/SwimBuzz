@@ -10,6 +10,7 @@ import HoverDetail from "@/components/ui/HoverDetail"
 import ActionIcon from "@/components/ui/ActionIcon"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import { useKeepInWindow } from "@/lib/use-keep-in-window"
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard"
 import { formatSwimDate, formatTime } from "@/lib/utils"
 import { parseSwimTime } from "@/lib/swim/swim-parse"
@@ -361,15 +362,16 @@ function SelectControl({
   )
 }
 
+/** An info icon beside a setting's label that opens its explanation, like the meet form's. */
 function HelpButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="inline-grid h-4 w-4 place-items-center rounded-full border border-border text-[10px] font-semibold leading-none text-foreground-secondary transition-colors hover:bg-fill hover:text-foreground"
+      className="inline-flex rounded-full text-foreground-tertiary transition-colors hover:text-primary focus-visible:text-primary"
     >
-      ?
+      <AppIcon name="info" className="h-3.5 w-3.5" />
     </button>
   )
 }
@@ -420,6 +422,8 @@ function LegOrderDropdown({
   const dragging = useRef(false)
   const customRowRef = useRef<HTMLDivElement>(null)
   const flyoutRef = useRef<HTMLDivElement>(null)
+  // Hangs from the button's left edge; slid back inside the window near its right side.
+  const menuRef = useKeepInWindow(open)
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current)
   }, [])
@@ -496,6 +500,7 @@ function LegOrderDropdown({
         <>
           <div className="fixed inset-0 z-40" onClick={close} />
           <div
+            ref={menuRef}
             role="menu"
             aria-label="Leg order"
             className={`absolute left-0 top-[calc(100%+6px)] z-[41] flex min-w-[180px] flex-col gap-0.5 ${menuPanelClass}`}
@@ -991,6 +996,8 @@ export default function MeetRelayBuilder({
   /** Phones show the build settings on demand. */
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [loadOpen, setLoadOpen] = useState(false)
+  // The lineup menu hangs from the status's left edge, which sits near the right side on phones.
+  const loadMenuRef = useKeepInWindow(loadOpen)
   const [helpOpen, setHelpOpen] = useState(false)
   const [legOrderOpen, setLegOrderOpen] = useState(false)
   const [athleteQuery, setAthleteQuery] = useState("")
@@ -1906,6 +1913,17 @@ export default function MeetRelayBuilder({
     setCompare({ side: { ...side, teams: compareTeams(lineup, withTimes) }, load: loadSide })
   }
 
+  /**
+   * How to edit the lineup. Touch screens tap rather than drag (dragging is unreliable there, and
+   * picking a swimmer already in the lineup swaps them).
+   */
+  const editHint = (
+    <>
+      <span className="pointer-coarse:hidden">Drag to swap. Click a name or time to change it.</span>
+      <span className="hidden pointer-coarse:inline">Tap a name to swap swimmers, or a time to change it.</span>
+    </>
+  )
+
   /** The status, which opens the lineups to load and deleting the saved draft. */
   const statusMenu = (
     <span className="inline-flex min-w-0 items-center gap-2.5 text-sm text-foreground-secondary">
@@ -1927,6 +1945,7 @@ export default function MeetRelayBuilder({
           <>
             <div className="fixed inset-0 z-40" onClick={() => setLoadOpen(false)} />
             <div
+              ref={loadMenuRef}
               role="menu"
               className="absolute left-0 top-[calc(100%+6px)] z-[41] flex w-max min-w-[180px] max-w-[calc(100vw-32px)] flex-col gap-0.5 rounded-xl border border-border bg-background p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
             >
@@ -2170,26 +2189,25 @@ export default function MeetRelayBuilder({
             </div>
           </SettingsField>
 
-          {/* Phones: the rest of the settings on demand, summed up on the button. */}
+          {/* Phones: the rest of the settings on demand, under a "More Settings" toggle like the meet
+              form's, beside the Relays toggle (level with it) and opening on the lines below. */}
           <button
             type="button"
             aria-expanded={settingsOpen}
             aria-controls={settingsId}
             onClick={() => setSettingsOpen((open) => !open)}
-            className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm text-foreground transition-colors hover:bg-fill sm:hidden"
+            className="flex h-9 items-center gap-1.5 self-end rounded px-1 text-sm font-medium text-foreground-secondary transition-colors hover:text-primary sm:hidden"
           >
-            Settings
-            <span className="truncate text-foreground-secondary">
-              · {TIME_WINDOWS.find((w) => w.days === settings.limitDays)?.label ?? "Custom"} · {includedAthletes.length}{" "}
-              {includedAthletes.length === 1 ? "athlete" : "athletes"}
-            </span>
+            More Settings
             <AppIcon
               name="chevronDown"
-              className={`h-3 w-3 shrink-0 transition-transform ${settingsOpen ? "rotate-180" : ""}`}
+              className={`h-4 w-4 transition-transform duration-200 ${settingsOpen ? "rotate-180" : ""}`}
             />
           </button>
 
           <div id={settingsId} className={settingsOpen ? "contents" : "hidden sm:contents"}>
+          {/* Phones: starts the settings on a new line under the Relays row. */}
+          <span aria-hidden className="basis-full sm:hidden" />
           <SettingsField
             label="Times from"
             help={<HelpButton label="What does Times from do?" onClick={() => setHelpOpen(true)} />}
@@ -2291,12 +2309,9 @@ export default function MeetRelayBuilder({
           </button>
           </div>
 
-          <span className="ml-auto self-end text-xs leading-9 text-foreground-secondary pointer-coarse:hidden">
-            Drag to swap. Click a name or time to change it.
-          </span>
-          {/* Touch screens: dragging is unreliable, and picking a swimmer already in the lineup swaps them. */}
-          <span className="hidden w-full text-xs text-foreground-secondary pointer-coarse:inline">
-            Tap a name to swap swimmers, or a time to change it.
+          {/* Wider screens: at the end of the settings row. Phones show it over the relays instead. */}
+          <span className="ml-auto self-end text-xs leading-9 text-foreground-secondary max-sm:hidden">
+            {editHint}
           </span>
         </fieldset>
 
@@ -2346,6 +2361,8 @@ export default function MeetRelayBuilder({
           <SpinnerScreen label="Building relay teams…" className="min-h-72 rounded-lg border border-border bg-background" />
         ) : result && result.teams.length > 0 ? (
           <>
+            {/* Phones: the how-to sits right over the relays it's about, away from the settings. */}
+            <p className="-mb-2 text-xs text-foreground-secondary sm:hidden">{editHint}</p>
             <div
               aria-busy={retiming}
               className={`grid items-start gap-3 ${relayGridCols(relayCards.length + adding * roundsShown.length)} ${retimingClass}`}

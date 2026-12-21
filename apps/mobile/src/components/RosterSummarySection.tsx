@@ -949,7 +949,7 @@ export function RosterSummarySection({
     setShareBusy("photos")
     try {
       if (!(await saveCaptureToPhotos(exportCaptureRef))) {
-        Alert.alert("Permission needed", "Allow photo access in Settings to save roster summary images.")
+        Alert.alert("Permission needed", "Allow photo access in Settings to save team summary images.")
         return
       }
       flashDone("photos")
@@ -1020,7 +1020,7 @@ export function RosterSummarySection({
             onPress={openShare}
             disabled={Boolean(shareBusy)}
             accessibilityRole="button"
-            accessibilityLabel="Share roster summary"
+            accessibilityLabel="Share team summary"
             hitSlop={8}
             style={{ paddingVertical: spacing.xxs, paddingHorizontal: spacing.xs }}
           >
@@ -1258,7 +1258,7 @@ export function RosterSummarySection({
         visible={shareOpen}
         onClose={() => setShareOpen(false)}
         onDismiss={() => shareSheetDismissRef.current?.()}
-        title="Share roster summary"
+        title="Share team summary"
         groups={[
           [
             {

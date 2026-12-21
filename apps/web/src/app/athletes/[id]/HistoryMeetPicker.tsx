@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { formatSeasonLabel, seasonFromDate } from "@swimbuzz/shared"
+import { formatSeasonAge, formatSeasonLabel, seasonFromDate } from "@swimbuzz/shared"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import { useKeepInWindow } from "@/lib/use-keep-in-window"
@@ -26,8 +26,11 @@ export default function HistoryMeetPicker({
   groups,
   selected,
   onSelect,
+  dob,
 }: {
   groups: MeetGroup[]
+  /** Birth date ("YYYY-MM-DD"): each season heading shows the athlete's age(s) that season. */
+  dob: string | null
   /** Index into `groups` of the meet shown as current. */
   selected: number
   onSelect: (index: number) => void
@@ -85,6 +88,7 @@ export default function HistoryMeetPicker({
 
   // Each meet's season, for a heading where the season changes.
   const seasons = groups.map((group) => seasonFromDate(group.start.slice(0, 10)))
+  const seasonAge = (season: string) => formatSeasonAge(dob, season)
 
   return (
     <div ref={rootRef} className="relative min-w-0 max-w-64 flex-1">
@@ -133,6 +137,11 @@ export default function HistoryMeetPicker({
                     className="sticky top-0 z-[1] -mx-1.5 bg-background px-4 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent"
                   >
                     {formatSeasonLabel(season)}
+                    {seasonAge(season) ? (
+                      <span className="ml-1.5 font-medium normal-case tracking-normal text-foreground-tertiary">
+                        ({seasonAge(season)})
+                      </span>
+                    ) : null}
                   </div>
                 ) : null}
                 <button

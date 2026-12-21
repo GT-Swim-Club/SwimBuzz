@@ -138,6 +138,8 @@ function DrawerNavMenu({ links, staffTools }: { links: NavLink[]; staffTools?: R
             style={{ transitionDuration: `${DRAWER_MS}ms` }}
             onClick={hide}
           />
+          {/* The usual nav drawer width: the window less 56px (a strip of page left to tap to
+              close), up to 360px. */}
           <div
             id="mobile-nav-drawer"
             role="dialog"
@@ -145,7 +147,7 @@ function DrawerNavMenu({ links, staffTools }: { links: NavLink[]; staffTools?: R
             aria-label="Navigation"
             style={{ transitionDuration: `${DRAWER_MS}ms` }}
             className={
-              "absolute inset-y-0 right-0 flex w-2/3 flex-col border-l border-border bg-background-elevated shadow-xl transition-transform ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none " +
+              "absolute inset-y-0 right-0 flex w-[min(22.5rem,calc(100vw-3.5rem))] flex-col border-l border-border bg-background-drawer shadow-xl transition-transform ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none " +
               (visible ? "translate-x-0" : "translate-x-full")
             }
           >

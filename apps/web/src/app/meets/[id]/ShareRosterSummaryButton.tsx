@@ -36,7 +36,7 @@ export default function ShareRosterSummaryButton({
   iconUrl,
   buildRequest,
   onOpen,
-  label: shareLabel = "Share roster summary",
+  label: shareLabel = "Share team summary",
   copyText: canCopyText = true,
   compact = false,
 }: {

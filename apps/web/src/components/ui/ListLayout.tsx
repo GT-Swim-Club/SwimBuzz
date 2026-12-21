@@ -108,7 +108,7 @@ export function ListLayoutToggle() {
               onClick={() => setLayout(value)}
               aria-label={value === "list" ? "List view" : "Gallery view"}
               aria-pressed={layout === value}
-              className={"group relative " + segmentedIconOptionClass(layout === value)}
+              className={"group relative " + segmentedIconOptionClass}
             >
               <AppIcon name={value} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
               <HoverDetail label={value === "list" ? "List" : "Gallery"} />

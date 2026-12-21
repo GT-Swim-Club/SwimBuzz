@@ -4,7 +4,7 @@ import { useState } from "react"
 import { LedgerIcon } from "@/components/meet/Ledger"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { toolbarIconButtonClass } from "@/components/ui/FluidToolbar"
-import { MenuItem, MenuSubmenu, menuPanel } from "@/app/meets/[id]/MeetMenu"
+import { MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import {
   CLEARANCE_OPTIONS,
@@ -32,6 +32,7 @@ export default function RosterFilterMenu({
 }) {
   const [open, setOpen] = useState(false)
   const [submenu, setSubmenu] = useState<Submenu | null>(null)
+  const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
 
@@ -63,10 +64,10 @@ export default function RosterFilterMenu({
         <LedgerIcon name="settings" className="h-[18px] w-[18px] shrink-0" />
         {!open && <HoverDetail label="Filters" />}
       </button>
-      {open ? (
+      {menu.mounted ? (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div role="menu" className={menuPanel}>
+          {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
+          <div role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
             <MenuSubmenu
               icon="users"
               label="Gender"

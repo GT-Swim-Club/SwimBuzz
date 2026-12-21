@@ -51,7 +51,7 @@ export default function RecordsList({
               type="button"
               aria-pressed={g.value === gender}
               onClick={() => onGenderChange(g.value)}
-              className={segmentedOptionClass(g.value === gender)}
+              className={segmentedOptionClass}
             >
               {g.label}
             </button>

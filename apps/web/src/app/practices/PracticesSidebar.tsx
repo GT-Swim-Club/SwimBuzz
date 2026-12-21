@@ -707,7 +707,7 @@ export default function PracticesSidebar({
             aria-label="Practices"
             style={{ transitionDuration: `${MOBILE_DRAWER_MS}ms` }}
             className={
-              "absolute inset-y-0 left-0 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col border-r border-border bg-background-elevated shadow-xl transition-transform ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none " +
+              "absolute inset-y-0 left-0 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col border-r border-border bg-background-drawer shadow-xl transition-transform ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none " +
               (mobileDrawer.visible ? "translate-x-0" : "-translate-x-full")
             }
           >

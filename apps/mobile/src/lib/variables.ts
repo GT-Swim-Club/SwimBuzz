@@ -50,6 +50,7 @@ function colorSchemeVariables(c: ColorPalette) {
     "--brand-color-bg-layout": c.bgLayout,
     "--brand-color-bg-container": c.bgContainer,
     "--brand-color-bg-elevated": c.bgElevated,
+    "--brand-color-bg-drawer": c.bgDrawer,
     "--brand-color-bg-hover": c.bgHover,
     "--brand-color-bg-hover-strong": c.bgHoverStrong,
     "--brand-color-switch-thumb": c.switchThumb,

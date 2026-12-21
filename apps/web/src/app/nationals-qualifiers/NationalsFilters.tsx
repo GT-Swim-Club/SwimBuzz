@@ -6,7 +6,7 @@ import { LedgerIcon } from "@/components/meet/Ledger"
 import HoverDetail from "@/components/ui/HoverDetail"
 import ToolbarSelect from "@/components/ui/ToolbarSelect"
 import { toolbarIconButtonClass, useToolbarCondensed } from "@/components/ui/FluidToolbar"
-import { MenuItem, MenuSubmenu, menuPanel } from "@/app/meets/[id]/MeetMenu"
+import { MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import { useKeepInWindow } from "@/lib/use-keep-in-window"
 import type { QualifierGenderFilter as NationalsGender } from "@/lib/qualifiers/qualifier-events"
@@ -160,6 +160,7 @@ function FiltersMenu({
 }) {
   const [open, setOpen] = useState(false)
   const [submenu, setSubmenu] = useState<Submenu | null>(null)
+  const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
   const panelRef = useKeepInWindow(open)
@@ -192,11 +193,11 @@ function FiltersMenu({
         <LedgerIcon name="settings" className="h-[18px] w-[18px] shrink-0" />
         {!open && <HoverDetail label="Filters" />}
       </button>
-      {open ? (
+      {menu.mounted ? (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
           {/* Hangs off the gear's right edge, slid back inside the window wherever the gear sits. */}
-          <div ref={panelRef} role="menu" className={menuPanel}>
+          <div ref={panelRef} role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
             <MenuSubmenu icon="users" label="Gender" value={genderLabel} active={gender !== "all"} {...submenuProps("gender")}>
               {GENDER_OPTIONS.map(([value, text]) => (
                 <MenuItem

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { LedgerIcon, type LedgerIconName } from "@/components/meet/Ledger"
+import { usePresence } from "@/lib/use-presence"
 
 export function MenuItem({
   icon,
@@ -33,6 +34,28 @@ export function MenuItem({
 
 export function MenuDivider() {
   return <div className="mx-0.5 my-1 h-px bg-border" />
+}
+
+/** How long a dropdown menu takes to open or close. */
+export const MENU_MS = 150
+
+/**
+ * Keeps a dropdown menu mounted while it fades out: render it while `mounted` and give it
+ * `menuMotion(visible)`.
+ */
+export function useMenuPresence(open: boolean) {
+  return usePresence(open, MENU_MS)
+}
+
+/**
+ * A dropdown's open/close: a quick fade with a slight scale from the corner it hangs from (its
+ * trigger's), not a pop. Opacity and scale only, so it doesn't fight useKeepInWindow's `translate`.
+ */
+export function menuMotion(visible: boolean, origin = "origin-top-right") {
+  return (
+    `${origin} transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none ` +
+    (visible ? "scale-100 opacity-100" : "pointer-events-none scale-[0.96] opacity-0")
+  )
 }
 
 export const menuPanel =

@@ -26,7 +26,7 @@ export default function SignInMethods({
           role="tab"
           aria-selected={method === "athletes"}
           onClick={() => setMethod("athletes")}
-          className={segmentedOptionClass(method === "athletes")}
+          className={segmentedOptionClass}
         >
           Athletes
         </button>
@@ -35,7 +35,7 @@ export default function SignInMethods({
           role="tab"
           aria-selected={method === "staff"}
           onClick={() => setMethod("staff")}
-          className={segmentedOptionClass(method === "staff")}
+          className={segmentedOptionClass}
         >
           Coaches & Exec
         </button>

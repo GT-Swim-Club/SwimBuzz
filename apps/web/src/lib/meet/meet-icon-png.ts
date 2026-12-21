@@ -1,4 +1,3 @@
-import sharp from "sharp"
 import { meetIconStorageUrl } from "@/lib/meet/meet-storage"
 
 const ICON_MAX_BYTES = 5 * 1024 * 1024
@@ -20,6 +19,10 @@ export async function loadMeetIconPng(iconUrl: string | null): Promise<Uint8Arra
     if (!res.ok) return null
     const bytes = Buffer.from(await res.arrayBuffer())
     if (bytes.length > ICON_MAX_BYTES) return null
+    // Loaded here, not at the top: pages import this module's callers (e.g. nationals-meet) without
+    // ever drawing an icon, and a top-level import made them load sharp's native libvips — which only
+    // the routes listed in next.config's outputFileTracingIncludes ship with on Vercel.
+    const { default: sharp } = await import("sharp")
     const { data, info } = await sharp(bytes)
       .rotate()
       .ensureAlpha()

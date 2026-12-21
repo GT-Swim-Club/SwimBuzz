@@ -208,7 +208,7 @@ export default function MeetRelaysScreen() {
   }
 
   function confirmRemove(relay: RelayLineup) {
-    Alert.alert("Remove relay?", `Remove the ${relay.event} ${relay.letter} relay from the roster summary.`, [
+    Alert.alert("Remove relay?", `Remove the ${relay.event} ${relay.letter} relay from the team summary.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => void removeRelay(relay) },
     ])
@@ -246,7 +246,7 @@ export default function MeetRelaysScreen() {
         ) : null}
 
         {groups.length === 0 ? (
-          <EmptyState title="No relays yet" body="Relays added to the roster summary show up here." />
+          <EmptyState title="No relays yet" body="Relays added to the team summary show up here." />
         ) : (
           groups.map((group) => (
             <View key={group.gender || "other"} style={styles.genderGroup}>

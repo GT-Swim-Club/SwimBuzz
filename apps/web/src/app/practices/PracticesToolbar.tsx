@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
+import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import PracticeTagManager from "./PracticeTagManager"
 import type { PracticePrefs, PracticeRailView } from "./usePracticePrefs"
 
@@ -319,6 +320,7 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useOutsideClose(open, ref, () => setOpen(false))
+  const menu = useMenuPresence(open)
   const views = isCoach ? RAIL_VIEWS_WITH_DELETED : RAIL_VIEWS
 
   return (
@@ -333,8 +335,10 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
         <SettingsIcon />
         {!open && <HoverDetail label="View settings" />}
       </button>
-      {open && (
-        <div className="absolute right-0 top-full z-40 mt-1.5 w-40 rounded-xl border border-border-secondary bg-background p-2 shadow-lg">
+      {menu.mounted && (
+        <div
+          className={`absolute right-0 top-full z-40 mt-1.5 w-40 rounded-xl border border-border-secondary bg-background p-2 shadow-lg ${menuMotion(menu.visible)}`}
+        >
           <div className="flex flex-col gap-0.5">
             {views.map((view) => (
               <button

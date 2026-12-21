@@ -175,7 +175,10 @@ function StaffControls({ staffTitle, athleteViewEnabled, showAthleteView, showSc
 }) {
   if (!showAthleteView && !showScraper) return null
   return (
-    <div className={stacked ? "flex flex-col items-start gap-3" : "flex shrink-0 items-center gap-3"}>
+    <div
+      // In the menu drawer they share a row while it's wide enough and wrap only when it isn't.
+      className={stacked ? "flex flex-wrap items-center gap-3" : "flex shrink-0 items-center gap-3"}
+    >
       {showAthleteView && staffTitle ? (
         <AthleteViewToggle staffTitle={staffTitle} athleteViewEnabled={athleteViewEnabled} size={stacked ? "large" : "default"} />
       ) : null}

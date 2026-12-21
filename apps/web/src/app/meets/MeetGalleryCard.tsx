@@ -195,6 +195,7 @@ export default function MeetGalleryCard({
   const textBlockRef = useRef<HTMLDivElement>(null)
   const actionsRef = useRef<HTMLDivElement>(null)
   const actionsOnTop = useActionsOnTop(rowRef, textBlockRef, actionsRef)
+  const actionsInCorner = !!actions && actionsOnTop
   const metaStyle = { fontSize: TYPE.meta }
   const dateMeta = (
     <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
@@ -237,17 +238,18 @@ export default function MeetGalleryCard({
       )}
 
       {/* With the icon in the top-left corner, the badge takes the top-right one —
-          unless actions sit there, when it stays beside the icon, centered on it, and
+          unless actions sit there (moved up from beside the text: `actionsOnTop`; a
+          staff card's actions beside the text leave the corner free), when it stays beside the icon, centered on it, and
           wraps under it when the row would run into them (the max width leaves room
           for one action button: 2.57em at the action size, plus a gap). On wider
           cards the corner icon is hidden, so the badge alone sits top-left. */}
       {(badge || iconUrl) && (
         <div
           className={`pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-wrap gap-2 *:pointer-events-auto ${
-            actions ? "items-center" : "right-[clamp(12px,1.3cqw,16px)] items-start justify-between"
+            actionsInCorner ? "items-center" : "right-[clamp(12px,1.3cqw,16px)] items-start justify-between"
           }`}
           style={
-            actions
+            actionsInCorner
               ? { maxWidth: `calc(100% - 2 * clamp(12px, 1.3cqw, 16px) - 2.57 * ${TYPE.action} - 8px)` }
               : undefined
           }

@@ -163,7 +163,7 @@ export default function RunScraperModal({
             key={value}
             type="button"
             onClick={() => setPlatformAndSave(value)}
-            className={segmentedOptionClass(platform === value) + " py-2"}
+            className={segmentedOptionClass + " py-2"}
           >
             {label}
           </button>

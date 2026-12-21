@@ -175,7 +175,7 @@ export default function SheetImportButton<T>({
                   setSource(value)
                   setError(null)
                 }}
-                className={segmentedOptionClass(source === value) + " text-xs"}
+                className={segmentedOptionClass + " text-xs"}
               >
                 {value === "sheets" ? (
                   <Image src="/google-sheets.png" alt="" width={16} height={16} className="shrink-0" />

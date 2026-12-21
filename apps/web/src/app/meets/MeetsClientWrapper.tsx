@@ -262,9 +262,7 @@ export default function MeetsClientWrapper({
         iconUrl={m.iconUrl}
         eyebrow={kind !== "past" ? <CardEyebrow meet={m} past={kind === "last"} /> : undefined}
         dateLine={
-          kind === "upcoming" ? (
-            dateText.replace(/, \d{4}$/, "")
-          ) : kind === "last" ? (
+          kind === "upcoming" || kind === "last" ? (
             dateText
           ) : (
             <RelativeDateRange startsAt={m.startsAt} endsAt={m.endsAt} timeZone={m.timeZone} />

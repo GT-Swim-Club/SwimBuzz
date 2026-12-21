@@ -77,12 +77,15 @@ export function MeetListThumb({
   iconUrl,
   bannerUrl,
   size = THUMB,
+  sizeClassName,
   label,
 }: {
   iconUrl: string | null
   bannerUrl: string | null
   /** Slot edge in px; defaults to a list row's. */
   size?: number
+  /** Sizes the slot with classes instead (e.g. smaller on phones); `size` is then ignored. */
+  sizeClassName?: string
   /** Accessible name; the thumb is decorative without one. */
   label?: string
 }) {
@@ -99,9 +102,9 @@ export function MeetListThumb({
     }
   }, [iconUrl])
 
-  const slot = "shrink-0 bg-no-repeat"
+  const slot = `shrink-0 bg-no-repeat ${sizeClassName ?? ""}`
   const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true }
-  const dims = { width: size, height: size }
+  const dims = sizeClassName ? {} : { width: size, height: size }
   if (iconUrl) {
     const image = `url(${JSON.stringify(iconUrl)})`
     // Not measured yet: hold the empty slot rather than flash a mis-sized logo.
@@ -110,18 +113,23 @@ export function MeetListThumb({
     if (!b) {
       return <div {...a11y} className={`${slot} bg-contain bg-center`} style={{ ...dims, backgroundImage: image }} />
     }
-    const scale = Math.min(size / b.w, size / b.h)
+    // In fractions of the slot, so the logo fits whatever size the slot renders at.
+    const scale = Math.min(1 / b.w, 1 / b.h)
+    const pct = (n: number) => `${n * 100}%`
     return (
-      <div
-        {...a11y}
-        className={slot}
-        style={{
-          ...dims,
-          backgroundImage: image,
-          backgroundSize: `${b.width * scale}px ${b.height * scale}px`,
-          backgroundPosition: `${(size - b.w * scale) / 2 - b.x * scale}px ${(size - b.h * scale) / 2 - b.y * scale}px`,
-        }}
-      />
+      <div {...a11y} className={`${slot} relative overflow-hidden`} style={dims}>
+        <div
+          className="absolute bg-no-repeat"
+          style={{
+            left: pct((1 - b.w * scale) / 2 - b.x * scale),
+            top: pct((1 - b.h * scale) / 2 - b.y * scale),
+            width: pct(b.width * scale),
+            height: pct(b.height * scale),
+            backgroundImage: image,
+            backgroundSize: "100% 100%",
+          }}
+        />
+      </div>
     )
   }
   return (

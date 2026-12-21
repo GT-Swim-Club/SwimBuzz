@@ -6,7 +6,7 @@ import type { SheetEntry } from "@/lib/meet/meet-sheet-summary"
 import AddToRosterSummaryButton from "./AddToRosterSummaryButton"
 import AddResultButton from "./AddResultButton"
 import AddIndividualEntryButton from "./AddIndividualEntryButton"
-import { MenuItem, menuPanel } from "./MeetMenu"
+import { MenuItem, menuMotion, menuPanel, useMenuPresence } from "./MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 
 const triggerClass = {
@@ -44,6 +44,7 @@ export default function MeetAddMenu({
   variant?: "toolbar" | "ledger"
 }) {
   const [open, setOpen] = useState(false)
+  const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
 
@@ -65,7 +66,7 @@ export default function MeetAddMenu({
       </button>
       {/* Kept mounted while closed so each item's dialog survives the menu closing. */}
       {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
-      <div role="menu" className={`${menuPanel} ${open ? "" : "hidden"}`}>
+      <div role="menu" className={`${menuPanel} ${menuMotion(menu.visible)} ${menu.mounted ? "" : "hidden"}`}>
         <AddToRosterSummaryButton
           meetId={meetId}
           athletes={athletes}

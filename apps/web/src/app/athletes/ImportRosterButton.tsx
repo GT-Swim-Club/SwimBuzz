@@ -215,7 +215,7 @@ export default function ImportRosterButton({
                   setSource(value)
                   setError(null)
                 }}
-                className={segmentedOptionClass(source === value) + " text-xs"}
+                className={segmentedOptionClass + " text-xs"}
               >
                 {adornment === "icon" && (
                   <svg

@@ -46,6 +46,8 @@
     --brand-color-bg-layout: #f5f5f5;
     --brand-color-bg-container: #ffffff;
     --brand-color-bg-elevated: #ffffff;
+    /* Slide-over drawers (header menu, practices list on phones): a step toward the page from elevated. */
+    --brand-color-bg-drawer: #fafafa;
     /* Hover wash for clickable rows/cards on a container background. */
     --brand-color-bg-hover: #f2f2f2;
     /* Stronger hover wash for whole clickable cards (e.g. the relays summary). */
@@ -310,6 +312,7 @@
     --brand-color-bg-layout: #1a1a1a;
     --brand-color-bg-container: #141414;
     --brand-color-bg-elevated: #272727;
+    --brand-color-bg-drawer: #1f1f1f;
     --brand-color-bg-hover: #1c1c1c;
     --brand-color-bg-hover-strong: #222222;
     --brand-color-switch-thumb: #ffffff;

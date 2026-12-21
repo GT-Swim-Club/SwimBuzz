@@ -135,7 +135,7 @@ export async function publishBuilderLineups(
       return {
         ok: false,
         status: 409,
-        error: "Cannot add relay seeds to the roster summary after results have been imported.",
+        error: "Cannot add relay seeds to the team summary after results have been imported.",
       }
     }
   }

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { LedgerIcon } from "@/components/meet/Ledger"
-import { menuPanel } from "@/app/meets/[id]/MeetMenu"
+import { menuMotion, menuPanel, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import ImportRosterButton from "./ImportRosterButton"
 import SyncTimesButton from "./SyncTimesButton"
@@ -30,6 +30,7 @@ const ICON_CLASS = "h-[18px] w-[18px] shrink-0"
 /** Coach "+" menu on the roster: import the roster, times, physicals or concussion tests, or add an athlete. */
 export default function RosterAddMenu({ season }: { season: string }) {
   const [open, setOpen] = useState(false)
+  const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
 
@@ -55,7 +56,7 @@ export default function RosterAddMenu({ season }: { season: string }) {
       {/* Kept mounted while closed so each item's dialog survives the menu closing. */}
       {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
       {/* As wide as its longest item, not the shared menu's 200px minimum. */}
-      <div role="menu" className={`${menuPanel.replace("min-w-[200px]", "w-max")} ${open ? "" : "hidden"}`}>
+      <div role="menu" className={`${menuPanel.replace("min-w-[200px]", "w-max")} ${menuMotion(menu.visible)} ${menu.mounted ? "" : "hidden"}`}>
         <ImportRosterButton
           trigger={(openDialog) => (
             <MenuRow icon={<LedgerIcon name="import" className={ICON_CLASS} />} label="Import roster" onClick={choose(openDialog)} />

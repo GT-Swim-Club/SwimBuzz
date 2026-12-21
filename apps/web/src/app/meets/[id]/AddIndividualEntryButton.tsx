@@ -169,8 +169,8 @@ export default function AddIndividualEntryButton({
           fullWidth
           className="mb-4 rounded-lg border border-border bg-background"
         >
-          <button type="button" onClick={() => setType("individual")} className={segmentedOptionClass(type === "individual")}>Individual</button>
-          <button type="button" onClick={() => setType("relay")} className={segmentedOptionClass(type === "relay")}>Relay</button>
+          <button type="button" onClick={() => setType("individual")} className={segmentedOptionClass}>Individual</button>
+          <button type="button" onClick={() => setType("relay")} className={segmentedOptionClass}>Relay</button>
         </SegmentedToggle>
 
         {type === "individual" ? (

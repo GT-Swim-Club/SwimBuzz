@@ -28,6 +28,7 @@ export default function AthleteSwimsWorkspace({
   relaySplits,
   isCoach,
   isOwnProfile,
+  dob,
   athleteId,
   swimCloudIds,
   timesSyncedAt,
@@ -38,6 +39,8 @@ export default function AthleteSwimsWorkspace({
   relaySplits: AthleteSwim[]
   isCoach: boolean
   isOwnProfile: boolean
+  /** Birth date ("YYYY-MM-DD"), for the History picker's ages by season. */
+  dob: string | null
   athleteId: string
   /** Main SwimCloud profile first, then the second one if any. */
   swimCloudIds: number[]
@@ -220,6 +223,7 @@ export default function AthleteSwimsWorkspace({
               swims={historySwims}
               marks={marks}
               isCoach={isCoach}
+              dob={dob}
               onOpenEvent={openEvent}
               page={historyPage}
               onPageChange={setHistoryPage}

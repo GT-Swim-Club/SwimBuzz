@@ -106,7 +106,7 @@ export default function AddToRosterSummaryButton({
           >
             <option value="">
               {addableAthletes.length === 0
-                ? "Everyone is already on the roster summary"
+                ? "Everyone is already on the team summary"
                 : "Select athlete…"}
             </option>
             {addableAthletes.map((a) => (

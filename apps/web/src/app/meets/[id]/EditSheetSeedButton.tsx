@@ -84,7 +84,7 @@ export default function EditSheetSeedButton({
   }
 
   function handleDelete() {
-    if (!confirm(`Remove ${athleteName}'s ${event } from the roster summary?`)) return
+    if (!confirm(`Remove ${athleteName}'s ${event } from the team summary?`)) return
     setError(null)
     startTransition(async () => {
       try {

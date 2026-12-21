@@ -17,7 +17,7 @@ export default function RemoveRosterOnlyButton({
   const loading = isPending
 
   function handleRemove() {
-    if (!confirm(`Remove ${athleteName } from the roster summary?`)) return
+    if (!confirm(`Remove ${athleteName } from the team summary?`)) return
     startTransition(async () => {
       try {
         await removeRosterOnlyEntry(meetId, athleteId)

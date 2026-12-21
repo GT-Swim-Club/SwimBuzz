@@ -104,7 +104,7 @@ import { EditRelayButton } from "./MeetRelayEditor"
 import MeetAddMenu from "./MeetAddMenu"
 import ShareRosterSummaryButton from "./ShareRosterSummaryButton"
 import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS, type JumpRailItem } from "@/components/ui/JumpRail"
-import { MenuDivider, MenuItem, MenuSubmenu, menuPanel } from "./MeetMenu"
+import { MenuDivider, MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "./MeetMenu"
 import SummaryRow, { EventBadge, SUMMARY_INSET, SummaryRowFold, type RowDisplay, type RowDensity, type RowResult } from "./SummaryRow"
 import type { DetailRound, RemoveTimeAction, SwimDetail } from "./SwimDetailModal"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
@@ -1351,7 +1351,7 @@ function SummaryViewSwitch({
             aria-label={option.label}
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
-            className={"group relative size-7! cursor-pointer " + segmentedIconOptionClass(selected)}
+            className={"group relative size-7! cursor-pointer " + segmentedIconOptionClass}
           >
             <LedgerIcon name={option.icon} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
             <HoverDetail label={option.label} />
@@ -1474,6 +1474,7 @@ export default function MeetSheetSummarySection({
   const [showRound, setShowRound] = useState(true)
   const [showHeatLane, setShowHeatLane] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const settingsMenu = useMenuPresence(settingsOpen)
   /** The settings menu's open flyout, if any. */
   const [submenu, setSubmenu] = useState<SettingsSubmenu | null>(null)
   const submenuProps = (key: SettingsSubmenu) => ({
@@ -2185,10 +2186,10 @@ export default function MeetSheetSummarySection({
             >
               <LedgerIcon name="settings" className="h-[18px] w-[18px] shrink-0" />
             </button>
-            {settingsOpen ? (
+            {settingsMenu.mounted ? (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setSettingsOpen(false)} />
-                <div role="menu" className={menuPanel}>
+                {settingsOpen ? <div className="fixed inset-0 z-40" onClick={() => setSettingsOpen(false)} /> : null}
+                <div role="menu" className={`${menuPanel} ${menuMotion(settingsMenu.visible)}`}>
                   {viewMode === "summary" && viewerAthleteId ? (
                     <MenuItem
                       role="menuitemcheckbox"

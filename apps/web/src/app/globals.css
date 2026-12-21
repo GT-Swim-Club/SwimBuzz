@@ -50,6 +50,7 @@
   --color-background-layout: var(--brand-color-bg-layout);
   --color-background: var(--brand-color-bg-container);
   --color-background-elevated: var(--brand-color-bg-elevated);
+  --color-background-drawer: var(--brand-color-bg-drawer);
   --color-background-hover: var(--brand-color-bg-hover);
   --color-background-hover-strong: var(--brand-color-bg-hover-strong);
   

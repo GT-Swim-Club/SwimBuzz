@@ -29,3 +29,31 @@ export function defaultSeason(seasons: string[]): string | undefined {
   const current = currentSeason()
   return seasons.includes(current) ? current : seasons[0]
 }
+
+/** Whole years old on a calendar day, from a "YYYY-MM-DD" birth date. */
+function ageOn(dob: { y: number; m: number; d: number }, y: number, m: number, d: number): number {
+  return y - dob.y - (m < dob.m || (m === dob.m && d < dob.d) ? 1 : 0)
+}
+
+/**
+ * The ages someone was over a season (1 Sep – 31 Aug) from a "YYYY-MM-DD" birth date: [at the
+ * start, at the end], equal when the birthday falls on the season's first day. Null without a
+ * usable birth date or season.
+ */
+export function seasonAgeRange(dobDayKey: string | null | undefined, season: string): [number, number] | null {
+  const dob = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dobDayKey ?? "")
+  const years = /^(\d{4})-(\d{4})$/.exec(season)
+  if (!dob || !years) return null
+  const birth = { y: Number(dob[1]), m: Number(dob[2]), d: Number(dob[3]) }
+  const start = ageOn(birth, Number(years[1]), 9, 1)
+  const end = ageOn(birth, Number(years[2]), 8, 31)
+  if (end < 0) return null
+  return [Math.max(0, start), end]
+}
+
+/** "Age 19–20", or "Age 20" when the age held all season; null without a birth date. */
+export function formatSeasonAge(dobDayKey: string | null | undefined, season: string): string | null {
+  const range = seasonAgeRange(dobDayKey, season)
+  if (!range) return null
+  return range[0] === range[1] ? `Age ${range[0]}` : `Age ${range[0]}–${range[1]}`
+}

@@ -145,7 +145,7 @@ export default function HighlightListsModal({
               key={l.key}
               type="button"
               onClick={() => onListChange(l.key)}
-              className={segmentedOptionClass(current.key === l.key) + " text-xs"}
+              className={segmentedOptionClass + " text-xs"}
             >
               {l.tab}
             </button>

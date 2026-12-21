@@ -63,6 +63,7 @@ export default function SwimHistory({
   swims,
   marks,
   isCoach,
+  dob,
   onOpenEvent,
   page,
   onPageChange,
@@ -71,6 +72,8 @@ export default function SwimHistory({
   swims: AthleteSwim[]
   marks: SwimMarks
   isCoach: boolean
+  /** Birth date ("YYYY-MM-DD"), for the meet picker's ages by season. */
+  dob: string | null
   /** `splits` opens the event's relay-split view. */
   onOpenEvent: (event: string, course: string, splits?: boolean) => void
   /** 1-based; kept by the parent so returning from an event drill-down keeps the page. */
@@ -106,7 +109,7 @@ export default function SwimHistory({
         <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
           {totalPages > 1 && (
             // Jumps to the page holding the picked meet, in place of paging through them.
-            <HistoryMeetPicker groups={groups} selected={selected} onSelect={jumpToMeet} />
+            <HistoryMeetPicker groups={groups} selected={selected} onSelect={jumpToMeet} dob={dob} />
           )}
           {actions}
         </div>

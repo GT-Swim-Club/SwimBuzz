@@ -236,6 +236,7 @@ export default async function AthletePage({ params }: { params: Promise<{ id: st
         isCoach={isCoach}
         isOwnProfile={isOwnProfile}
         athleteId={athlete.id}
+        dob={athlete.dob ? zonedDayKey(athlete.dob, DEFAULT_TIME_ZONE) : null}
         swimCloudIds={athlete.swimCloudIds}
         timesSyncedAt={athlete.timesSyncedAt?.toISOString() ?? null}
         highlights={

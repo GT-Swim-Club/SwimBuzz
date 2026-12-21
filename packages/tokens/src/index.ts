@@ -48,6 +48,7 @@ export const colors = {
     bgLayout: "#f5f5f5",
     bgContainer: "#ffffff",
     bgElevated: "#ffffff",
+    bgDrawer: "#fafafa",
     /** Hover wash for clickable rows/cards on a container background. */
     bgHover: "#f2f2f2",
     bgHoverStrong: "#f0f0f0",
@@ -134,6 +135,7 @@ export const colors = {
     bgLayout: "#1a1a1a",
     bgContainer: "#141414",
     bgElevated: "#272727",
+    bgDrawer: "#1f1f1f",
     bgHover: "#1c1c1c",
     bgHoverStrong: "#222222",
     switchThumb: "#ffffff",

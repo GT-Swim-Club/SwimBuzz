@@ -150,7 +150,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
               type="button"
               aria-pressed={v.value === view}
               onClick={() => setParam("view", v.value, "records")}
-              className={segmentedOptionClass(v.value === view)}
+              className={segmentedOptionClass}
             >
               {v.label}
             </button>
@@ -170,7 +170,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
                   type="button"
                   aria-pressed={g.value === gender}
                   onClick={() => setParam("gender", g.value, "F")}
-                  className={segmentedOptionClass(g.value === gender)}
+                  className={segmentedOptionClass}
                 >
                   {g.label}
                 </button>
@@ -188,7 +188,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
                   type="button"
                   aria-pressed={m.value === mode}
                   onClick={() => setParam("mode", m.value, "performers")}
-                  className={segmentedOptionClass(m.value === mode)}
+                  className={segmentedOptionClass}
                 >
                   {m.label}
                 </button>

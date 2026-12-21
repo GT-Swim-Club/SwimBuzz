@@ -1,4 +1,4 @@
-import { Fragment, Suspense, type ReactNode } from "react"
+import { Suspense } from "react"
 import { MeetUnofficialProvider, UnofficialMeetBadge } from "@/components/meet/MeetUnofficialContext"
 import FitHeading from "@/components/ui/FitHeading"
 import { prisma } from "@/lib/prisma"
@@ -35,8 +35,8 @@ import { type TravelInfoKind } from "@/components/ui/TravelInfoIcon"
 import { type TravelInfoItem } from "./TravelInfoButtons"
 import MeetCountdown from "@/components/meet/MeetCountdown"
 import MeetHighlightsCarousel from "@/components/meet/MeetHighlightsCarousel"
-import MeetPreSheetsColumn from "./MeetPreSheetsColumn"
 import MeetLedgerLayout from "./MeetLedgerLayout"
+import RosterSummaryPlaceholder from "./RosterSummaryPlaceholder"
 import {
   MeetCompetitionCard,
   MeetPhotosCard,
@@ -364,11 +364,21 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
             fallbackLabel="Meets"
             className="text-sm font-medium text-foreground-tertiary hover:text-foreground"
           />
-          <div className="mt-1 flex items-center gap-4 sm:gap-5">
+          {/* The icon sits beside the name only on phones, with the date and location running the
+              full width underneath; from sm up it stands beside the whole block. A grid, so the
+              details can sit under the icon on phones and beside it from sm without a duplicate. */}
+          <div
+            className={
+              "mt-1 grid items-center gap-x-4 sm:gap-x-5 " +
+              (meet.iconUrl ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]")
+            }
+          >
             {meet.iconUrl && (
-              <MeetListThumb iconUrl={meet.iconUrl} bannerUrl={null} size={80} label={`${meet.name} icon`} />
+              <div className="sm:row-span-2">
+                <MeetListThumb iconUrl={meet.iconUrl} bannerUrl={null} sizeClassName="size-14 sm:size-20" label={`${meet.name} icon`} />
+              </div>
             )}
-            <div className="@container/meet-title min-w-0 flex-1">
+            <div className="min-w-0 sm:self-end">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <FitHeading className="min-w-0 max-w-full text-4xl font-semibold text-foreground sm:text-5xl">
@@ -385,7 +395,13 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
                   />
                 )}
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-lg text-foreground-secondary sm:text-xl">
+            </div>
+            <div
+              className={
+                "mt-1.5 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 self-start text-lg text-foreground-secondary sm:text-xl " +
+                (meet.iconUrl ? "col-span-2 sm:col-span-1 sm:col-start-2" : "")
+              }
+            >
                 <span className="flex items-center gap-1.5">
                   <InfoIcon kind="calendar" className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
                   <RelativeDateRangeTime
@@ -396,18 +412,21 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
                   />
                 </span>
                 {meet.location || meet.school ? (
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="flex flex-wrap items-start gap-x-2 gap-y-1">
                     {meet.location && (
-                      <span className="flex items-center gap-1.5">
-                        <InfoIcon kind="location" className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-                        {meet.location}
+                      // Top-aligned, the icon centered in a one-line-tall box: a location that wraps
+                      // keeps its pin beside the first line rather than between the two.
+                      <span className="flex items-start gap-1.5">
+                        <span className="flex h-[1lh] shrink-0 items-center">
+                          <InfoIcon kind="location" className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                        </span>
+                        <span className="min-w-0">{meet.location}</span>
                       </span>
                     )}
                     {meet.location && meet.school && <span>·</span>}
                     {meet.school && <span>{meet.school}</span>}
                   </span>
                 ) : null}
-              </div>
             </div>
           </div>
         </div>
@@ -569,17 +588,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
     />
   ) : null
 
-  // Before any sheets exist (no roster summary yet): every card stacked in one column.
-  const preSheetsCompetition = renderCompetitionCard()
-  const preSheetsCards: ReactNode[] = [
-    countdownCard && <Fragment key="countdown">{countdownCard}</Fragment>,
-    highlightsCard && <Fragment key="highlights">{highlightsCard}</Fragment>,
-    signupCard && <Fragment key="signup">{signupCard}</Fragment>,
-    preSheetsCompetition && <Fragment key="competition">{preSheetsCompetition}</Fragment>,
-    travelCard && <Fragment key="travel">{travelCard}</Fragment>,
-    photosCard && <Fragment key="photos">{photosCard}</Fragment>,
-  ].filter(Boolean)
-
   return (
     <div className="relative">
       {meet.bannerUrl && (
@@ -589,8 +597,8 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
         <MeetUnofficialProvider unofficial={meet.unofficial} meetName={meet.name}>
         <div className="relative z-10 flex flex-col gap-8">
           <div className="flex flex-col gap-4">{header}</div>
-          {hasRosterSummaryContent ? (
-            <MeetLedgerLayout
+          {/* The same layout before any sheets exist, with an empty box where the roster summary goes. */}
+          <MeetLedgerLayout
               lead={highlightsCard}
               ledger={
                 <>
@@ -602,11 +610,8 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
                 </>
               }
             >
-              {summarySection}
+              {hasRosterSummaryContent ? summarySection : <RosterSummaryPlaceholder />}
             </MeetLedgerLayout>
-          ) : (
-            <MeetPreSheetsColumn>{preSheetsCards}</MeetPreSheetsColumn>
-          )}
         </div>
         </MeetUnofficialProvider>
       </main>

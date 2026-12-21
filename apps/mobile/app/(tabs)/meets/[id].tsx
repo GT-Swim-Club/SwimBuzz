@@ -222,7 +222,8 @@ export default function MeetDetailScreen() {
   const [previewLink, setPreviewLink] = useState<ResourceLink | null>(null)
   // Staff-only forms stay folded until opened, so the roster summary isn't buried under them.
   const [travelOpen, setTravelOpen] = useState(false)
-  // Rarely used meet settings (unofficial, scoring by gender, points by place) under "More Settings".
+  // Rarely used meet settings (unofficial, scoring by gender, points by place) under "More Settings",
+  // folded until opened even when some are set.
   const [moreOpen, setMoreOpen] = useState(false)
 
   const queryClient = useQueryClient()
@@ -243,17 +244,6 @@ export default function MeetDetailScreen() {
 
   const viewer = asRecord(meet?.viewer)
   const isStaff = Boolean(viewer?.isStaff)
-
-  // "More Settings" opens on its own when any of them is set, so nothing set stays hidden;
-  // adjusted during render as the meet loads or changes.
-  const moreSettingsSet = Boolean(
-    meet && (meet.unofficial === true || meet.scoreByGender === true || coerceScoringTable(meet.scoringTable))
-  )
-  const [moreWasSet, setMoreWasSet] = useState(moreSettingsSet)
-  if (moreSettingsSet !== moreWasSet) {
-    setMoreWasSet(moreSettingsSet)
-    if (moreSettingsSet) setMoreOpen(true)
-  }
 
   useEffect(() => {
     if (!meet) return

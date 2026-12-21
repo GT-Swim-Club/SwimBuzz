@@ -61,7 +61,7 @@ export default function TeamScoresModal({
               key={s.key}
               type="button"
               onClick={() => onSectionChange(s.key)}
-              className={segmentedOptionClass(section === s.key) + " text-xs"}
+              className={segmentedOptionClass + " text-xs"}
             >
               {s.label}
             </button>

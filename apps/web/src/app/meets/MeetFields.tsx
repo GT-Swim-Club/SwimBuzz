@@ -892,7 +892,7 @@ export default function MeetFields({
         </div>
       </div>
 
-      <MoreSettings form={form}>
+      <MoreSettings>
         <MeetSwitch
           label="Unofficial Meet"
           info="Times are marked with * and only 25s count toward records."
@@ -923,31 +923,12 @@ export default function MeetFields({
   )
 }
 
-/** Whether any of the rarely used settings under "More Settings" differs from its default. */
-function hasMoreSettings(form: MeetFormState): boolean {
-  return (
-    form.unofficial ||
-    form.scoreByGender ||
-    form.nationals ||
-    Boolean(form.scoringIndividual?.trim()) ||
-    Boolean(form.scoringRelay?.trim())
-  )
-}
-
 /**
- * The settings a meet rarely needs (unofficial, scoring by gender, points by place), folded under
- * a "More Settings" toggle. Starts open when any of them is set — including once a meet's values
- * load after the form opens — so nothing set is ever hidden.
+ * The settings a meet rarely needs (unofficial, scoring by gender, points by place, Nationals),
+ * folded under a "More Settings" toggle, which always starts folded, even when some are set.
  */
-function MoreSettings({ form, children }: { form: MeetFormState; children: ReactNode }) {
-  const anySet = hasMoreSettings(form)
-  const [open, setOpen] = useState(anySet)
-  // Opens when something becomes set (e.g. the meet's scoring loads), adjusting during render.
-  const [wasSet, setWasSet] = useState(anySet)
-  if (anySet !== wasSet) {
-    setWasSet(anySet)
-    if (anySet) setOpen(true)
-  }
+function MoreSettings({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
 
   return (
     <div className="flex flex-col gap-3.5">

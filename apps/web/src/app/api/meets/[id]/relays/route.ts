@@ -207,7 +207,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          "Cannot add relay seeds to the roster summary after results have been imported."},
+          "Cannot add relay seeds to the team summary after results have been imported."},
       { status: 409 }
     )
   }

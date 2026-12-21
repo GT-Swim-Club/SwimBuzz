@@ -31,19 +31,18 @@ export default function RelayPageHeader({
           React warns about a missing key once the RSC lazy reference resolves. */}
       <>{back}</>
       <div className="mt-1 flex items-center gap-4 sm:gap-5">
-        {iconUrl ? <MeetListThumb iconUrl={iconUrl} bannerUrl={null} size={80} label={`${meetName} icon`} /> : null}
-        {/* Phones: name, eyebrow, then the actions on a row of their own, so they never squeeze the
-            name. Wider: the actions sit beside the name. */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-          <FitHeading className="min-w-0 basis-full text-4xl font-semibold text-foreground sm:flex-1 sm:basis-0 sm:text-5xl">
-            {meetName}
-          </FitHeading>
-          <div className="order-1 mt-1.5 flex min-w-0 basis-full flex-wrap items-center gap-x-2.5 gap-y-1 sm:order-2">
-            {eyebrow}
+        {iconUrl ? <MeetListThumb iconUrl={iconUrl} bannerUrl={null} sizeClassName="size-14 sm:size-20" label={`${meetName} icon`} /> : null}
+        {/* Like the meet page: the icon actions beside the name (which shrinks to fit them), the
+            eyebrow underneath — not the actions on a row of their own, which left the icon centered
+            beside a four-row stack on phones. */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-3">
+            <FitHeading className="min-w-0 flex-1 text-4xl font-semibold text-foreground sm:text-5xl">
+              {meetName}
+            </FitHeading>
+            {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
           </div>
-          {actions ? (
-            <div className="order-2 mt-2.5 flex shrink-0 items-center gap-2 sm:order-1 sm:mt-0">{actions}</div>
-          ) : null}
+          <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">{eyebrow}</div>
         </div>
       </div>
     </header>

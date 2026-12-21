@@ -41,7 +41,7 @@ export async function POST(
   if (!meet) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
   const request = parseRosterSummaryPdfRequest(await req.json().catch(() => null))
-  if (!request) return NextResponse.json({ error: "Invalid roster summary" }, { status: 400 })
+  if (!request) return NextResponse.json({ error: "Invalid team summary" }, { status: 400 })
 
   // The order of events the client asked for, narrowed to the session its view is filtered to,
   // with each event's heat count from the heat sheets.

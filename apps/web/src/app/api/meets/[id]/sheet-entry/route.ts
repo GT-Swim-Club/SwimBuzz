@@ -80,7 +80,7 @@ export async function POST(
       gender: athlete.gender === "F" ? "F" : athlete.gender === "M" ? "M" : null})
     if (conflict) {
       return NextResponse.json(
-        { error: "Athlete is already on the roster summary" },
+        { error: "Athlete is already on the team summary" },
         { status: 409 }
       )
     }
@@ -147,7 +147,7 @@ export async function POST(
 
   if (conflict) {
     return NextResponse.json(
-      { error: "Athlete already has that event on the roster summary." },
+      { error: "Athlete already has that event on the team summary." },
       { status: 409 }
     )
   }
@@ -232,7 +232,7 @@ export async function PATCH(
   }
   if (conflict) {
     return NextResponse.json(
-      { error: "Athlete already has that event on the roster summary." },
+      { error: "Athlete already has that event on the team summary." },
       { status: 409 }
     )
   }
@@ -276,7 +276,7 @@ export async function DELETE(
       athleteId
     )
     if (!found) {
-      return NextResponse.json({ error: "Athlete not found on roster summary" }, { status: 404 })
+      return NextResponse.json({ error: "Athlete not found on team summary" }, { status: 404 })
     }
 
     await prisma.meet.update({

@@ -52,7 +52,7 @@ export default function AppearanceSettings() {
               aria-label={option.label}
               disabled={!mounted}
               onClick={() => setTheme(option.value)}
-              className={"group relative " + segmentedIconOptionClass(isSelected)}
+              className={"group relative " + segmentedIconOptionClass}
             >
               <AppIcon name={option.icon} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
               <HoverDetail label={option.label} />

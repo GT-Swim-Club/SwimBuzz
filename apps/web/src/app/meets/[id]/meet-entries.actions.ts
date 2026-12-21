@@ -101,7 +101,7 @@ export async function addIndividualSheetEntry(meetId: string, input: AddIndividu
     seedTime: seedNormalized,
     eventOptions})
 
-  if (conflict) throw new Error("Athlete already has that event on the roster summary.")
+  if (conflict) throw new Error("Athlete already has that event on the team summary.")
 
   await prisma.meet.update({
     where: { id: meetId },
@@ -246,7 +246,7 @@ export async function upsertRelayEntry(meetId: string, input: UpsertRelayEntryIn
       relayResults: existing}) &&
     (!existingEntry || !existingEntry.manual)
   ) {
-    throw new Error("Cannot add relay seeds to the roster summary after results have been imported.")
+    throw new Error("Cannot add relay seeds to the team summary after results have been imported.")
   }
 
   if (existingEntry && !rosterOnly) {
@@ -411,7 +411,7 @@ export async function editSheetSeed(meetId: string, input: EditSheetSeedInput) {
     throw new Error("That roster entry was not found (imported sheet rows cannot be edited).")
   }
   if (conflict) {
-    throw new Error("Athlete already has that event on the roster summary.")
+    throw new Error("Athlete already has that event on the team summary.")
   }
 
   await prisma.meet.update({
@@ -480,7 +480,7 @@ export async function addRosterOnlyEntry(meetId: string, athleteId: string) {
     athleteId,
     athleteName: `${athlete.lastName}, ${athlete.firstName}`,
     gender: athlete.gender === "F" ? "F" : athlete.gender === "M" ? "M" : null})
-  if (conflict) throw new Error("Athlete is already on the roster summary")
+  if (conflict) throw new Error("Athlete is already on the team summary")
 
   await prisma.meet.update({
     where: { id: meetId },
@@ -505,7 +505,7 @@ export async function removeRosterOnlyEntry(meetId: string, athleteId: string) {
 
   const existing = isSheetSummary(meet.entriesSheetSummary) ? meet.entriesSheetSummary : null
   const { summary, found } = deleteRosterOnlySheetEntry(existing, meet.course, athleteId)
-  if (!found) throw new Error("Athlete not found on roster summary")
+  if (!found) throw new Error("Athlete not found on team summary")
 
   await prisma.meet.update({
     where: { id: meetId },

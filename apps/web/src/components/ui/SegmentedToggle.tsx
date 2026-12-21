@@ -99,10 +99,14 @@ export function SegmentedToggle({
         <div
           key={index}
           data-segment
+          // Whether the pill sits on this option, which the option classes below color from. It
+          // flips on pointer-down with the pill, so a slow re-render after the click (list → gallery)
+          // doesn't leave the pill on one option and the gold text on the other.
+          data-on={index === visualIndex ? "true" : "false"}
           className={
             fullWidth
-              ? "relative z-10 flex min-w-0 flex-1 items-center justify-center"
-              : "relative z-10 flex items-center justify-center"
+              ? "group/segment relative z-10 flex min-w-0 flex-1 items-center justify-center"
+              : "group/segment relative z-10 flex items-center justify-center"
           }
           onPointerDown={() => {
             setAnimate(true)
@@ -116,12 +120,17 @@ export function SegmentedToggle({
   )
 }
 
+/**
+ * An option's text color follows the pill (its segment's `data-on`), not the caller's selected
+ * state, so it turns gold the moment the pill starts moving rather than once the choice has rendered.
+ */
+const segmentedOptionColorClass =
+  "transition-colors duration-200 text-foreground-secondary group-data-[on=true]/segment:text-accent group-data-[on=false]/segment:hover:text-foreground"
+
 // py-2 makes a text toggle 36px tall (its track adds 2px a side and a border) where nothing sets its height.
-export const segmentedOptionClass = (active: boolean) =>
-  "relative z-10 flex h-full w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium leading-none transition-colors duration-200 " +
-  (active
-    ? "text-accent"
-    : "text-foreground-secondary hover:text-foreground")
+export const segmentedOptionClass =
+  "relative z-10 flex h-full w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium leading-none " +
+  segmentedOptionColorClass
 
 /**
  * An icon toggle's icon: the usual 16px, drawn a touch heavier so it reads as strongly as a text
@@ -130,8 +139,6 @@ export const segmentedOptionClass = (active: boolean) =>
 export const segmentedIconClass = "h-4 w-4 shrink-0"
 export const segmentedIconStroke = 2.25
 
-export const segmentedIconOptionClass = (active: boolean) =>
-  "relative z-10 flex size-8 items-center justify-center rounded-md leading-none [&_svg]:block transition-colors duration-200 " +
-  (active
-    ? "text-accent"
-    : "text-foreground-secondary hover:text-foreground")
+export const segmentedIconOptionClass =
+  "relative z-10 flex size-8 items-center justify-center rounded-md leading-none [&_svg]:block " +
+  segmentedOptionColorClass

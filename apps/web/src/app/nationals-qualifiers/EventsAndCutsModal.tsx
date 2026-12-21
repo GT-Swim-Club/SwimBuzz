@@ -276,7 +276,7 @@ export default function EventsAndCutsModal({ data }: { data: EventsAndCuts }) {
                 type="button"
                 aria-pressed={value === gender}
                 onClick={() => setGender(value)}
-                className={segmentedOptionClass(value === gender)}
+                className={segmentedOptionClass}
               >
                 {text}
               </button>
