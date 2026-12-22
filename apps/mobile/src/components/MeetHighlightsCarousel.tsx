@@ -514,6 +514,9 @@ export function MeetHighlightsCarousel({
   const [listTeam, setListTeam] = useState<string | undefined>(undefined)
   const lists = listsFor(listTeam)
   const scrollRef = useRef<RNScrollView>(null)
+  // Where a dot or autoplay is scrolling to: the dots hold on it rather than stepping back through
+  // every page a wrap-around passes. A finger on the carousel hands control back to the swipe.
+  const targetRef = useRef<number | null>(null)
   const [width, setWidth] = useState(0)
   const [index, setIndex] = useState(0)
   const [reduced, setReduced] = useState(false)
@@ -539,6 +542,7 @@ export function MeetHighlightsCarousel({
     (next: number) => {
       if (!width || pageCount === 0) return
       const target = (next + pageCount) % pageCount
+      targetRef.current = target
       scrollRef.current?.scrollTo({ x: target * width, animated: !reduced })
       setIndex(target)
     },
@@ -553,8 +557,22 @@ export function MeetHighlightsCarousel({
 
   if (pageCount === 0) return null
 
+  const pageAt = (x: number) => Math.min(pageCount - 1, Math.max(0, Math.round(x / width)))
+  // The dots follow a swipe live: the page more than half in view is the current one.
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!width) return
+    const x = e.nativeEvent.contentOffset.x
+    const target = targetRef.current
+    if (target != null) {
+      // A programmatic scroll (which may not report a momentum end) holds until it arrives.
+      if (Math.abs(x - target * width) < 1) targetRef.current = null
+      return
+    }
+    setIndex(pageAt(x))
+  }
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width) setIndex(Math.round(e.nativeEvent.contentOffset.x / width))
+    targetRef.current = null
+    if (width) setIndex(pageAt(e.nativeEvent.contentOffset.x))
   }
 
   const dots =
@@ -617,7 +635,12 @@ export function MeetHighlightsCarousel({
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
-          onScrollBeginDrag={() => setStopped(true)}
+          onScrollBeginDrag={() => {
+            targetRef.current = null
+            setStopped(true)
+          }}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           onMomentumScrollEnd={onScrollEnd}
         >
           {width

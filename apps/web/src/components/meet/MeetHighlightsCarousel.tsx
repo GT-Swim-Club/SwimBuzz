@@ -124,6 +124,9 @@ export default function MeetHighlightsCarousel({
   const indexRef = useRef(0)
   const trackRef = useRef<HTMLDivElement>(null)
   const settleRef = useRef<number | null>(null)
+  // Where an arrow, dot or autoplay is scrolling to: the dots hold on it rather than stepping back
+  // through every page a wrap-around passes. A finger on the track hands control back to the swipe.
+  const targetRef = useRef<number | null>(null)
   const pageCount = pages.length
   const popupOpen = scoresSection != null || openList != null
   // The dots sit by the label while they fit; in a narrow card they move under the tiles so the
@@ -167,6 +170,7 @@ export default function MeetHighlightsCarousel({
       const target = (next + pageCount) % pageCount
       const track = trackRef.current
       if (track) track.scrollTo({ left: target * track.clientWidth, behavior: reduced ? "auto" : "smooth" })
+      targetRef.current = target
       indexRef.current = target
       setIndex(target)
     },
@@ -192,13 +196,24 @@ export default function MeetHighlightsCarousel({
     scrollToPage(next)
   }
 
-  // The page follows the track once a swipe (or a programmatic scroll) settles on one.
+  // The dots follow a swipe live: the page more than half in view is the current one. Once the
+  // track settles, that's confirmed (and a programmatic scroll's hold is released).
+  const nearestPage = (track: HTMLDivElement) =>
+    Math.min(pageCount - 1, Math.max(0, Math.round(track.scrollLeft / track.clientWidth)))
   const onTrackScroll = () => {
+    const track = trackRef.current
+    if (!track || track.clientWidth === 0) return
+    if (targetRef.current == null) {
+      const live = nearestPage(track)
+      if (live !== indexRef.current) {
+        indexRef.current = live
+        setIndex(live)
+      }
+    }
     if (settleRef.current != null) window.clearTimeout(settleRef.current)
     settleRef.current = window.setTimeout(() => {
-      const track = trackRef.current
-      if (!track || track.clientWidth === 0) return
-      const settled = Math.min(pageCount - 1, Math.max(0, Math.round(track.scrollLeft / track.clientWidth)))
+      targetRef.current = null
+      const settled = nearestPage(track)
       indexRef.current = settled
       setIndex(settled)
     }, 120)
@@ -270,9 +285,15 @@ export default function MeetHighlightsCarousel({
         <div
           ref={trackRef}
           onScroll={onTrackScroll}
-          onTouchStart={() => setStopped(true)}
+          onTouchStart={() => {
+            targetRef.current = null
+            setStopped(true)
+          }}
           onWheel={(e) => {
-            if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) setStopped(true)
+            if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+              targetRef.current = null
+              setStopped(true)
+            }
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft" || e.key === "ArrowRight") setStopped(true)

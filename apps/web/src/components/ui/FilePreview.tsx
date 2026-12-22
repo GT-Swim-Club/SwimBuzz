@@ -368,6 +368,11 @@ export function FilePreviewDialog({
   const [pdfFailed, setPdfFailed] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [printing, setPrinting] = useState(false)
+  // Full screen on a phone: a tap on the document hides the header so the file fills the screen,
+  // as phone PDF viewers do; another tap brings it back.
+  const [fullScreen, setFullScreen] = useState(false)
+  const tapRef = useRef<{ x: number; y: number; at: number } | null>(null)
+  const lastTouchAtRef = useRef(0)
   const printFrameRef = useRef<HTMLIFrameElement | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
@@ -400,6 +405,7 @@ export function FilePreviewDialog({
       setPageWidthAt100Percent(null)
       setManualZoomPercent(null)
       setPdfFailed(false)
+      setFullScreen(false)
     }
   }
 
@@ -432,6 +438,15 @@ export function FilePreviewDialog({
   }, [open])
 
   useEscapeToClose(open, onClose)
+
+  // The header (h-14) leaves or comes back above the document: lay that out at once, then scroll
+  // by its height so the page being read stays where it was on screen instead of jumping.
+  const toggleFullScreen = () => {
+    const next = !fullScreen
+    flushSync(() => setFullScreen(next))
+    const container = scrollContainerRef.current
+    if (container) container.scrollTop += next ? -56 : 56
+  }
 
   // The print iframe has to outlive the print() call (removing it cancels the print in some
   // browsers), so it stays until the next print or until the preview closes.
@@ -817,7 +832,11 @@ export function FilePreviewDialog({
       aria-modal="true"
       aria-label={`${headerTitle} preview`}
     >
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 sm:px-4">
+      <header
+        className={`flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 sm:px-4 ${
+          fullScreen ? "hidden" : ""
+        }`}
+      >
         <IconButton label="Close preview" hoverLabel="Close (Esc)" onClick={onClose}>
           <CloseIcon />
         </IconButton>
@@ -889,7 +908,33 @@ export function FilePreviewDialog({
       <main
         ref={scrollContainerRef}
         onClick={(event) => {
+          // A click on the backdrop closes the preview; a tap there toggles full screen instead
+          // (below), so ignore the click a touch sends after it.
+          if (Date.now() - lastTouchAtRef.current < 800) return
           if (event.target === event.currentTarget) onClose()
+        }}
+        // A quick one-finger tap (not a scroll, a pinch or a press on a link) toggles full screen.
+        onTouchStart={(event) => {
+          lastTouchAtRef.current = Date.now()
+          const touch = event.touches[0]
+          tapRef.current =
+            event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null
+        }}
+        onTouchMove={(event) => {
+          const tap = tapRef.current
+          const touch = event.touches[0]
+          if (tap && touch && Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) > 10) tapRef.current = null
+        }}
+        onTouchEnd={(event) => {
+          lastTouchAtRef.current = Date.now()
+          const tap = tapRef.current
+          tapRef.current = null
+          if (!tap || event.touches.length > 0 || Date.now() - tap.at > 300) return
+          if ((event.target as Element).closest("a, button, input")) return
+          toggleFullScreen()
+        }}
+        onTouchCancel={() => {
+          tapRef.current = null
         }}
         className={`flex min-h-0 flex-1 items-start justify-center-safe overflow-auto bg-transparent p-4 sm:p-8 ${
           showingPdf ? "touch-pan-x touch-pan-y [scrollbar-gutter:stable]" : ""

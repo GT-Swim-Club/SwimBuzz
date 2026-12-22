@@ -148,15 +148,15 @@ export function MeetListSkeleton({
 
 /**
  * Mirrors MeetsClientWrapper in the viewer's last-used layout. Gallery: the
- * current season's upcoming row of two over its past-meet row of two, then a
- * full "Past seasons" row. List: the same two sections as tables.
+ * current season's upcoming row of two over its past-meet row of two, then the
+ * previous season's full row. List: the same two sections as tables.
  */
 export default function MeetsListSkeleton({ layout = "list" }: { layout?: ListLayout }) {
   if (layout === "list") {
     return (
       <div className="flex flex-col gap-8">
         <MeetListSkeleton heading="w-24" rows={4} />
-        <MeetListSkeleton heading="w-28" rows={4} />
+        <MeetListSkeleton heading="w-16" rows={4} />
       </div>
     )
   }
@@ -174,7 +174,7 @@ export default function MeetsListSkeleton({ layout = "list" }: { layout?: ListLa
         </div>
       </section>
       <section className="flex flex-col gap-3">
-        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-4 w-16" />
         <div className="grid aspect-[32/9] grid-cols-2 gap-4 max-sm:aspect-auto max-sm:grid-cols-1 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
           {pastCards.map((c, i) => (
             <MeetCardSkeleton key={i} stacked title={c.title} className={c.className} />

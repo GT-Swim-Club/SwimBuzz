@@ -1,6 +1,5 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
 import { UnofficialMeetBadge } from "@/components/meet/MeetUnofficialContext"
 import { currentSeason, formatMeetDateRange, formatSeasonLabel } from "@swimbuzz/shared"
 import { RelativeDateRange, eventDaysAhead, useTodayKey, wholeWeeks } from "@/components/ui/RelativeDate"
@@ -129,32 +128,6 @@ type CardKind = "upcoming" | "past" | "last"
 
 const sectionHeadingClass = "text-sm font-medium uppercase tracking-wide text-foreground-secondary"
 
-/** Past seasons dropdown beside the heading, newest first; reads like the heading's text with a chevron. */
-function PastSeasonSelect({
-  seasons,
-  value,
-  onChange,
-}: {
-  seasons: string[]
-  value: string
-  onChange: (season: string) => void
-}) {
-  return (
-    // globals.css draws every native select's chevron (and its right padding).
-    <select
-      aria-label="Past season"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-7 cursor-pointer rounded-md bg-transparent pl-2 text-sm tabular-nums text-foreground-secondary transition-colors hover:bg-fill hover:text-foreground pointer-coarse:h-9"
-    >
-      {seasons.map((season) => (
-        <option key={season} value={season}>
-          {formatSeasonLabel(season)}
-        </option>
-      ))}
-    </select>
-  )
-}
 /**
  * The hover wash is a gradient layer, not a background color, so it lands on
  * top of the glass fill a card gives its actions when it pins them top right.
@@ -180,7 +153,6 @@ export default function MeetsClientWrapper({
 }) {
   const filters = useMeetsFilters()
   const { layout } = useListLayout()
-  const [pastSeason, setPastSeason] = useState<string | null>(null)
   const scope =
     (filters.scope === "mine" && canScope) || (filters.scope === "no-results" && isCoach) ? filters.scope : "all"
   const pool =
@@ -203,14 +175,12 @@ export default function MeetsClientWrapper({
   const headlineSeason = currentSeason()
   const seasonPast = pastInView.filter((m) => m.season === headlineSeason)
   const olderPast = pastInView.filter((m) => m.season !== headlineSeason)
-  // Past seasons show one season at a time, newest first, picked from the section heading's dropdown
-  // (except under No results, which lists them all).
+  // Every past season gets its own section, newest first — no season filter, so a search finds
+  // meets from any season, grouped under the season they're in.
   const pastSeasons = [...new Set(olderPast.map((m) => m.season))].sort().reverse()
-  const pageSeason = pastSeason && pastSeasons.includes(pastSeason) ? pastSeason : pastSeasons[0]
   const sections: {
     key: string
     label: string
-    aside?: ReactNode
     groups: { kind: CardKind; items: MeetListItem[] }[]
   }[] = [
     { key: "last", label: "Last meet", groups: [{ kind: "last" as const, items: lastMeet ? [lastMeet] : [] }] },
@@ -222,31 +192,11 @@ export default function MeetsClientWrapper({
         { kind: "past" as const, items: seasonPast },
       ],
     },
-    // No results lists every past season at once (one section each) so nothing
-    // waiting on an import hides behind the season dropdown.
-    ...(scope === "no-results"
-      ? pastSeasons.map((season) => ({
-          key: `past-${season}`,
-          label: formatSeasonLabel(season),
-          aside: undefined,
-          groups: [{ kind: "past" as const, items: olderPast.filter((m) => m.season === season) }],
-        }))
-      : []),
-    {
-      key: "past",
-      // With one past season the heading names it; with more, the dropdown beside it does.
-      label: pageSeason && pastSeasons.length === 1 ? `Past seasons · ${formatSeasonLabel(pageSeason)}` : "Past seasons",
-      aside:
-        pageSeason && pastSeasons.length > 1 ? (
-          <PastSeasonSelect seasons={pastSeasons} value={pageSeason} onChange={setPastSeason} />
-        ) : undefined,
-      groups: [
-        {
-          kind: "past" as const,
-          items: scope === "no-results" ? [] : olderPast.filter((m) => m.season === pageSeason),
-        },
-      ],
-    },
+    ...pastSeasons.map((season) => ({
+      key: `past-${season}`,
+      label: formatSeasonLabel(season),
+      groups: [{ kind: "past" as const, items: olderPast.filter((m) => m.season === season) }],
+    })),
   ]
     .map((s) => ({ ...s, groups: s.groups.filter((g) => g.items.length > 0) }))
     .filter((s) => s.groups.length > 0)
@@ -328,15 +278,7 @@ export default function MeetsClientWrapper({
     <div className="flex flex-col gap-8">
       {sections.map((s) => (
         <section key={s.key} className="flex flex-col gap-3">
-          {s.aside ? (
-            // The dropdown is taller than the heading; -my keeps the gap to the list the same.
-            <div className="-my-1 flex items-center gap-3">
-              <h2 className={sectionHeadingClass}>{s.label}</h2>
-              {s.aside}
-            </div>
-          ) : (
-            <h2 className={sectionHeadingClass}>{s.label}</h2>
-          )}
+          <h2 className={sectionHeadingClass}>{s.label}</h2>
           {layout === "list" ? (
             <MeetListTable
               rows={s.groups.flatMap((g) => g.items.map(listRow))}

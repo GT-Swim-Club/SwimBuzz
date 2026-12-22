@@ -7,17 +7,17 @@ import {
 } from "react-native"
 import { useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
+import type { MeetSummary } from "@swimbuzz/shared"
 import { formatFullDate, formatMeetDateRange, formatSeasonLabel, isStaffRole, zonedDayKey } from "@swimbuzz/shared"
 import {
   Button,
   CardSkeleton,
-  Chip,
   EmptyState,
   FlatList,
   ListRow,
   ListRowSkeleton,
   Screen,
-  Section,
+  SectionHeader,
   TextField,
   usePalette,
 } from "@swimbuzz/ui"
@@ -40,7 +40,6 @@ export default function MeetsScreen() {
   const c = usePalette()
   const tabBarPad = useTabBarScrollPadding()
   const gallery = galleryView === "gallery"
-  const [seasonState, setSeasonState] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   const [showDeleted, setShowDeleted] = useState(false)
 
@@ -52,40 +51,40 @@ export default function MeetsScreen() {
     refetch: refetchMeets,
   } = useQuery({ queryKey: ["meets"], queryFn: () => api.listMeets() })
 
-  const { data: seasonList = [], refetch: refetchSeasons } = useQuery({
-    queryKey: ["seasons"],
-    queryFn: () => api.listSeasons(),
-  })
-
-  const seasons = useMemo(() => {
-    const fromMeets = Array.from(
-      new Set(meets.map((m) => m.season).filter(Boolean))
-    ).sort((a, b) => b.localeCompare(a))
-    return seasonList.length > 0
-      ? Array.from(new Set([...seasonList, ...fromMeets])).sort((a, b) =>
-          b.localeCompare(a)
-        )
-      : fromMeets
-  }, [meets, seasonList])
-
-  // Falls back to "All" once the selected season drops out of the list,
-  // instead of tracking that reset in an effect.
-  const season = seasonState && seasons.includes(seasonState) ? seasonState : null
-
   const isFetching = meetsFetching
   const onRefresh = () => {
     void refetchMeets()
-    void refetchSeasons()
   }
 
-  const filtered = useMemo(() => {
+  // Search covers every season, as on the web; the list reads newest season first, one heading per
+  // season. In gallery view each row holds two tiles so a heading always spans the full width.
+  const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return meets.filter((meet) => {
-      if (season && meet.season !== season) return false
-      if (q && !meet.name.toLowerCase().includes(q)) return false
-      return true
+    const bySeason = new Map<string, MeetSummary[]>()
+    for (const meet of meets) {
+      if (q && !meet.name.toLowerCase().includes(q)) continue
+      const key = meet.season || ""
+      const group = bySeason.get(key)
+      if (group) group.push(meet)
+      else bySeason.set(key, [meet])
+    }
+    const seasonKeys = Array.from(bySeason.keys()).sort((a, b) => {
+      if (!a) return 1
+      if (!b) return -1
+      return b.localeCompare(a)
     })
-  }, [meets, query, season])
+    const perRow = gallery ? 2 : 1
+    const out: MeetListRow[] = []
+    for (const key of seasonKeys) {
+      const group = bySeason.get(key) ?? []
+      out.push({ kind: "header", key: `season-${key}`, label: key ? formatSeasonLabel(key) : "Other" })
+      for (let i = 0; i < group.length; i += perRow) {
+        const slice = group.slice(i, i + perRow)
+        out.push({ kind: "meets", key: slice.map((m) => m.id).join("+"), meets: slice })
+      }
+    }
+    return out
+  }, [meets, query, gallery])
 
   if (showDeleted && isStaff) {
     return (
@@ -149,25 +148,6 @@ export default function MeetsScreen() {
           <GalleryViewToggle value={galleryView} onChange={setGalleryView} />
         </View>
       </View>
-      {seasons.length > 0 ? (
-        <Section title="Season">
-          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-            <Chip
-              label="All"
-              selected={season == null}
-              onPress={() => setSeasonState(null)}
-            />
-            {seasons.map((s) => (
-              <Chip
-                key={s}
-                label={formatSeasonLabel(s)}
-                selected={season === s}
-                onPress={() => setSeasonState(s)}
-              />
-            ))}
-          </View>
-        </Section>
-      ) : null}
       {isPending ? (
         gallery ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
@@ -187,9 +167,8 @@ export default function MeetsScreen() {
       ) : (
         <FlatList
           key={gallery ? "gallery" : "list"}
-          data={filtered}
-          keyExtractor={(item) => item.id}
-          numColumns={gallery ? 2 : 1}
+          data={rows}
+          keyExtractor={(row) => row.key}
           contentContainerStyle={{ paddingBottom: tabBarPad }}
           refreshControl={
             <RefreshControl refreshing={isFetching} onRefresh={onRefresh} />
@@ -206,50 +185,66 @@ export default function MeetsScreen() {
               body={error instanceof Error ? error.message : undefined}
             />
           }
-          renderItem={({ item }) => {
-            const absoluteRange = formatMeetDateRange(item.startsAt, item.endsAt, item.timeZone)
-            // Only a single-day meet collapses to "Today" — a multi-day range always
-            // stays absolute, since a relative label would silently drop the end date.
-            const singleDay =
-              !item.endsAt || zonedDayKey(item.startsAt, item.timeZone) === zonedDayKey(item.endsAt, item.timeZone)
-            const dateSegment = (style: { fontSize: number; color: string }) =>
-              singleDay ? (
-                <RelativeDateText
-                  value={item.startsAt}
-                  kind="event"
-                  timeZone={item.timeZone}
-                  absolute={formatFullDate(item.startsAt, item.timeZone)}
-                  style={style}
-                />
-              ) : (
-                absoluteRange
+          renderItem={({ item: row, index }) => {
+            if (row.kind === "header") {
+              return (
+                <View style={{ marginTop: index === 0 ? 0 : spacing.md }}>
+                  <SectionHeader title={row.label} />
+                </View>
               )
-            return gallery ? (
-              <GalleryTile
-                title={item.name}
-                subtitleSegments={[
-                  dateSegment({ fontSize: 12, color: c.textSecondary }),
-                  item.location,
-                  item.course,
-                  formatSeasonLabel(item.season),
-                ]}
-                onPress={() => router.push(`/meets/${item.id}`)}
-              />
-            ) : (
-              <ListRow
-                title={item.name}
-                subtitleSegments={[
-                  dateSegment({ fontSize: 13, color: c.textSecondary }),
-                  item.location,
-                  item.course,
-                  formatSeasonLabel(item.season),
-                ]}
-                onPress={() => router.push(`/meets/${item.id}`)}
-              />
+            }
+            if (!gallery) return <MeetRow meet={row.meets[0]} gallery={false} />
+            return (
+              <View style={{ flexDirection: "row" }}>
+                {row.meets.map((meet) => (
+                  <MeetRow key={meet.id} meet={meet} gallery />
+                ))}
+                {/* An odd last tile keeps half the width instead of stretching across the row. */}
+                {row.meets.length === 1 ? <View style={{ flex: 1, marginHorizontal: spacing.xxs }} /> : null}
+              </View>
             )
           }}
         />
       )}
     </Screen>
+  )
+}
+
+type MeetListRow =
+  | { kind: "header"; key: string; label: string }
+  | { kind: "meets"; key: string; meets: MeetSummary[] }
+
+function MeetRow({ meet: item, gallery }: { meet: MeetSummary; gallery: boolean }) {
+  const router = useRouter()
+  const c = usePalette()
+  const absoluteRange = formatMeetDateRange(item.startsAt, item.endsAt, item.timeZone)
+  // Only a single-day meet collapses to "Today" — a multi-day range always
+  // stays absolute, since a relative label would silently drop the end date.
+  const singleDay =
+    !item.endsAt || zonedDayKey(item.startsAt, item.timeZone) === zonedDayKey(item.endsAt, item.timeZone)
+  const dateSegment = (style: { fontSize: number; color: string }) =>
+    singleDay ? (
+      <RelativeDateText
+        value={item.startsAt}
+        kind="event"
+        timeZone={item.timeZone}
+        absolute={formatFullDate(item.startsAt, item.timeZone)}
+        style={style}
+      />
+    ) : (
+      absoluteRange
+    )
+  return gallery ? (
+    <GalleryTile
+      title={item.name}
+      subtitleSegments={[dateSegment({ fontSize: 12, color: c.textSecondary }), item.location, item.course]}
+      onPress={() => router.push(`/meets/${item.id}`)}
+    />
+  ) : (
+    <ListRow
+      title={item.name}
+      subtitleSegments={[dateSegment({ fontSize: 13, color: c.textSecondary }), item.location, item.course]}
+      onPress={() => router.push(`/meets/${item.id}`)}
+    />
   )
 }
