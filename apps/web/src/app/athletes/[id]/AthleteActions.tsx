@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
+import { DialogActions, Field, FieldRow, fieldInputClass, FormError, SelectField } from "@/components/ui/FormFields"
 import ActionIcon from "@/components/ui/ActionIcon"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
@@ -11,7 +12,7 @@ import SwimCloudIdsInput, { useSwimCloudIdsField } from "@/components/athlete/Sw
 import { updateAthlete, deleteAthlete, removeAthleteFromSeasons } from "./athlete.actions"
 import { athletePath } from "@/lib/slug"
 import { buildFullPath, carryBackTarget } from "@/lib/navigation-history"
-import { CCS_ID_ERROR, CCS_ID_LENGTH, formatSeasonLabel, isCcsId } from "@swimbuzz/shared"
+import { CCS_ID_ERROR, CCS_ID_LENGTH, athleteSeasonInView, currentSeason, formatSeasonLabel, isCcsId } from "@swimbuzz/shared"
 import { dangerButtonClass } from "@/components/ui/pill-styles"
 
 type AthleteActionsProps = {
@@ -35,6 +36,11 @@ type AthleteActionsProps = {
 
 const GTID_LENGTH = 9
 const GTID_ERROR = "GTID must be 9 digits starting with 90"
+
+const GENDER_CHOICES = [
+  { value: "F", label: "Women" },
+  { value: "M", label: "Men" },
+] as const
 
 export default function AthleteActions({
   athleteId,
@@ -69,6 +75,8 @@ export default function AthleteActions({
     dob: dob ?? "",
   })
   const [years, setYears] = useState<Record<string, string>>(yearBySeason)
+  /** "More" at the bottom of the form: fields rarely needed. Always starts folded. */
+  const [moreOpen, setMoreOpen] = useState(false)
   const swimCloud = useSwimCloudIdsField(swimCloudIds)
 
   function openEdit() {
@@ -84,6 +92,7 @@ export default function AthleteActions({
     })
     swimCloud.reset(swimCloudIds)
     setYears(yearBySeason)
+    setMoreOpen(false)
     setError(null)
     setEditing(true)
   }
@@ -127,6 +136,8 @@ export default function AthleteActions({
   const multiSeason = seasons.length > 1
   // "2025-2026" labels sort chronologically as strings; newest first.
   const seasonsDesc = [...seasons].sort().reverse()
+  const mainSeason = athleteSeasonInView(seasons)
+  const otherSeasons = seasonsDesc.filter((season) => season !== mainSeason)
   const removingAll = removing.size === seasons.length
 
   function openDelete() {
@@ -170,6 +181,21 @@ export default function AthleteActions({
     })
   }
 
+  const yearField = (season: string, label: string) => (
+    <Field key={season} label={label} htmlFor={`edit-year-${season}`}>
+      <input
+        id={`edit-year-${season}`}
+        type="text"
+        autoComplete="off"
+        maxLength={40}
+        placeholder="2, SO, Masters"
+        value={years[season] ?? ""}
+        onChange={(e) => setYears((y) => ({ ...y, [season]: e.target.value }))}
+        className={fieldInputClass}
+      />
+    </Field>
+  )
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -202,189 +228,150 @@ export default function AthleteActions({
         maxWidth="md"
         onSubmit={handleSave}
         footer={
-          <ModalFooter>
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                disabled={loading}
-                className="flex-1 rounded-lg border border-border-secondary px-4 py-2.5 text-sm font-medium hover:bg-fill-secondary dark:hover:bg-fill-secondary dark:border border-border-secondary"
-              >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !swimCloud.valid || !gtidOk || !ccsIdOk}
-              className="flex-1 rounded-lg border border-primary bg-primary-bg px-4 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
-            >
-              {loading ? "Saving…" : "Save changes"}
-            </button>
-          </ModalFooter>
+          <DialogActions
+            onCancel={() => setEditing(false)}
+            pending={loading}
+            submitLabel="Save changes"
+            submitDisabled={!swimCloud.valid || !gtidOk || !ccsIdOk}
+          />
         }
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-foreground-secondary dark:text-foreground-secondary mb-1">
-            First name <span className="text-error">*</span>
-          </label>
-          <input
-            required
-            value={form.firstName}
-            onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-foreground-secondary text-foreground-secondary mb-1">
-            Last name <span className="text-error">*</span>
-            </label>
+        <FieldRow className="grid-cols-2 sm:grid-cols-3">
+          <Field label="First name" htmlFor="edit-first-name" required>
             <input
+              id="edit-first-name"
               required
+              autoComplete="off"
+              value={form.firstName}
+              onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+              className={fieldInputClass}
+            />
+          </Field>
+          <Field label="Last name" htmlFor="edit-last-name" required>
+            <input
+              id="edit-last-name"
+              required
+              autoComplete="off"
               value={form.lastName}
               onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
+              className={fieldInputClass}
             />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-foreground-secondary mb-1">
-              Preferred name
-            </label>
+          </Field>
+          <Field label="Preferred name" htmlFor="edit-preferred-name" className="col-span-2 sm:col-span-1">
             <input
-              type="text"
+              id="edit-preferred-name"
+              autoComplete="off"
+              placeholder="Optional"
               value={form.preferredName}
               onChange={(e) => setForm((f) => ({ ...f, preferredName: e.target.value }))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
+              className={fieldInputClass}
             />
-          </div>
-          <div>
-            <label htmlFor="edit-athlete-gender" className="block text-xs font-medium text-foreground-secondary mb-1">
-              Gender <span className="text-error">*</span>
-            </label>
-            <div className="relative">
-              <select
-                id="edit-athlete-gender"
-                required
-                value={form.gender}
-                onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value as "M" | "F" }))}
-                className="w-full appearance-none rounded-lg border border-border bg-background py-2 pl-3 pr-9 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
-              >
-                <option value="F">Women</option>
-                <option value="M">Men</option>
-              </select>
-              <AppIcon
-                name="chevronDown"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-              />
-            </div>
-          </div>
-        </div>
+          </Field>
+        </FieldRow>
 
-        <div>
-          <label className="block text-xs font-medium text-foreground-secondary text-foreground-secondary mb-1">
-            Email
-          </label>
+        <FieldRow className={mainSeason ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2"}>
+          <Field
+            label="Gender"
+            htmlFor="edit-gender"
+            required
+            className={mainSeason ? "col-span-2 sm:col-span-1" : ""}
+          >
+            <SelectField
+              id="edit-gender"
+              value={form.gender}
+              onChange={(gender) => setForm((f) => ({ ...f, gender: gender as "M" | "F" }))}
+              options={GENDER_CHOICES}
+            />
+          </Field>
+          <Field label="Date of birth" htmlFor="edit-dob">
+            <input
+              id="edit-dob"
+              type="date"
+              value={form.dob}
+              onChange={(e) => setForm((f) => ({ ...f, dob: e.target.value }))}
+              className={fieldInputClass}
+            />
+          </Field>
+          {mainSeason
+            ? yearField(mainSeason, mainSeason === currentSeason() ? "Year" : `Year in ${formatSeasonLabel(mainSeason)}`)
+            : null}
+        </FieldRow>
+
+        <Field label="Email" htmlFor="edit-email">
           <input
+            id="edit-email"
             type="email"
+            autoComplete="off"
             value={form.email}
             onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
+            className={fieldInputClass}
           />
-        </div>
+        </Field>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="block text-xs font-medium text-foreground-secondary mb-1">GTID</label>
+        <FieldRow>
+          <Field label="GTID" htmlFor="edit-gtid" hint={gtidOk ? null : <span id="edit-gtid-hint" className="text-warning-text">{GTID_ERROR}</span>}>
             <input
+              id="edit-gtid"
               type="text"
               inputMode="numeric"
+              autoComplete="off"
               maxLength={GTID_LENGTH}
-              placeholder="e.g. 903123456"
-              title={GTID_ERROR}
+              placeholder="903123456"
               value={form.gtid}
               onChange={(e) =>
                 setForm((f) => ({ ...f, gtid: e.target.value.replace(/\D/g, "").slice(0, GTID_LENGTH) }))
               }
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
+              className={`${fieldInputClass} tabular-nums`}
               aria-invalid={!gtidOk}
               aria-describedby={!gtidOk ? "edit-gtid-hint" : undefined}
             />
-            {!gtidOk && (
-              <p id="edit-gtid-hint" className="mt-1 text-xs text-warning-text">
-                {GTID_ERROR}
-              </p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="edit-ccs-id" className="block text-xs font-medium text-foreground-secondary mb-1">
-              CCS ID
-            </label>
+          </Field>
+          <Field label="CCS ID" htmlFor="edit-ccs-id" hint={ccsIdOk ? null : <span id="edit-ccs-id-hint" className="text-warning-text">{CCS_ID_ERROR}</span>}>
             <input
               id="edit-ccs-id"
               type="text"
               inputMode="numeric"
+              autoComplete="off"
               maxLength={CCS_ID_LENGTH}
-              placeholder="e.g. 01234"
-              title={CCS_ID_ERROR}
+              placeholder="01234"
               value={form.ccsId}
               onChange={(e) =>
                 setForm((f) => ({ ...f, ccsId: e.target.value.replace(/\D/g, "").slice(0, CCS_ID_LENGTH) }))
               }
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
+              className={`${fieldInputClass} tabular-nums`}
               aria-invalid={!ccsIdOk}
               aria-describedby={!ccsIdOk ? "edit-ccs-id-hint" : undefined}
             />
-            {!ccsIdOk && (
-              <p id="edit-ccs-id-hint" className="mt-1 text-xs text-warning-text">
-                {CCS_ID_ERROR}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-foreground-secondary mb-1">Date of birth</label>
-            <input
-              type="date"
-              value={form.dob}
-              onChange={(e) => setForm((f) => ({ ...f, dob: e.target.value }))}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
-            />
-          </div>
-        </div>
+          </Field>
+        </FieldRow>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {seasonsDesc.map((season) => (
-            <div key={season}>
-              <label
-                htmlFor={`edit-year-${season}`}
-                className="block text-xs font-medium text-foreground-secondary mb-1"
-              >
-                {multiSeason ? `Year in ${formatSeasonLabel(season)}` : "Year"}
-              </label>
-              <input
-                id={`edit-year-${season}`}
-                type="text"
-                maxLength={40}
-                placeholder="e.g. 2, SO, Masters"
-                value={years[season] ?? ""}
-                onChange={(e) => setYears((y) => ({ ...y, [season]: e.target.value }))}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-[border-color,box-shadow]"
-              />
-            </div>
-          ))}
-        </div>
-
-        <div>
-          <label
-            htmlFor="edit-swimcloud-ids"
-            className="block text-xs font-medium text-foreground-secondary mb-1"
-          >
-            SwimCloud ID/URL
-          </label>
+        <Field label="SwimCloud ID or URL" htmlFor="edit-swimcloud-ids">
           <SwimCloudIdsInput field={swimCloud} id="edit-swimcloud-ids" />
-        </div>
+        </Field>
 
-        {error && <p className="text-sm text-error">{error}</p>}
+        {otherSeasons.length > 0 ? (
+          <div className="flex flex-col gap-3.5">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((open) => !open)}
+              aria-expanded={moreOpen}
+              className="flex items-center gap-1.5 self-start rounded text-sm font-medium text-foreground-secondary transition-colors hover:text-primary"
+            >
+              More
+              <AppIcon
+                name="chevronDown"
+                className={`h-4 w-4 transition-transform duration-200 ${moreOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {moreOpen ? (
+              <FieldRow className="grid-cols-2 sm:grid-cols-3">
+                {otherSeasons.map((season) => yearField(season, `Year in ${formatSeasonLabel(season)}`))}
+              </FieldRow>
+            ) : null}
+          </div>
+        ) : null}
+
+        <FormError>{error}</FormError>
       </Modal>
 
       <Modal

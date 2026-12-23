@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import Modal from "@/components/ui/Modal"
-import { ChoiceToggle, DialogActions, Field, FieldRow, FormError, fieldInputClass } from "@/components/ui/FormFields"
+import { DialogActions, Field, FieldRow, FormError, SelectField, fieldInputClass } from "@/components/ui/FormFields"
 import SwimCloudIdsInput, { useSwimCloudIdsField } from "@/components/athlete/SwimCloudIdsInput"
 import { addAthlete } from "@/app/athletes/AddAthleteButton.actions"
 
@@ -106,7 +106,7 @@ export default function AddAthleteDialog({
         />
       }
     >
-      <FieldRow className="grid-cols-1 sm:grid-cols-2">
+      <FieldRow className="grid-cols-2 sm:grid-cols-3">
         <Field label="First name" htmlFor="add-athlete-first" required>
           <input
             id="add-athlete-first"
@@ -127,10 +127,7 @@ export default function AddAthleteDialog({
             className={fieldInputClass}
           />
         </Field>
-      </FieldRow>
-
-      <FieldRow className="grid-cols-1 sm:grid-cols-2">
-        <Field label="Preferred name" htmlFor="add-athlete-preferred">
+        <Field label="Preferred name" htmlFor="add-athlete-preferred" className="col-span-2 sm:col-span-1">
           <input
             id="add-athlete-preferred"
             type="text"
@@ -141,27 +138,30 @@ export default function AddAthleteDialog({
             className={fieldInputClass}
           />
         </Field>
-        <Field label="Gender" required>
-          <ChoiceToggle
-            ariaLabel="Gender"
+      </FieldRow>
+
+      <FieldRow className="grid-cols-2 sm:grid-cols-3">
+        <Field label="Gender" htmlFor="add-athlete-gender" required className="col-span-2 sm:col-span-1">
+          <SelectField
+            id="add-athlete-gender"
             value={form.gender}
-            onChange={(gender) => setForm((f) => ({ ...f, gender }))}
+            onChange={(gender) => setForm((f) => ({ ...f, gender: gender as Gender }))}
             options={GENDER_CHOICES}
+            placeholder="Choose"
+          />
+        </Field>
+        <Field label="Email" htmlFor="add-athlete-email" className="col-span-2">
+          <input
+            id="add-athlete-email"
+            type="email"
+            autoComplete="off"
+            placeholder="Optional"
+            value={form.email}
+            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+            className={fieldInputClass}
           />
         </Field>
       </FieldRow>
-
-      <Field label="Email" htmlFor="add-athlete-email">
-        <input
-          id="add-athlete-email"
-          type="email"
-          autoComplete="off"
-          placeholder="Optional"
-          value={form.email}
-          onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-          className={fieldInputClass}
-        />
-      </Field>
 
       <Field label="SwimCloud ID or URL" htmlFor="add-swimcloud-ids">
         <SwimCloudIdsInput field={swimCloud} id="add-swimcloud-ids" />
