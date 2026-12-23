@@ -56,7 +56,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       : preference
 
   useEffect(() => {
-    Appearance.setColorScheme(preference === "system" ? null : preference)
+    Appearance.setColorScheme(preference === "system" ? "unspecified" : preference)
   }, [preference])
 
   const value = useMemo<ThemeContextValue>(

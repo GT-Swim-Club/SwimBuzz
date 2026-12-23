@@ -435,11 +435,3 @@ select[size="1"] {
     animation-duration: 1ms;
   }
 }
-
-/* Mon–Thu-only week rail filter: all 7 days render server-side, this class
-   (toggled client-side after mount) hides Sun/Fri/Sat without a hydration mismatch. */
-.practices-rail-mon-thu > [data-weekday="0"],
-.practices-rail-mon-thu > [data-weekday="5"],
-.practices-rail-mon-thu > [data-weekday="6"] {
-  display: none;
-}

@@ -1,7 +1,7 @@
 "use client"
 
 import { isMixedIndividualEvent, resolveEntryEventNumber } from "@/lib/meet/event-number"
-import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, Fragment, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, Fragment, type ComponentProps, type ReactNode } from "react"
 import Link from "next/link"
 import {
   alternateLabel,
@@ -673,6 +673,52 @@ function AthleteAvatar({
   )
 }
 
+/** Whether an athlete's rows only say they're coming: no entries yet. */
+function isAttendingOnly(entries: SummaryEntry[]): boolean {
+  return entries.length > 0 && entries.every((entry) => entry.entryType !== "relay_team" && entry.rosterOnly === true)
+}
+
+/**
+ * An athlete's name line in the by-athlete view, linking to their page. With no entries yet it's
+ * their whole card, so staff get `remove` at its end.
+ */
+function AthleteCardHeader({
+  href,
+  image,
+  name,
+  avatarName = name,
+  mine = false,
+  team,
+  teamTone,
+  remove,
+}: {
+  href: string
+  image?: string | null
+  name: string
+  avatarName?: string
+  mine?: boolean
+  team?: string
+  teamTone?: ComponentProps<typeof TeamPill>["tone"]
+  remove?: ReactNode
+}) {
+  return (
+    <div className="flex items-center transition-colors duration-200 hover:bg-[var(--row-hover,var(--color-background-hover))]">
+      <Link
+        href={href}
+        className={`flex min-w-0 flex-1 items-center gap-2 py-2 text-sm font-medium ${mine ? "text-accent" : "text-foreground"}`}
+        style={summaryHeaderInset}
+      >
+        <AthleteAvatar image={image} name={avatarName} />
+        <span className="min-w-0">
+          <RosterName name={name} />
+          {team ? <TeamPill team={team} tone={teamTone} /> : null}
+        </span>
+      </Link>
+      {remove ? <span className="flex shrink-0 pr-3">{remove}</span> : null}
+    </div>
+  )
+}
+
 /** Women, then men, then mixed, then unknown — the order a shared event number's groups list in. */
 function genderOrder(gender: string): number {
   return gender === "F" ? 0 : gender === "M" ? 1 : gender === "X" ? 2 : 3
@@ -1180,6 +1226,7 @@ function SummaryEntryRow({
           event={entry.event}
           seedTime={entry.seedTime}
           timeStatus={entry.timeStatus}
+          round={entry.resultRound}
           eventOptions={individualEventOptions}
           open={editOpen}
           onOpenChange={setEditOpen}
@@ -2149,6 +2196,12 @@ export default function MeetSheetSummarySection({
     return { heading, sections, ...orderOfEvents }
   }
 
+  /** Staff: takes someone who's only attending off the summary. */
+  const removeAttending = (entry: SummaryEntry | undefined) =>
+    rowProps.canEdit && meetId && entry && entry.entryType !== "relay_team" && isRosterOnlySheetEntry(entry) ? (
+      <RemoveRosterOnlyButton meetId={meetId} athleteId={entry.athleteId} athleteName={entry.athleteName} />
+    ) : null
+
   return (
     // Every row of the summary lays out alike, however much room its own label needs.
     <SummaryRowFold>
@@ -2218,7 +2271,7 @@ export default function MeetSheetSummarySection({
               }}
               className={`${toolbarButton} ${activeFilters.length > 0 ? "text-accent" : ""}`}
             >
-              <LedgerIcon name="settings" className="h-[18px] w-[18px] shrink-0" />
+              <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
             </button>
             {settingsMenu.mounted ? (
               <>
@@ -2542,73 +2595,61 @@ export default function MeetSheetSummarySection({
                       {/* Tint layered over the opaque base so the meet background doesn't show through;
                           `--row-hover` keeps the tint in the rows' hover wash. */}
                       <div className="bg-accent/[0.04] [--row-hover:color-mix(in_oklab,var(--color-accent)_4%,var(--color-background-hover))]">
-                        <Link
+                        <AthleteCardHeader
+                          mine
                           href={athletePath(viewerRecord?.slug ?? viewerAthleteId!)}
-                          className="flex items-center gap-2 py-2 text-sm font-medium text-accent transition-colors duration-200 hover:bg-[var(--row-hover,var(--color-background-hover))]"
-                          style={summaryHeaderInset}
-                        >
-                          <AthleteAvatar
-                            image={viewerRecord?.image}
-                            name={athleteNames.get(viewerAthleteId!) || "My Profile"}
-                          />
-                          <span>
-                            <RosterName name={athleteNames.get(viewerAthleteId!) ?? ""} />
-                            {athleteTeams[viewerAthleteId!] ? (
-                              <TeamPill
-                                team={athleteTeams[viewerAthleteId!]}
-                                tone={teamTones[athleteTeams[viewerAthleteId!]]}
+                          image={viewerRecord?.image}
+                          name={athleteNames.get(viewerAthleteId!) ?? ""}
+                          avatarName={athleteNames.get(viewerAthleteId!) || "My Profile"}
+                          team={athleteTeams[viewerAthleteId!]}
+                          teamTone={teamTones[athleteTeams[viewerAthleteId!]]}
+                          remove={isAttendingOnly(filteredMyEntries) ? removeAttending(filteredMyEntries[0]) : null}
+                        />
+                        {isAttendingOnly(filteredMyEntries) ? null : (
+                          <ul className="border-t border-border-subtle">
+                            {filteredMyEntries.map((entry, i) => (
+                              <SummaryEntryRow
+                                key={`mine-${entryRowKey(entry, i, athleteGenders)}`}
+                                entry={entry}
+                                athleteId={viewerAthleteId ?? undefined}
+                                {...rowProps}
                               />
-                            ) : null}
-                          </span>
-                        </Link>
-                        <ul className="border-t border-border-subtle">
-                          {filteredMyEntries.map((entry, i) => (
-                            <SummaryEntryRow
-                              key={`mine-${entryRowKey(entry, i, athleteGenders)}`}
-                              entry={entry}
-                              athleteId={viewerAthleteId ?? undefined}
-                              {...rowProps}
-                            />
-                          ))}
-                        </ul>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     </div>
                   ) : null}
                   {filteredOtherGrouped.map((athleteGroup) => {
                     const events = [...athleteGroup.entries].sort(compareMyEntries)
                     const athleteData = athletes.find((a) => a.id === athleteGroup.athleteId)
+                    const attending = isAttendingOnly(events)
                     return (
                       <div
                         key={athleteGroup.athleteId}
                         id={jumpIds.get(athleteGroup.athleteId)}
                         className="scroll-mt-3 overflow-hidden rounded-xl border border-border bg-background"
                       >
-                        <Link
+                        <AthleteCardHeader
                           href={athletePath(athleteData?.slug ?? athleteGroup.athleteId)}
-                          className="flex items-center gap-2 py-2 text-sm font-medium text-foreground transition-colors duration-200 hover:bg-background-hover"
-                          style={summaryHeaderInset}
-                        >
-                          <AthleteAvatar image={athleteData?.image} name={athleteGroup.name} />
-                          <span>
-                            <RosterName name={athleteGroup.name} />
-                            {athleteTeams[athleteGroup.athleteId] ? (
-                              <TeamPill
-                                team={athleteTeams[athleteGroup.athleteId]}
-                                tone={teamTones[athleteTeams[athleteGroup.athleteId]]}
+                          image={athleteData?.image}
+                          name={athleteGroup.name}
+                          team={athleteTeams[athleteGroup.athleteId]}
+                          teamTone={teamTones[athleteTeams[athleteGroup.athleteId]]}
+                          remove={attending ? removeAttending(events[0]) : null}
+                        />
+                        {attending ? null : (
+                          <ul className="border-t border-border-subtle">
+                            {events.map((entry, i) => (
+                              <SummaryEntryRow
+                                key={`${athleteGroup.athleteId}-${entryRowKey(entry, i, athleteGenders)}`}
+                                entry={entry}
+                                athleteId={athleteGroup.athleteId}
+                                {...rowProps}
                               />
-                            ) : null}
-                          </span>
-                        </Link>
-                        <ul className="border-t border-border-subtle">
-                          {events.map((entry, i) => (
-                            <SummaryEntryRow
-                              key={`${athleteGroup.athleteId}-${entryRowKey(entry, i, athleteGenders)}`}
-                              entry={entry}
-                              athleteId={athleteGroup.athleteId}
-                              {...rowProps}
-                            />
-                          ))}
-                        </ul>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     )
                   })}

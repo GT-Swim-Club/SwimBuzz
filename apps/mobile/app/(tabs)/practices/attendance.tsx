@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Platform, Pressable, RefreshControl, Text, TextInput, View } from "react-native"
+import type { TextInputInstance } from "react-native"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Svg, { Path } from "react-native-svg"
@@ -21,7 +22,6 @@ import {
   ErrorBlock,
   Muted,
   Screen,
-  ScrollView,
   Skeleton,
   SubtitleSegments,
   TextField,
@@ -30,6 +30,7 @@ import {
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
 import { useAuth } from "../../../src/lib/auth"
+import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { Icon } from "../../../src/components/Icon"
 import { ClearanceBadge } from "../../../src/components/ClearanceBadge"
@@ -105,6 +106,8 @@ export default function PracticeAttendanceScreen() {
   const c = usePalette()
   const warnText = c.warningText
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader()
+  const pageHeader = <CollapsingTabHeader title="Attendance" header={collapse.header} back={{ fallbackHref: "/practices" }} />
   const queryClient = useQueryClient()
 
   const { data: practice, error: practiceError } = useQuery({
@@ -119,13 +122,14 @@ export default function PracticeAttendanceScreen() {
   const {
     data,
     error,
-    isFetching,
     refetch,
   } = useQuery({
     queryKey: attendanceKey,
     queryFn: () => api.getPracticeAttendance(practiceId as string),
     enabled: Boolean(practiceId),
   })
+  // The spinner is for a pull only, not background refetches.
+  const [pulling, setPulling] = useState(false)
   const attendance = useMemo(() => data?.attendance ?? [], [data])
   const season = data?.season ?? null
 
@@ -211,7 +215,7 @@ export default function PracticeAttendanceScreen() {
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Scans arrive faster than a round trip; chain them so none are dropped.
   const queueRef = useRef<Promise<void>>(Promise.resolve())
-  const scanInputRef = useRef<TextInput>(null)
+  const scanInputRef = useRef<TextInputInstance>(null)
 
   useEffect(() => () => {
     if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
@@ -347,8 +351,9 @@ export default function PracticeAttendanceScreen() {
 
   if (!id) {
     return (
-      <Screen>
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
         <ErrorBlock message="Not found" />
+        {pageHeader}
       </Screen>
     )
   }
@@ -356,13 +361,16 @@ export default function PracticeAttendanceScreen() {
   const loadError = practiceError ?? error
   if (loadError && !data) {
     return (
-      <Screen>
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
         <ErrorBlock message={loadError instanceof Error ? loadError.message : "Failed to load attendance"} />
+        {pageHeader}
       </Screen>
     )
   }
 
-  if (!practice || !data) return <AttendanceSkeleton isStaff={isStaff} />
+  if (!practice || !data) {
+    return <AttendanceSkeleton isStaff={isStaff} top={collapse.progressViewOffset} pageHeader={pageHeader} />
+  }
 
   const timeZone = String(practice.timeZone ?? DEFAULT_TIME_ZONE)
   const scannedCount = attendance.filter((r) => r.method === "SCAN").length
@@ -372,14 +380,23 @@ export default function PracticeAttendanceScreen() {
   const styles = makeStyles(c)
 
   return (
-    <Screen>
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: tabBarPad }}
+    <Screen style={{ paddingTop: 0 }}>
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={isFetching} onRefresh={() => void refetch()} />}
+        refreshControl={
+          <RefreshControl
+            progressViewOffset={collapse.progressViewOffset}
+            refreshing={pulling}
+            onRefresh={() => {
+              setPulling(true)
+              void refetch().finally(() => setPulling(false))
+            }}
+          />
+        }
       >
         <Title>{String(practice.title ?? "Practice")}</Title>
-        <Text style={styles.eyebrow}>ATTENDANCE</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: spacing.md }}>
           <SubtitleSegments
             textStyle={{ fontSize: 14, color: c.textSecondary }}
@@ -506,7 +523,7 @@ export default function PracticeAttendanceScreen() {
 
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.sectionLabel}>CHECKED IN ({attendance.length})</Text>
+            <Text style={styles.sectionLabel}>Checked in · {attendance.length}</Text>
             {isStaff && scannedCount > 0 ? (
               <Text style={styles.meta}>
                 {scannedCount} scanned · {attendance.length - scannedCount} by name
@@ -581,19 +598,23 @@ export default function PracticeAttendanceScreen() {
 
           {attendance.length === 0 ? (
             <View style={styles.empty}>
-              <Muted style={{ textAlign: "center" }}>
+              <Muted>
                 No one has checked in yet.{isStaff && !recording ? " Start recording to scan Buzzcards." : ""}
               </Muted>
             </View>
           ) : (
-            <View style={{ gap: spacing.xs }}>
+            <View style={styles.list}>
               {attendance.map((record, index) => {
                 const isYou = !isStaff && record.athleteId === viewerAthleteId
                 return (
                   <Pressable
                     key={record.athleteId}
                     onPress={() => router.push(`/roster/${record.athleteId}`)}
-                    style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.bgHover }]}
+                    style={({ pressed }) => [
+                      styles.row,
+                      index > 0 && styles.rowDivided,
+                      pressed && { backgroundColor: c.bgHover },
+                    ]}
                   >
                     <Text style={styles.rowNumber}>{attendance.length - index}</Text>
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -648,20 +669,29 @@ export default function PracticeAttendanceScreen() {
             </View>
           )}
         </View>
-      </ScrollView>
+      </AnimatedScrollView>
+      {pageHeader}
     </Screen>
   )
 }
 
-/** Mirrors the screen: title, eyebrow, subtitle, (staff) scan card, then the checked-in list. */
-function AttendanceSkeleton({ isStaff }: { isStaff: boolean }) {
+/** Mirrors the screen: title, subtitle, (staff) scan card, then the checked-in list. */
+function AttendanceSkeleton({
+  isStaff,
+  top,
+  pageHeader,
+}: {
+  isStaff: boolean
+  /** Where content starts below the floating header. */
+  top: number
+  pageHeader: ReactNode
+}) {
   const c = usePalette()
   const styles = makeStyles(c)
   return (
-    <Screen>
+    <Screen style={{ paddingTop: spacing.md + top }}>
       <View accessibilityLabel="Loading attendance" style={{ gap: spacing.xs, marginBottom: spacing.md }}>
         <Skeleton style={{ height: 28, width: "70%" }} />
-        <Skeleton style={{ height: 12, width: 90 }} />
         <Skeleton style={{ height: 14, width: "55%" }} />
       </View>
       {isStaff ? (
@@ -684,24 +714,17 @@ function AttendanceSkeleton({ isStaff }: { isStaff: boolean }) {
           </View>
         ))}
       </View>
+      {pageHeader}
     </Screen>
   )
 }
 
 function makeStyles(c: ColorPalette) {
   return {
-    eyebrow: {
-      marginTop: 2,
-      marginBottom: spacing.xs,
-      fontSize: 13,
-      fontWeight: "600" as const,
-      letterSpacing: 2,
-      color: c.accent,
-    },
     card: {
       borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radii.lg + 6,
+      borderColor: c.borderSecondary,
+      borderRadius: 14,
       backgroundColor: c.bgContainer,
       padding: spacing.md,
       marginBottom: spacing.md,
@@ -715,7 +738,13 @@ function makeStyles(c: ColorPalette) {
       gap: spacing.xs,
     },
     cardTitle: { fontSize: 16, fontWeight: "600" as const, color: c.text },
-    sectionLabel: { fontSize: 14, fontWeight: "600" as const, letterSpacing: 0.6, color: c.textSecondary },
+    sectionLabel: {
+      fontSize: 12,
+      fontWeight: "700" as const,
+      letterSpacing: 0.4,
+      textTransform: "uppercase" as const,
+      color: c.accent,
+    },
     meta: { fontSize: 12, color: c.textTertiary },
     unclearedRow: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 6 },
     scanInput: {
@@ -755,23 +784,17 @@ function makeStyles(c: ColorPalette) {
       paddingHorizontal: spacing.sm,
       paddingVertical: 10,
     },
-    empty: {
-      borderWidth: 1,
-      borderStyle: "dashed" as const,
-      borderColor: c.border,
-      borderRadius: radii.lg,
-      padding: spacing.lg,
-    },
+    empty: { paddingVertical: spacing.sm },
+    // One divided list (like the practices rail), not a box per athlete inside the card.
+    list: { marginHorizontal: -spacing.md },
     row: {
       flexDirection: "row" as const,
       alignItems: "center" as const,
       gap: spacing.sm,
-      borderWidth: 1,
-      borderColor: c.border,
-      borderRadius: radii.lg,
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: spacing.md,
       paddingVertical: 10,
     },
+    rowDivided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.borderSecondary },
     rowNumber: { width: 24, textAlign: "right" as const, fontSize: 12, color: c.textTertiary },
     rowName: { flexShrink: 1, fontSize: 15, fontWeight: "600" as const, color: c.text },
     youPill: { backgroundColor: softGold(c).backgroundColor, borderColor: softGold(c).borderColor, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },

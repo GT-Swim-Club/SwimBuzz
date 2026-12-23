@@ -48,6 +48,12 @@ export type ApiClientOptions = {
   /** Empty string or undefined → same-origin relative `/api/...` (web). */
   baseUrl?: string
   getAccessToken?: () => Promise<string | null> | string | null
+  /**
+   * Called once when a request comes back 401: get a fresh access token (mobile's expire hourly)
+   * and resolve true to retry the request with it, or false when the session is truly over (then
+   * `onUnauthorized` runs). A throw (e.g. offline) fails the request without signing out.
+   */
+  refreshAccessToken?: () => Promise<boolean>
   onUnauthorized?: () => void
 }
 
@@ -65,9 +71,29 @@ export type ApiClientOptions = {
 
 export type PracticeSetInput = {
   id?: string
+  /** Ignored by the server (it renumbers by array position); kept for callers echoing sets back. */
+  order?: number
+  /** False joins this set onto the previous set's row (side by side on wide screens). */
+  startsNewRow?: boolean
   title?: string | null
   content: string
   distance?: number | null
+}
+
+/** Header carrying the edit lock token on practice writes (web's PRACTICE_EDIT_LOCK_TOKEN_HEADER). */
+export const PRACTICE_EDIT_LOCK_TOKEN_HEADER = "x-practice-edit-lock-token"
+
+/** GET/POST/PATCH /api/practices/[id]/lock — web's PracticeEditLockInfo. */
+export type PracticeEditLockInfo = {
+  locked: boolean
+  lockedByMe: boolean
+  lockedBy: { id: string; name: string | null } | null
+  expiresAt: string | null
+  /** Present only for the session that holds the lock. */
+  token?: string | null
+  rev?: string
+  /** Another session asked the holder to save and release. */
+  yieldRequested?: boolean
 }
 
 type PracticeWriteFields = {
@@ -198,6 +224,8 @@ type RequestOptions = RequestInit & {
    * failed connection throws an ApiError (status 0) with a readable message.
    */
   timeoutMs?: number
+  /** Internal: no refresh-and-retry and no `onUnauthorized` on a 401 (the refresh call itself). */
+  noAuthRetry?: boolean
 }
 
 export function createApiClient(options: ApiClientOptions = {}) {
@@ -205,7 +233,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
   async function request<T>(
     path: string,
-    { timeoutMs, ...init }: RequestOptions = {}
+    { timeoutMs, noAuthRetry, ...init }: RequestOptions = {},
+    retried = false
   ): Promise<T> {
     const headers = new Headers(init.headers)
     // Multipart bodies set their own boundary Content-Type.
@@ -249,7 +278,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
       }
     }
 
-    if (res.status === 401) options.onUnauthorized?.()
+    if (res.status === 401 && !noAuthRetry) {
+      if (token && !retried && options.refreshAccessToken && (await options.refreshAccessToken())) {
+        return request<T>(path, { timeoutMs, ...init }, true)
+      }
+      options.onUnauthorized?.()
+    }
     if (!res.ok) {
       const msg =
         data && typeof data === "object" && "error" in data
@@ -318,6 +352,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
       return request<AuthTokens>("/api/auth/mobile/refresh", {
         method: "POST",
         body: JSON.stringify({ refreshToken }),
+        noAuthRetry: true,
       })
     },
 
@@ -411,15 +446,57 @@ export function createApiClient(options: ApiClientOptions = {}) {
       })
     },
 
-    updatePractice(id: string, body: UpdatePracticeBody) {
+    /** Full replace. Pass the edit lock token while holding the lock (the editor). */
+    updatePractice(id: string, body: UpdatePracticeBody, lockToken?: string | null) {
       return request<PracticeSummary & Record<string, unknown>>(`/api/practices/${id}`, {
         method: "PATCH",
+        headers: lockToken ? { [PRACTICE_EDIT_LOCK_TOKEN_HEADER]: lockToken } : undefined,
         body: JSON.stringify(body),
       })
     },
 
-    deletePractice(id: string) {
-      return request(`/api/practices/${id}`, { method: "DELETE" })
+    deletePractice(id: string, lockToken?: string | null) {
+      return request(`/api/practices/${id}`, {
+        method: "DELETE",
+        headers: lockToken ? { [PRACTICE_EDIT_LOCK_TOKEN_HEADER]: lockToken } : undefined,
+      })
+    },
+
+    /** Copy as an unpublished draft dated today; `asPrivate` makes it the caller's private copy. */
+    duplicatePractice(id: string, opts: { asPrivate?: boolean } = {}) {
+      return request<{ id: string; slug: string | null }>(`/api/practices/${id}/duplicate`, {
+        method: "POST",
+        body: JSON.stringify({ asPrivate: opts.asPrivate === true }),
+      })
+    },
+
+    getPracticeLock(id: string) {
+      return request<PracticeEditLockInfo>(`/api/practices/${id}/lock`)
+    },
+
+    /** Start an edit session. 409 (ApiError.body.lock) when someone else holds it, unless `force`. */
+    acquirePracticeLock(id: string, opts: { force?: boolean } = {}) {
+      return request<PracticeEditLockInfo>(`/api/practices/${id}/lock`, {
+        method: "POST",
+        body: JSON.stringify({ force: opts.force === true }),
+        // A forced takeover waits for the current editor to save and release (up to ~10s).
+        timeoutMs: opts.force ? 20000 : undefined,
+      })
+    },
+
+    heartbeatPracticeLock(id: string, token: string) {
+      return request<PracticeEditLockInfo>(`/api/practices/${id}/lock`, {
+        method: "PATCH",
+        headers: { [PRACTICE_EDIT_LOCK_TOKEN_HEADER]: token },
+        body: JSON.stringify({ token }),
+      })
+    },
+
+    releasePracticeLock(id: string, token: string) {
+      return request<{ ok: true }>(`/api/practices/${id}/lock`, {
+        method: "DELETE",
+        headers: { [PRACTICE_EDIT_LOCK_TOKEN_HEADER]: token },
+      })
     },
 
     /**

@@ -1,11 +1,15 @@
-import { useCallback, useState } from "react"
-import { Alert, View } from "react-native"
+import { useState } from "react"
+import { Alert } from "react-native"
 import * as WebBrowser from "expo-web-browser"
-import { useFocusEffect, useRouter } from "expo-router"
-import { Button, Chip, Muted, Screen, ScrollView, TextField } from "@swimbuzz/ui"
-import { defaultSeason, formatSeasonLabel } from "@swimbuzz/shared"
+import { useRouter } from "expo-router"
+import { useQuery } from "@tanstack/react-query"
+import { Button, Muted, Screen, ScrollView } from "@swimbuzz/ui"
+import { defaultSeason, formatSeasonLabel, latestSeason } from "@swimbuzz/shared"
 import { spacing } from "@swimbuzz/tokens"
 import { api, WEB_URL } from "../../../src/lib/api"
+import { FormGroup, FormRow } from "../../../src/components/FormRows"
+import { choiceSection } from "../../../src/components/HeaderMenu"
+import { usePushedHeaderInsets } from "../../../src/lib/pushed-header"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 
 // Google's Picker widget is browser-only — there's no Expo/native equivalent —
@@ -21,34 +25,20 @@ type SheetTab = { gid: number; title: string }
 export default function ImportRosterFromSheetScreen() {
   const router = useRouter()
   const tabBarPad = useTabBarScrollPadding()
+  const headerInsets = usePushedHeaderInsets()
 
   const [picked, setPicked] = useState<Picked | null>(null)
   const [tabs, setTabs] = useState<SheetTab[] | null>(null)
   const [selectedGid, setSelectedGid] = useState<number | null>(null)
   const [picking, setPicking] = useState(false)
 
-  const [season, setSeason] = useState("")
-  const [seasons, setSeasons] = useState<string[]>([])
+  const [seasonChoice, setSeasonChoice] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false
-      void (async () => {
-        try {
-          const list = await api.listSeasons()
-          if (cancelled) return
-          setSeasons(list)
-          setSeason((prev) => prev || defaultSeason(list) || "")
-        } catch {
-          // Season can still be typed manually.
-        }
-      })()
-      return () => {
-        cancelled = true
-      }
-    }, [])
-  )
+  const { data: listed = [] } = useQuery({ queryKey: ["seasons"], queryFn: () => api.listSeasons() })
+  // The newest season stays on offer before anyone is on its roster.
+  const seasons = [...new Set([...listed, latestSeason()])].sort().reverse()
+  const season = seasonChoice ?? defaultSeason(listed) ?? latestSeason()
 
   async function onChoosePicker() {
     setPicking(true)
@@ -83,13 +73,8 @@ export default function ImportRosterFromSheetScreen() {
   }
 
   async function onImport() {
-    const seasonLabel = season.trim()
     if (!picked || selectedGid == null) {
       Alert.alert("Choose a sheet", "Pick a spreadsheet from Google Sheets first.")
-      return
-    }
-    if (!seasonLabel) {
-      Alert.alert("Season required", "Enter a season like 2025–2026.")
       return
     }
 
@@ -99,7 +84,7 @@ export default function ImportRosterFromSheetScreen() {
         accessToken: picked.accessToken,
         spreadsheetId: picked.spreadsheetId,
         gid: selectedGid,
-        season: seasonLabel,
+        season,
       })
       const parts = [
         `Replaced the roster (${result.created + result.updated})`,
@@ -129,71 +114,66 @@ export default function ImportRosterFromSheetScreen() {
   }
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
-        <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
-          {!picked ? (
-            <>
-              <Muted>
-                Choose the roster spreadsheet from your Google Drive. This replaces the season
-                roster: people in the sheet stay on it, and anyone not listed is removed from
-                that season.
-              </Muted>
-              <Button
-                label="Choose from Google Sheets"
-                loading={picking}
-                onPress={() => void onChoosePicker()}
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <ScrollView
+        {...headerInsets.scrollProps}
+        contentContainerStyle={{ gap: spacing.md, paddingBottom: tabBarPad, paddingTop: spacing.xs }}
+      >
+        <Muted>
+          Choose the roster spreadsheet from your Google Drive. This replaces the season roster: people in
+          the sheet stay on it, and anyone not listed is removed from that season.
+        </Muted>
+        {picked ? (
+          <>
+            <FormGroup flush>
+              <FormRow
+                first
+                icon="fileSpreadsheet"
+                label="Sheet"
+                value={picking ? "Opening…" : picked.fileName}
+                onPress={picking ? undefined : () => void onChoosePicker()}
               />
-            </>
-          ) : (
-            <>
-              <Muted>Selected: {picked.fileName}</Muted>
-              <Button
-                label="Change"
-                variant="secondary"
-                loading={picking}
-                onPress={() => void onChoosePicker()}
-              />
-
-              {tabs === null ? (
-                <Muted>Reading sheet…</Muted>
-              ) : tabs.length > 1 ? (
-                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                  {tabs.map((tab) => (
-                    <Chip
-                      key={tab.gid}
-                      label={tab.title}
-                      selected={selectedGid === tab.gid}
-                      onPress={() => setSelectedGid(tab.gid)}
-                    />
-                  ))}
-                </View>
+              {tabs === null || tabs.length > 1 ? (
+                <FormRow
+                  label="Tab"
+                  value={tabs === null ? "Reading…" : tabs.find((tab) => tab.gid === selectedGid)?.title}
+                  placeholder="Choose"
+                  menu={
+                    tabs === null
+                      ? undefined
+                      : [
+                          choiceSection(
+                            tabs.map((tab) => ({ value: String(tab.gid), label: tab.title })),
+                            selectedGid == null ? null : String(selectedGid),
+                            (gid) => setSelectedGid(Number(gid))
+                          ),
+                        ]
+                  }
+                />
               ) : null}
-
-              <TextField
+              <FormRow
+                icon="calendar"
                 label="Season"
-                value={season}
-                onChangeText={setSeason}
-                placeholder="2025–2026"
-                autoCapitalize="none"
-                autoCorrect={false}
+                value={formatSeasonLabel(season)}
+                menu={[
+                  choiceSection(
+                    seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) })),
+                    season,
+                    setSeasonChoice
+                  ),
+                ]}
               />
-              {seasons.length > 0 ? (
-                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                  {seasons.map((s) => (
-                    <Chip key={s} label={formatSeasonLabel(s)} selected={season === s} onPress={() => setSeason(s)} />
-                  ))}
-                </View>
-              ) : null}
-
-              <Button
-                label="Import roster"
-                loading={importing}
-                onPress={() => void onImport()}
-              />
-            </>
-          )}
-        </View>
+            </FormGroup>
+            <Button
+              label="Import roster"
+              loading={importing}
+              disabled={selectedGid == null}
+              onPress={() => void onImport()}
+            />
+          </>
+        ) : (
+          <Button label="Choose from Google Sheets" loading={picking} onPress={() => void onChoosePicker()} />
+        )}
       </ScrollView>
     </Screen>
   )

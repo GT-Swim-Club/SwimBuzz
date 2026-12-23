@@ -1,14 +1,20 @@
 import { Redirect, useRouter } from "expo-router"
 import { useMemo } from "react"
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native"
+import { Alert, Linking, StyleSheet, Text, View } from "react-native"
 import { useQuery } from "@tanstack/react-query"
 import { formatRoleLabel, STAFF_TITLE_LABELS, type IconName } from "@swimbuzz/shared"
-import { LoadingBlock, Screen, ScrollView, usePalette } from "@swimbuzz/ui"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { Screen, Skeleton, usePalette } from "@swimbuzz/ui"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
 import { useAuth } from "../../../src/lib/auth"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { Icon } from "../../../src/components/Icon"
+import {
+  AnimatedScrollView,
+  CollapsingTabHeader,
+  useCollapsingHeader,
+} from "../../../src/components/CollapsingTabHeader"
+import { Panel, PanelRow } from "../../../src/components/Panel"
 import { StaffBadge } from "../../../src/components/StaffBadge"
 import { UserAvatar } from "../../../src/components/UserAvatar"
 
@@ -24,6 +30,7 @@ export default function YouScreen() {
   const c = usePalette()
   const styles = useMemo(() => makeYouStyles(c), [c])
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader()
   const email = user?.email?.trim().toLowerCase() ?? null
 
   // Shares the ["athletes"] / ["athlete", id] cache with the roster screens —
@@ -77,8 +84,23 @@ export default function YouScreen() {
   if (!loading && !user) return <Redirect href="/sign-in" />
   if (loading || !user || !profileReady) {
     return (
-      <Screen style={{ paddingBottom: 0 }}>
-        <LoadingBlock />
+      <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+        <View style={{ paddingTop: collapse.progressViewOffset }}>
+          <View accessibilityLabel="Loading your account" style={styles.account}>
+            <Skeleton style={{ borderRadius: 38, height: 76, width: 76 }} />
+            <Skeleton style={{ height: 22, marginTop: spacing.sm, width: 150 }} />
+            <Skeleton style={{ height: 14, marginTop: 8, width: 210 }} />
+          </View>
+          <Panel>
+            {["34%", "42%", "30%"].map((width, index) => (
+              <View key={index} style={styles.skeletonRow}>
+                <Skeleton style={{ height: 20, width: 20 }} />
+                <Skeleton style={{ height: 15, width: width as `${number}%` }} />
+              </View>
+            ))}
+          </Panel>
+        </View>
+        <CollapsingTabHeader title="You" header={collapse.header} alerts />
       </Screen>
     )
   }
@@ -107,105 +129,62 @@ export default function YouScreen() {
     },
   ]
 
+  const role = user.staffTitle ? STAFF_TITLE_LABELS[user.staffTitle] : formatRoleLabel(user.role)
+
   return (
-    <Screen style={{ paddingBottom: 0 }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
-      <View style={styles.accountCard}>
-        <UserAvatar
-          image={user.image}
-          name={user.name}
-          email={user.email}
-          size={48}
-        />
-        <View style={styles.accountCopy}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text numberOfLines={1} style={styles.accountName}>
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+      >
+        <View style={styles.account}>
+          <UserAvatar image={user.image} name={user.name} email={user.email} size={76} />
+          <View style={styles.nameLine}>
+            <Text numberOfLines={1} style={styles.name}>
               {user.name || "Account"}
             </Text>
-            {user.staffTitle ? <StaffBadge title={user.staffTitle} /> : null}
+            {user.staffTitle ? <StaffBadge title={user.staffTitle} size={18} /> : null}
           </View>
-          <Text numberOfLines={1} style={styles.accountMeta}>
-            {user.email || formatRoleLabel(user.role)}
+          <Text numberOfLines={1} style={styles.meta}>
+            {[role, user.email].filter(Boolean).join(" · ")}
           </Text>
-          {user.email ? (
-            <Text numberOfLines={1} style={styles.accountRole}>
-              {user.staffTitle ? STAFF_TITLE_LABELS[user.staffTitle] : formatRoleLabel(user.role)}
-            </Text>
-          ) : null}
         </View>
-      </View>
 
-      <View style={styles.menuCard}>
-        {items.map((item, index) => (
-          <Pressable
-            key={item.title}
-            accessibilityRole="button"
-            onPress={item.onPress}
-            style={({ pressed }) => [
-              styles.row,
-              index < items.length - 1 && styles.rowDivider,
-              pressed && styles.rowPressed,
-            ]}
-          >
-            <Icon color={c.textTertiary} name={item.icon} size={20} />
-            <Text style={styles.rowTitle}>{item.title}</Text>
-            <Icon color={c.textTertiary} name="chevronRight" size={18} />
-          </Pressable>
-        ))}
-      </View>
+        <Panel>
+          {items.map((item, index) => (
+            <PanelRow
+              key={item.title}
+              first={index === 0}
+              left={<Icon color={c.textSecondary} name={item.icon} size={20} />}
+              title={item.title}
+              onPress={item.onPress}
+            />
+          ))}
+        </Panel>
 
-      <View style={[styles.menuCard, styles.signOutCard]}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void handleSignOut()}
-          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-        >
-          <Icon color={c.textTertiary} name="logOut" size={20} />
-          <Text style={styles.rowTitle}>Sign Out</Text>
-        </Pressable>
-      </View>
-      </ScrollView>
+        <Panel style={styles.signOut}>
+          <PanelRow
+            first
+            left={<Icon color={c.textSecondary} name="logOut" size={20} />}
+            title="Sign Out"
+            chevron={false}
+            onPress={() => void handleSignOut()}
+          />
+        </Panel>
+      </AnimatedScrollView>
+      <CollapsingTabHeader title="You" header={collapse.header} alerts />
     </Screen>
   )
 }
 
 function makeYouStyles(c: ColorPalette) {
   return StyleSheet.create({
-  accountCard: {
-    alignItems: "center",
-    backgroundColor: c.bgContainer,
-    borderColor: c.border,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    flexDirection: "row",
-    marginBottom: spacing.lg,
-    padding: spacing.md,
-  },
-  accountCopy: { flex: 1, marginLeft: spacing.sm, minWidth: 0 },
-  accountName: { color: c.text, fontSize: 16, fontWeight: "700" },
-  accountMeta: { color: c.textSecondary, fontSize: 13, marginTop: 2 },
-  accountRole: { color: c.textTertiary, fontSize: 12, marginTop: 2 },
-  menuCard: {
-    backgroundColor: c.bgContainer,
-    borderColor: c.border,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  signOutCard: { marginTop: spacing.md },
-  row: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: spacing.sm,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  rowDivider: {
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowPressed: { backgroundColor: c.fillSecondary },
-  rowTitle: { color: c.text, flex: 1, fontSize: 15 },
+    account: { alignItems: "center", marginBottom: spacing.lg, marginTop: spacing.sm },
+    nameLine: { alignItems: "center", flexDirection: "row", gap: 6, marginTop: spacing.sm },
+    name: { color: c.text, flexShrink: 1, fontSize: 22, fontWeight: "700", letterSpacing: -0.3 },
+    meta: { color: c.textSecondary, fontSize: 14, marginTop: 2 },
+    skeletonRow: { alignItems: "center", flexDirection: "row", gap: spacing.sm, height: 56, paddingHorizontal: spacing.sm },
+    signOut: { marginTop: spacing.md },
   })
 }

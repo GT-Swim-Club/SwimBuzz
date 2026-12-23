@@ -1,12 +1,5 @@
-import { useMemo, useRef, useState } from "react"
-import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  Pressable,
-  RefreshControl,
-  View,
-} from "react-native"
+import { useCallback, useMemo, useRef, useState } from "react"
+import { Linking, Alert, RefreshControl, StyleSheet, View } from "react-native"
 import { useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import * as Sharing from "expo-sharing"
@@ -19,34 +12,43 @@ import {
   rosterPdfFilename,
   type AthleteSummary,
 } from "@swimbuzz/shared"
-import {
-  ActionSheet,
-  Button,
-  CardSkeleton,
-  Chip,
-  EmptyState,
-  FlatList,
-  ListRow,
-  ListRowSkeleton,
-  Muted,
-  Screen,
-  Section,
-  TextField,
-  usePalette,
-  type ActionSheetItem,
-} from "@swimbuzz/ui"
-import { radii, spacing } from "@swimbuzz/tokens"
+import { EmptyState, Screen, SheetPresence } from "@swimbuzz/ui"
+import { spacing } from "@swimbuzz/tokens"
 import { api, API_URL, getAccessToken } from "../../../src/lib/api"
-import { Icon } from "../../../src/components/Icon"
 import { useAuth } from "../../../src/lib/auth"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
+import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
+import { useGalleryView } from "../../../src/lib/view-preferences"
 import { GalleryTile } from "../../../src/components/GalleryTile"
+import { GallerySkeleton, PanelSkeleton } from "../../../src/components/ListSkeletons"
+import {
+  AnimatedFlatList,
+  CollapsingTabHeader,
+  useCollapsingHeader,
+} from "../../../src/components/CollapsingTabHeader"
+import { useRailPosition, JumpRail, jumpLetter, letterRailItems } from "../../../src/components/JumpRail"
 import { StaffBadge } from "../../../src/components/StaffBadge"
 import { AthleteStatusRowIcons } from "../../../src/components/AthleteStatusIcons"
-import { useGalleryView } from "../../../src/lib/view-preferences"
-import { GalleryViewToggle } from "../../../src/components/GalleryViewToggle"
+import { GroupLabel, PanelRow } from "../../../src/components/Panel"
+import { SearchField } from "../../../src/components/SearchField"
+import { HeaderMenu, LongPressMenu, type MenuSection } from "../../../src/components/HeaderMenu"
+import { LogSwimSheet } from "../../../src/components/LogSwimSheet"
+import { useAthleteActions } from "../../../src/lib/item-actions"
+import { FilterPill } from "../../../src/components/SheetOptions"
+import { TabToolbar, ToolbarButton } from "../../../src/components/TabToolbar"
+import { TextToggle } from "../../../src/components/TextToggle"
+import { UserAvatar } from "../../../src/components/UserAvatar"
 
 type GenderFilter = "ALL" | "M" | "F"
+
+const GENDERS = [
+  { value: "ALL", label: "All" },
+  { value: "F", label: "Women" },
+  { value: "M", label: "Men" },
+] as const
+
+/** The season picker's "All seasons" (a season itself is never empty). */
+const ALL_SEASONS = ""
 
 type ExportFormat = "pdf" | "csv"
 
@@ -76,7 +78,7 @@ async function rosterExportFile(
   const filename = format === "pdf" ? rosterPdfFilename(params.season) : rosterCsvFilename(params.season)
   const file = new File(Paths.cache, filename)
   if (file.exists) file.delete()
-  file.write(bytes)
+  await file.write(bytes)
   return file
 }
 
@@ -86,25 +88,30 @@ export default function RosterScreen() {
   const isStaff = !!user && isStaffRole(user.role)
   const [galleryView, setGalleryView] = useGalleryView("roster")
   const tabBarPad = useTabBarScrollPadding()
+  const railPosition = useRailPosition()
+  /** Set below, once the rows' places are known. */
+  const trackLetter = useRef((_offset: number) => {})
+  const collapse = useCollapsingHeader({
+    onScroll: ({ nativeEvent }) => trackLetter.current(nativeEvent.contentOffset.y),
+  })
   const gallery = galleryView === "gallery"
   const [seasonState, setSeasonState] = useState<string | null>(null)
   const [gender, setGender] = useState<GenderFilter>("ALL")
   const [query, setQuery] = useState("")
   const [syncing, setSyncing] = useState(false)
-  const [shareOpen, setShareOpen] = useState(false)
+  const athleteActions = useAthleteActions()
+  /** The athlete a swim is being logged for, from their long-press menu. */
+  const [loggingFor, setLoggingFor] = useState<string | null>(null)
   const [shareBusy, setShareBusy] = useState<ExportFormat | null>(null)
-  const shareSheetDismissRef = useRef<(() => void) | null>(null)
-  const c = usePalette()
 
   const {
-    data: athletes = [],
+    data: athletes = NO_ATHLETES,
     isPending,
-    isFetching: athletesFetching,
     error,
     refetch: refetchAthletes,
   } = useQuery({ queryKey: ["athletes"], queryFn: () => api.listAthletes() })
 
-  const { data: seasonList = [], refetch: refetchSeasons } = useQuery({
+  const { data: seasonList = NO_SEASONS, refetch: refetchSeasons } = useQuery({
     queryKey: ["seasons"],
     queryFn: () => api.listSeasons(),
   })
@@ -121,8 +128,11 @@ export default function RosterScreen() {
   }, [athletes, seasonList])
 
   const season = seasonState && seasons.includes(seasonState) ? seasonState : null
-  const isFetching = athletesFetching
-  const load = () => Promise.all([refetchAthletes(), refetchSeasons()])
+  const load = useCallback(
+    () => Promise.all([refetchAthletes(), refetchSeasons()]),
+    [refetchAthletes, refetchSeasons]
+  )
+  const pull = usePullRefresh(load)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -137,9 +147,41 @@ export default function RosterScreen() {
     })
   }, [athletes, gender, query, season])
 
+  // The letter rail (list view). Every row is the same height, so once one row and the block above
+  // the list are measured, any row's place is known without the rows before it being drawn.
+  const listRef = useRef<{ scrollToOffset: (to: { offset: number; animated?: boolean }) => void } | null>(null)
+  const [topHeight, setTopHeight] = useState<number | null>(null)
+  const [rowHeight, setRowHeight] = useState<number | null>(null)
+  const firstByLetter = useMemo(() => {
+    const first = new Map<string, number>()
+    filtered.forEach((athlete, index) => {
+      const letter = jumpLetter(athlete.lastName)
+      if (!first.has(letter)) first.set(letter, index)
+    })
+    return first
+  }, [filtered])
+  const railItems = useMemo(() => letterRailItems(new Set(firstByLetter.keys())), [firstByLetter])
+  const rowsMeasured = !gallery && topHeight != null && rowHeight != null
+
+  function jumpToLetter(letter: string, animated: boolean) {
+    const index = firstByLetter.get(letter)
+    if (index == null || topHeight == null || rowHeight == null) return
+    listRef.current?.scrollToOffset({
+      // Just below the floating header.
+      offset: Math.max(collapse.restOffset, topHeight + rowHeight * index - collapse.progressViewOffset),
+      animated,
+    })
+  }
+
+  trackLetter.current = (offset) => {
+    if (topHeight == null || rowHeight == null) return
+    const index = Math.floor((offset + collapse.progressViewOffset - collapse.paddingTop - topHeight) / rowHeight + 0.5)
+    railPosition.set(index < 0 || !filtered[index] ? null : jumpLetter(filtered[index].lastName))
+  }
+
   async function syncSeasonTimes() {
     if (!season) {
-      Alert.alert("Pick a season", "Select a season chip before syncing times.")
+      Alert.alert("Pick a season", "Choose a season next to the gender filter, then sync its times.")
       return
     }
     const ids = filtered.map((a) => a.id).filter(Boolean)
@@ -170,21 +212,6 @@ export default function RosterScreen() {
     }
   }
 
-  /** Close the share options and wait for iOS to finish dismissing them before the share sheet opens. */
-  function closeShareSheetAndWait(): Promise<void> {
-    setShareOpen(false)
-    if (Platform.OS !== "ios") return Promise.resolve()
-    return new Promise((resolve) => {
-      const finish = () => {
-        shareSheetDismissRef.current = null
-        clearTimeout(fallback)
-        resolve()
-      }
-      const fallback = setTimeout(finish, 600)
-      shareSheetDismissRef.current = finish
-    })
-  }
-
   async function shareExport(format: ExportFormat) {
     const type = EXPORT_TYPES[format]
     setShareBusy(format)
@@ -194,7 +221,6 @@ export default function RosterScreen() {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
       }
-      await closeShareSheetAndWait()
       await Sharing.shareAsync(file.uri, { mimeType: type.mimeType, UTI: type.UTI })
     } catch (err) {
       Alert.alert(`Could not share ${type.label}`, err instanceof Error ? err.message : "Something went wrong")
@@ -203,191 +229,296 @@ export default function RosterScreen() {
     }
   }
 
-  const shareItems: ActionSheetItem[] = (["pdf", "csv"] as const).map((format) => ({
-    key: format,
-    label: `Share ${EXPORT_TYPES[format].label}`,
-    icon: <Icon name={format === "pdf" ? "fileText" : "fileSpreadsheet"} size={20} color={c.text} />,
-    busy: shareBusy === format,
-    disabled: Boolean(shareBusy) && shareBusy !== format,
-    onPress: () => void shareExport(format),
-  }))
+  function goTo(path: "/roster/clearance" | "/roster/import-sheet") {
+    router.push(
+      path === "/roster/clearance" && season ? `${path}?season=${encodeURIComponent(season)}` : path
+    )
+  }
+
+  function subtitleFor(athlete: AthleteSummary) {
+    const word = athlete.gender === "F" ? "Women" : "Men"
+    // With one season picked, naming it on every row says nothing.
+    const latest = season ? null : athlete.seasons?.[0]
+    return latest ? `${word} · ${formatSeasonLabel(latest)}` : word
+  }
+
+  const showsStatus = (athlete: AthleteSummary) => isStaff || (!!user && athlete.userId === user.id)
+  const avatarFor = (athlete: AthleteSummary) => (
+    <UserAvatar
+      image={athlete.user?.image}
+      name={`${athlete.preferredName || athlete.firstName} ${athlete.lastName}`}
+      size={36}
+    />
+  )
+
+  /** Long-pressing an athlete. */
+  function menuFor(athlete: AthleteSummary): MenuSection[] {
+    const name = athleteDisplayName(athlete)
+    return [
+      {
+        items: [
+          ...(isStaff
+            ? [{ label: "Log swim", symbol: "stopwatch", onPress: () => setLoggingFor(athlete.id) }]
+            : []),
+          ...(showsStatus(athlete)
+            ? [
+                {
+                  label: "Request import",
+                  symbol: "square.and.arrow.down",
+                  onPress: () => void athleteActions.requestImport(athlete.id),
+                },
+              ]
+            : []),
+          ...(athlete.swimCloudIds.length > 0
+            ? [
+                {
+                  label: "Open SwimCloud",
+                  symbol: "arrow.up.right.square",
+                  onPress: () =>
+                    void Linking.openURL(`https://www.swimcloud.com/swimmer/${athlete.swimCloudIds[0]}/`),
+                },
+              ]
+            : []),
+        ],
+      },
+      {
+        items: isStaff
+          ? [
+              // With one season showing, someone on others too can come off just this one.
+              ...(season && athlete.seasons.length > 1
+                ? [
+                    {
+                      label: `Remove from ${formatSeasonLabel(season)}`,
+                      symbol: "person.badge.minus",
+                      destructive: true,
+                      onPress: () =>
+                        athleteActions.confirmRemoveFromSeason(athlete, name, season, formatSeasonLabel(season)),
+                    },
+                  ]
+                : []),
+              {
+                label: "Delete athlete",
+                symbol: "trash",
+                destructive: true,
+                onPress: () => athleteActions.confirmDelete(athlete.id, athlete.seasons.length),
+              },
+            ]
+          : [],
+      },
+    ]
+  }
+
+  const settingsMenu = (
+    <HeaderMenu
+      label="Roster options"
+      busy={syncing || shareBusy !== null}
+      sections={[
+        {
+          items: [
+            {
+              label: "List",
+              symbol: "list.bullet",
+              selected: !gallery,
+              onPress: () => setGalleryView("list"),
+            },
+            {
+              label: "Gallery",
+              symbol: "square.grid.2x2",
+              selected: gallery,
+              onPress: () => setGalleryView("gallery"),
+            },
+          ],
+        },
+        {
+          items: isStaff
+            ? [
+                {
+                  label: "Physical & concussion clearance",
+                  symbol: "stethoscope",
+                  onPress: () => goTo("/roster/clearance"),
+                },
+                {
+                  label: "Import from Google Sheets",
+                  symbol: "tablecells",
+                  onPress: () => goTo("/roster/import-sheet"),
+                },
+                {
+                  label: "Sync SwimCloud times",
+                  symbol: "stopwatch",
+                  hint: syncing
+                    ? "Syncing…"
+                    : season
+                      ? `${formatSeasonLabel(season)} · ${filtered.length} shown`
+                      : "Pick a season first",
+                  disabled: syncing,
+                  onPress: () => void syncSeasonTimes(),
+                },
+              ]
+            : [],
+        },
+        {
+          items: (["pdf", "csv"] as const).map((format) => ({
+            label: `Share ${EXPORT_TYPES[format].label}`,
+            symbol: format === "pdf" ? "doc.text" : "tablecells",
+            disabled: shareBusy !== null,
+            onPress: () => void shareExport(format),
+          })),
+        },
+      ]}
+    />
+  )
 
   return (
-    <Screen style={{ paddingBottom: 0 }}>
-      {isStaff ? (
-        <View style={{ marginBottom: spacing.sm, gap: spacing.sm }}>
-          <Button
-            label="Add athlete"
-            onPress={() => router.push("/roster/new")}
-          />
-          <Button
-            label="Import roster (Google Sheets)"
-            variant="secondary"
-            onPress={() => router.push("/roster/import-sheet")}
-          />
-          <Button
-            label="Physical & concussion clearance"
-            variant="secondary"
-            onPress={() =>
-              router.push(season ? `/roster/clearance?season=${encodeURIComponent(season)}` : "/roster/clearance")
-            }
-          />
-          {season ? (
-            <Button
-              label={`Sync SwimCloud times (${formatSeasonLabel(season)})`}
-              variant="secondary"
-              loading={syncing}
-              onPress={() => void syncSeasonTimes()}
-            />
+    <Screen style={styles.screen}>
+      <AnimatedFlatList
+        {...collapse.scrollProps}
+        ref={listRef as never}
+        key={gallery ? "gallery" : "list"}
+        getItemLayout={
+          rowsMeasured
+            ? (_: unknown, index: number) => ({
+                index,
+                length: rowHeight,
+                offset: collapse.paddingTop + topHeight + rowHeight * index,
+              })
+            : undefined
+        }
+        data={isPending ? NO_ATHLETES : filtered}
+        keyExtractor={(item: AthleteSummary) => item.id}
+        numColumns={gallery ? 2 : 1}
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+        columnWrapperStyle={gallery ? styles.tileRow : undefined}
+        refreshControl={<RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />}
+        ListHeaderComponent={
+          <View onLayout={(e) => setTopHeight(e.nativeEvent.layout.height)}>
+            <TabToolbar>
+              <SearchField value={query} onChange={setQuery} placeholder="Search roster" />
+            </TabToolbar>
+            <View style={styles.filters}>
+              <TextToggle options={GENDERS} value={gender} onChange={setGender} style={styles.gender} />
+              {seasons.length > 0 ? (
+                <FilterPill
+                  label={season ? formatSeasonLabel(season) : "All seasons"}
+                  accessibilityLabel={`Season: ${season ? formatSeasonLabel(season) : "all"}`}
+                  active={season != null}
+                  options={[
+                    { value: ALL_SEASONS, label: "All seasons" },
+                    ...seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) })),
+                  ]}
+                  value={season ?? ALL_SEASONS}
+                  onPick={(value) => setSeasonState(value || null)}
+                />
+              ) : null}
+            </View>
+            {!isPending && filtered.length > 0 ? (
+              <GroupLabel>{`${filtered.length} ${filtered.length === 1 ? "athlete" : "athletes"}`}</GroupLabel>
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          isPending ? (
+            gallery ? <GallerySkeleton /> : <PanelSkeleton rows={9} />
           ) : (
-            <Muted>Select a season to sync SwimCloud times.</Muted>
-          )}
-        </View>
-      ) : null}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}>
-        <View style={{ flex: 1 }}>
-          <TextField
-            label="Search"
-            placeholder="Search by name"
-            value={query}
-            onChangeText={setQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-          />
-        </View>
-        <View style={{ height: 44, flexDirection: "row", alignItems: "center", gap: spacing.xs, marginBottom: spacing.sm }}>
-          <GalleryViewToggle value={galleryView} onChange={setGalleryView} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share roster"
-            accessibilityState={{ busy: shareBusy != null }}
-            disabled={shareBusy != null}
-            hitSlop={6}
-            onPress={() => setShareOpen(true)}
-            style={({ pressed }) => ({
-              alignItems: "center",
-              borderRadius: radii.md,
-              height: 36,
-              justifyContent: "center",
-              width: 36,
-              opacity: pressed ? 0.72 : 1,
-            })}
-          >
-            {shareBusy ? (
-              <ActivityIndicator size="small" color={c.textSecondary} />
-            ) : (
-              <Icon name="share" size={18} color={c.textSecondary} />
-            )}
-          </Pressable>
-        </View>
-      </View>
-      <Section title="Gender">
-        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          {(
-            [
-              ["ALL", "All"],
-              ["F", "F"],
-              ["M", "M"],
-            ] as const
-          ).map(([value, label]) => (
-            <Chip
-              key={value}
-              label={label}
-              selected={gender === value}
-              onPress={() => setGender(value)}
-            />
-          ))}
-        </View>
-      </Section>
-      {seasons.length > 0 ? (
-        <Section title="Season">
-          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-            <Chip
-              label="All"
-              selected={season == null}
-              onPress={() => setSeasonState(null)}
-            />
-            {seasons.map((s) => (
-              <Chip
-                key={s}
-                label={formatSeasonLabel(s)}
-                selected={season === s}
-                onPress={() => setSeasonState(s)}
-              />
-            ))}
-          </View>
-        </Section>
-      ) : null}
-      {isPending ? (
-        gallery ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.sm }}>
-            {[...Array(6)].map((_, i) => (
-              <View key={i} style={{ width: "47%" }}>
-                <CardSkeleton />
-              </View>
-            ))}
-          </View>
-        ) : (
-          <View style={{ gap: spacing.sm }}>
-            {[...Array(6)].map((_, i) => (
-              <ListRowSkeleton key={i} />
-            ))}
-          </View>
-        )
-      ) : (
-        <FlatList
-          key={gallery ? "gallery" : "list"}
-          data={filtered}
-          keyExtractor={(item) => item.id}
-          numColumns={gallery ? 2 : 1}
-          contentContainerStyle={{ paddingBottom: tabBarPad }}
-          refreshControl={
-            <RefreshControl refreshing={isFetching} onRefresh={load} />
-          }
-          ListEmptyComponent={
             <EmptyState
               title={
-                error
-                  ? "Could not load roster"
-                  : athletes.length === 0
-                    ? "No athletes"
-                    : "No matching athletes"
+                error ? "Could not load roster" : athletes.length === 0 ? "No athletes" : "No matching athletes"
               }
               body={error instanceof Error ? error.message : undefined}
             />
-          }
-          renderItem={({ item }) =>
-            gallery ? (
-              <GalleryTile
-                title={athleteDisplayName(item)}
-                titleAdornment={<NameAdornment athlete={item} showStatus={isStaff || (!!user && item.userId === user.id)} />}
-                subtitle={[item.gender, item.seasons?.[0] && formatSeasonLabel(item.seasons[0])].filter(Boolean).join(" · ")}
-                onPress={() => router.push(`/roster/${item.id}`)}
-              />
-            ) : (
-              <ListRow
-                title={athleteDisplayName(item)}
-                titleAdornment={<NameAdornment athlete={item} showStatus={isStaff || (!!user && item.userId === user.id)} />}
-                subtitle={[item.gender, item.seasons?.[0] && formatSeasonLabel(item.seasons[0])]
-                  .filter(Boolean)
-                  .join(" · ")}
-                onPress={() => router.push(`/roster/${item.id}`)}
-              />
-            )
-          }
-        />
-      )}
-      <ActionSheet
-        visible={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onDismiss={() => shareSheetDismissRef.current?.()}
-        title="Share roster"
-        groups={[shareItems]}
+          )
+        }
+        renderItem={({ item, index }: { item: AthleteSummary; index: number }) =>
+          gallery ? (
+            <>
+              <LongPressMenu sections={menuFor(item)} style={styles.tile}>
+                <GalleryTile
+                  icon={avatarFor(item)}
+                  title={athleteDisplayName(item)}
+                  titleAdornment={<NameAdornment athlete={item} showStatus={showsStatus(item)} />}
+                  subtitle={subtitleFor(item)}
+                  onPress={() => router.push(`/roster/${item.id}`)}
+                />
+              </LongPressMenu>
+              {/* An odd last tile keeps half the width. */}
+              {index === filtered.length - 1 && index % 2 === 0 ? <View style={styles.tileSpacer} /> : null}
+            </>
+          ) : (
+            <View
+              // Any row but the first and last, which also carry the panel's outer border.
+              onLayout={
+                index === 1 && filtered.length > 2 ? (e) => setRowHeight(e.nativeEvent.layout.height) : undefined
+              }
+            >
+              <LongPressMenu sections={menuFor(item)}>
+                <PanelRow
+                  edge={{ first: index === 0, last: index === filtered.length - 1 }}
+                  left={avatarFor(item)}
+                  title={athleteDisplayName(item)}
+                  titleAdornment={
+                    item.user?.staffTitle ? <StaffBadge title={item.user.staffTitle} /> : undefined
+                  }
+                  subtitle={subtitleFor(item)}
+                  right={
+                    showsStatus(item) ? (
+                      <AthleteStatusRowIcons
+                        clearance={item.clearance}
+                        swimCloudIds={item.swimCloudIds}
+                        timesSyncedAt={item.timesSyncedAt ?? null}
+                      />
+                    ) : undefined
+                  }
+                  chevron
+                  onPress={() => router.push(`/roster/${item.id}`)}
+                />
+              </LongPressMenu>
+            </View>
+          )
+        }
       />
+      {rowsMeasured && !isPending ? (
+        <JumpRail label="Jump to letter" items={railItems} position={railPosition} onJump={jumpToLetter} />
+      ) : null}
+      <CollapsingTabHeader
+        title="Roster"
+        header={collapse.header}
+        leftAction={isStaff ? settingsMenu : undefined}
+        rightAction={isStaff ? undefined : settingsMenu}
+        rightPrimary={
+          isStaff ? (
+            <ToolbarButton
+              icon="plus"
+              label="Add athlete"
+              variant="headerPrimary"
+              onPress={() => router.push("/roster/new")}
+            />
+          ) : undefined
+        }
+      />
+      <SheetPresence open={loggingFor !== null}>
+        {loggingFor ? (
+          <LogSwimSheet athleteId={loggingFor} onClose={() => setLoggingFor(null)} onSaved={refetchAthletes} />
+        ) : null}
+      </SheetPresence>
     </Screen>
   )
 }
+
+const NO_ATHLETES: AthleteSummary[] = []
+const NO_SEASONS: string[] = []
+
+const styles = StyleSheet.create({
+  // Tab home screen: the floating header and tab bar inset the content.
+  screen: { paddingBottom: 0, paddingTop: 0 },
+  filters: { alignItems: "center", flexDirection: "row", gap: spacing.xs, marginBottom: spacing.md },
+  gender: { flex: 1, minWidth: 0 },
+  tileRow: { marginHorizontal: -spacing.xxs },
+  tile: { flex: 1 },
+  tileSpacer: { flex: 1, marginHorizontal: spacing.xxs },
+})
 
 /** Staff badge, then — for staff, or on your own row — physical / concussion test / SwimCloud times status icons. */
 function NameAdornment({ athlete, showStatus }: { athlete: AthleteSummary; showStatus: boolean }) {

@@ -19,10 +19,15 @@ import { PRIVATE_PRACTICES_ENABLED, type PracticeScope } from "@swimbuzz/shared"
  * sign-out, so the next person on the device starts from the defaults.
  */
 const STORAGE_KEY = "swimbuzz.viewPreferences"
+/**
+ * Version 2 made List the default for Roster, Meets and Nationals. Version 1 saved every screen's
+ * view whenever any one changed, so its "gallery" is usually just the old default: ignore it once.
+ */
+const STORAGE_VERSION = 2
 
 export type DefaultView = "gallery" | "list"
 /** Practices tab views. "deleted" is Trash (staff only), like web's sidebar views. */
-export type DefaultPracticesView = "week" | "month" | "list" | "deleted"
+export type DefaultPracticesView = "week" | "list" | "deleted"
 /** What a practice row shows under its title — web's "Card label" setting. */
 export type PracticeCardLabel = "time" | "tags"
 export type PracticeSort = "date-desc" | "date-asc" | "yards-desc" | "yards-asc"
@@ -32,7 +37,6 @@ export type PracticePrefs = {
   view: DefaultPracticesView
   scope: PracticeScope
   cardLabel: PracticeCardLabel
-  monThuOnly: boolean
   sort: PracticeSort
 }
 
@@ -43,20 +47,18 @@ type RememberedViews = {
   practices: DefaultPracticesView
   practiceScope: PracticeScope
   practiceCardLabel: PracticeCardLabel
-  practiceMonThuOnly: boolean
   practiceSort: PracticeSort
 }
 
 export type GalleryScreen = "roster" | "meets" | "nationals"
 
 const DEFAULT_VIEWS: RememberedViews = {
-  roster: "gallery",
-  meets: "gallery",
-  nationals: "gallery",
+  roster: "list",
+  meets: "list",
+  nationals: "list",
   practices: "week",
   practiceScope: "all",
   practiceCardLabel: "time",
-  practiceMonThuOnly: false,
   practiceSort: "date-desc",
 }
 
@@ -65,7 +67,9 @@ function galleryView(value: unknown): DefaultView | null {
 }
 
 function practicesView(value: unknown): DefaultPracticesView | null {
-  return value === "week" || value === "month" || value === "list" || value === "deleted"
+  // The old month view is now the picker behind the week's title, so it opens on the week.
+  if (value === "month") return "week"
+  return value === "week" || value === "list" || value === "deleted"
     ? value
     : null
 }
@@ -89,12 +93,12 @@ async function loadRememberedViews(): Promise<RememberedViews | null> {
     const raw = await AsyncStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Record<string, unknown>
-    // Older builds stored one `defaultView` for every gallery screen.
-    const legacy = galleryView(parsed.defaultView)
+    const current = parsed.version === STORAGE_VERSION
+    const saved = (value: unknown) => (current ? galleryView(value) : null)
     return {
-      roster: galleryView(parsed.roster) ?? legacy ?? DEFAULT_VIEWS.roster,
-      meets: galleryView(parsed.meets) ?? legacy ?? DEFAULT_VIEWS.meets,
-      nationals: galleryView(parsed.nationals) ?? legacy ?? DEFAULT_VIEWS.nationals,
+      roster: saved(parsed.roster) ?? DEFAULT_VIEWS.roster,
+      meets: saved(parsed.meets) ?? DEFAULT_VIEWS.meets,
+      nationals: saved(parsed.nationals) ?? DEFAULT_VIEWS.nationals,
       practices:
         practicesView(parsed.practices) ??
         practicesView(parsed.defaultPracticesView) ??
@@ -102,10 +106,6 @@ async function loadRememberedViews(): Promise<RememberedViews | null> {
       practiceScope: practiceScope(parsed.practiceScope) ?? DEFAULT_VIEWS.practiceScope,
       practiceCardLabel:
         practiceCardLabel(parsed.practiceCardLabel) ?? DEFAULT_VIEWS.practiceCardLabel,
-      practiceMonThuOnly:
-        typeof parsed.practiceMonThuOnly === "boolean"
-          ? parsed.practiceMonThuOnly
-          : DEFAULT_VIEWS.practiceMonThuOnly,
       practiceSort: practiceSort(parsed.practiceSort) ?? DEFAULT_VIEWS.practiceSort,
     }
   } catch {
@@ -114,7 +114,7 @@ async function loadRememberedViews(): Promise<RememberedViews | null> {
 }
 
 function saveRememberedViews(views: RememberedViews) {
-  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(views)).catch(() => {})
+  void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...views, version: STORAGE_VERSION })).catch(() => {})
 }
 
 type ViewPreferencesContextValue = {
@@ -177,12 +177,11 @@ export type PracticePrefsApi = PracticePrefs & {
   setView: (value: DefaultPracticesView) => void
   setScope: (value: PracticeScope) => void
   setCardLabel: (value: PracticeCardLabel) => void
-  setMonThuOnly: (value: boolean) => void
   setSort: (value: PracticeSort) => void
 }
 
 /**
- * The Practices tab's view, scope, card label, Mon–Thu and sort, remembered on
+ * The Practices tab's view, scope, card label and sort, remembered on
  * this device. Trash ("deleted") is staff-only, so anyone else falls back to Week.
  */
 export function usePracticePrefs(isStaff: boolean): PracticePrefsApi {
@@ -196,22 +195,16 @@ export function usePracticePrefs(isStaff: boolean): PracticePrefsApi {
     (value: PracticeCardLabel) => setView("practiceCardLabel", value),
     [setView]
   )
-  const setMonThuOnly = useCallback(
-    (value: boolean) => setView("practiceMonThuOnly", value),
-    [setView]
-  )
   const setSort = useCallback((value: PracticeSort) => setView("practiceSort", value), [setView])
   return {
     view: views.practices === "deleted" && !isStaff ? "week" : views.practices,
     // With private practices off there is nothing to filter, so a saved Team/Mine is ignored.
     scope: PRIVATE_PRACTICES_ENABLED ? views.practiceScope : "all",
     cardLabel: views.practiceCardLabel,
-    monThuOnly: views.practiceMonThuOnly,
     sort: views.practiceSort,
     setView: setPracticesView,
     setScope,
     setCardLabel,
-    setMonThuOnly,
     setSort,
   }
 }

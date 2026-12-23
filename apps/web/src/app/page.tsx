@@ -98,9 +98,6 @@ export default async function HomePage() {
           <h1 className="mt-4 max-w-2xl text-4xl font-semibold leading-tight tracking-tight text-foreground sm:text-5xl lg:text-6xl">
             SwimBuzz
           </h1>
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-foreground-secondary sm:text-lg">
-            Team management for swimmers and coaches.
-          </p>
           <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
             <Link
               href="/signin"

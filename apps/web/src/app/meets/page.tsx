@@ -29,27 +29,16 @@ async function ToolbarControlsSection({ isCoach, showScope }: { isCoach: boolean
 }
 
 async function MeetsListSection({
-  query,
   isCoach,
   viewerAthleteId,
 }: {
-  query: string
   isCoach: boolean
   viewerAthleteId: string | null
 }) {
-  // Edit dropdowns need every canonical season, not just the ones grouping the
-  // (possibly search-filtered) list below.
+  // Every meet is sent; search and scope narrow the list client-side (MeetsClientWrapper).
+  // Edit dropdowns need every canonical season, not just the ones grouping the list below.
   const [meetsRaw, seasonOptions, swamMeets, nationalsLinks] = await Promise.all([
     prisma.meet.findMany({
-      where: query
-        ? {
-            OR: [
-              { name: { contains: query, mode: "insensitive" } },
-              { location: { contains: query, mode: "insensitive" } },
-              { school: { contains: query, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
       orderBy: { startsAt: "desc" },
       select: {
         id: true,
@@ -115,7 +104,6 @@ async function MeetsListSection({
       meets={meets}
       seasonOptions={seasonOptions}
       isCoach={isCoach}
-      query={query}
       canScope={!!viewerAthleteId}
     />
   )
@@ -123,11 +111,7 @@ async function MeetsListSection({
 
 export const metadata = { title: "Meets" }
 
-export default async function MeetsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string }>
-}) {
+export default async function MeetsPage() {
   const session = await getSession()
   if (!session) redirect("/signin")
 
@@ -136,17 +120,13 @@ export default async function MeetsPage({
     resolveViewerAthleteId(session.user.id),
     readListLayout("meets"),
   ])
-  // Only the search query is read server-side (it narrows the DB query).
-  // Scope / Trash are applied client-side from the URL so switching
-  // them is instant — see useMeetsFilters.
-  const query = (await searchParams).q?.trim() ?? ""
+  // Search, scope and Trash are all applied client-side from the URL, so they're
+  // instant — see useMeetsFilters.
 
   return (
     <main className="flex flex-col gap-6">
       <h1 className="sr-only">Meets</h1>
-      {/* One boundary so the toolbar and the cards appear together. Searches
-          navigate in a transition, so they keep this content up instead of
-          falling back to the skeleton. */}
+      {/* One boundary so the toolbar and the cards appear together. */}
       <Suspense
         fallback={
           <>
@@ -160,11 +140,12 @@ export default async function MeetsPage({
             pathname="/meets"
             placeholder="Search meets…"
             searchLabel="Search meets"
+            shallow
             controls={<ToolbarControlsSection isCoach={isCoach} showScope={!!viewerAthleteId} />}
           />
 
           <MeetsViewSwitch showTrash={isCoach}>
-            <MeetsListSection query={query} isCoach={isCoach} viewerAthleteId={viewerAthleteId} />
+            <MeetsListSection isCoach={isCoach} viewerAthleteId={viewerAthleteId} />
           </MeetsViewSwitch>
         </ListLayoutProvider>
       </Suspense>

@@ -50,6 +50,13 @@ export function useUndoableState<T>(
     setValue(next)
   }
 
+  /** Updates the value without an undo step (e.g. adopting server ids after a save). */
+  function replace(next: T | ((current: T) => T)) {
+    const nextValue = typeof next === "function" ? (next as (current: T) => T)(valueRef.current) : next
+    valueRef.current = nextValue
+    setValue(nextValue)
+  }
+
   function undo() {
     const history = historyRef.current
     const snapshot = history.past[history.past.length - 1]
@@ -77,6 +84,7 @@ export function useUndoableState<T>(
   return {
     value,
     set,
+    replace,
     reset,
     undo,
     redo,

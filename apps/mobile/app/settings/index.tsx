@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Alert, Switch, View } from "react-native"
-import { Redirect, useRouter } from "expo-router"
+import { Alert, StyleSheet, Switch, View } from "react-native"
+import { Redirect } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -13,23 +13,14 @@ import {
   type NotificationPreferences,
   type NotificationSettingsViewer,
 } from "@swimbuzz/shared"
-import {
-  Body,
-  Button,
-  ErrorBlock,
-  LoadingBlock,
-  Muted,
-  Screen,
-  ScrollView,
-  Section,
-  usePalette,
-} from "@swimbuzz/ui"
+import { ErrorBlock, Screen, Skeleton, usePalette } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
-import { Icon } from "../../src/components/Icon"
+import { GroupLabel, Panel, PanelRow } from "../../src/components/Panel"
 import { ProfilePictureSettings } from "../../src/components/ProfilePictureSettings"
 import { PushNotificationsRow } from "../../src/components/PushNotificationsRow"
-import { SegmentedOption, SegmentedToggle } from "../../src/components/SegmentedToggle"
+import { TextToggle } from "../../src/components/TextToggle"
 import { api } from "../../src/lib/api"
+import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../src/lib/tab-bar"
 import { useAuth } from "../../src/lib/auth"
 import {
@@ -38,10 +29,11 @@ import {
 } from "../../src/lib/theme"
 
 export default function SettingsScreen() {
-  const { user, loading, signOut } = useAuth()
-  const router = useRouter()
+  const { user, loading } = useAuth()
   const c = usePalette()
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader()
+  const pageHeader = <CollapsingTabHeader title="Settings" header={collapse.header} back={{ fallbackHref: "/you" }} />
   const { preference, setPreference } = useThemePreference()
   const queryClient = useQueryClient()
   const [preferences, setPreferences] = useState<NotificationPreferences>(
@@ -129,119 +121,79 @@ export default function SettingsScreen() {
   }
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
-        <Body style={{ marginBottom: spacing.xs }}>
-          {user.name || "Signed in"}
-        </Body>
-        <Muted style={{ marginBottom: spacing.lg }}>
-          {user.email} ·{" "}
-          {user.staffTitle ? STAFF_TITLE_LABELS[user.staffTitle] : formatRoleLabel(user.role)}
-        </Muted>
-
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <AnimatedScrollView {...collapse.scrollProps} contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}>
         {error ? <ErrorBlock message={error} /> : null}
 
-        <Section
-          title="Account"
-          icon={<Icon color={c.textTertiary} name="user" size={18} />}
-        >
-          <ProfilePictureSettings />
-        </Section>
+        <GroupLabel>Account</GroupLabel>
+        <Panel>
+          <ProfilePictureSettings
+            detail={[
+              user.staffTitle ? STAFF_TITLE_LABELS[user.staffTitle] : formatRoleLabel(user.role),
+              user.email,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        </Panel>
 
-        <Section
-          title="Notifications"
-          icon={<Icon color={c.textTertiary} name="bell" size={18} />}
-        >
-          <PushNotificationsRow />
-          {pageLoading ? <LoadingBlock /> : null}
-          {pageLoading
-            ? null
-            : visibleNotificationPreferences(NOTIFICATION_PREFERENCE_META, viewer).map((item) => (
-                <View
-                  key={item.key}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: spacing.md,
-                    paddingVertical: spacing.sm,
-                    borderBottomWidth: 1,
-                    borderBottomColor: c.border,
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Body style={{ fontWeight: "600" }}>{item.label}</Body>
-                    <Muted>{notificationPreferenceDescription(item, viewer)}</Muted>
-                  </View>
-                  <Switch
-                    value={Boolean(preferences[item.key])}
-                    onValueChange={(value) => togglePreference(item.key, value)}
-                    trackColor={{
-                      false: c.switchTrack,
-                      true: c.primary,
-                    }}
-                    thumbColor={c.switchThumb}
-                  />
-                </View>
-              ))}
-        </Section>
-
-        <Section
-          title="Appearance"
-          icon={<Icon color={c.textTertiary} name="palette" size={18} />}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: spacing.md,
-              paddingVertical: spacing.sm,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: "600" }}>Theme</Body>
-              <Muted>Light, dark, or match your device</Muted>
-            </View>
-            <SegmentedToggle
-              selectedIndex={
-                preference === "light" ? 1 : preference === "dark" ? 2 : 0
-              }
-            >
-              {(
-                [
-                  ["system", "System", "monitor"],
-                  ["light", "Light", "sun"],
-                  ["dark", "Dark", "moon"],
-                ] as const
-              ).map(([value, label, icon]) => (
-                <SegmentedOption
-                  key={value}
-                  accessibilityLabel={label}
-                  selected={preference === value}
-                  onPress={() => void setPreference(value as ThemePreference)}
-                >
-                  <Icon
-                    color={preference === value ? c.accent : c.textSecondary}
-                    name={icon}
-                    size={16}
-                    strokeWidth={2.25}
-                  />
-                </SegmentedOption>
-              ))}
-            </SegmentedToggle>
-          </View>
-        </Section>
-
-        <Button
-          label="Sign out"
-          variant="danger"
-          onPress={async () => {
-            await signOut()
-            router.replace("/sign-in")
-          }}
+        <GroupLabel style={styles.label}>Appearance</GroupLabel>
+        <TextToggle
+          options={THEMES}
+          value={preference}
+          onChange={(value) => void setPreference(value)}
         />
-      </ScrollView>
+
+        <GroupLabel style={styles.label}>Notifications</GroupLabel>
+        <Panel>
+          <PushNotificationsRow />
+          {pageLoading
+            ? ["52%", "44%", "60%", "48%"].map((width, index) => (
+                <View key={index} style={[styles.skeletonRow, { borderTopColor: c.borderSecondary }]}>
+                  <View style={{ flex: 1, gap: 7 }}>
+                    <Skeleton style={{ height: 14, width: width as `${number}%` }} />
+                    <Skeleton style={{ height: 11, width: "75%" }} />
+                  </View>
+                  <Skeleton style={{ borderRadius: 15, height: 30, width: 50 }} />
+                </View>
+              ))
+            : visibleNotificationPreferences(NOTIFICATION_PREFERENCE_META, viewer).map((item) => (
+                <PanelRow
+                  key={item.key}
+                  title={item.label}
+                  subtitle={notificationPreferenceDescription(item, viewer)}
+                  right={
+                    <Switch
+                      accessibilityLabel={item.label}
+                      value={Boolean(preferences[item.key])}
+                      onValueChange={(value) => togglePreference(item.key, value)}
+                      trackColor={{ false: c.switchTrack, true: c.primary }}
+                      thumbColor={c.switchThumb}
+                    />
+                  }
+                />
+              ))}
+        </Panel>
+      </AnimatedScrollView>
+      {pageHeader}
     </Screen>
   )
 }
+
+const THEMES: ReadonlyArray<{ value: ThemePreference; label: string }> = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+]
+
+const styles = StyleSheet.create({
+  label: { marginTop: spacing.lg },
+  skeletonRow: {
+    alignItems: "center",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: spacing.md,
+    minHeight: 64,
+    paddingHorizontal: spacing.sm,
+  },
+})

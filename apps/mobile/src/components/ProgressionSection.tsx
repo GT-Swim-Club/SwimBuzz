@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import {
+  PanResponder,
   Pressable,
-  ScrollView as HScrollView,
   StyleSheet,
   Text,
   View,
@@ -21,7 +21,7 @@ import {
   progressionWindowed,
   progressionYearTicks,
 } from "@swimbuzz/shared"
-import { Chip, Muted, Section, usePalette } from "@swimbuzz/ui"
+import { Muted, usePalette } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 
 /** A swim as the athlete payload carries it. */
@@ -48,8 +48,6 @@ type Swim = {
 
 type Point = { swim: Swim; x: number; y: number }
 
-const COURSE_ORDER = ["SCY", "LCM", "SCM"]
-const STROKE_ORDER = ["Free", "Back", "Breast", "Fly", "IM"]
 const PLOT_H = 180
 const PAD_TOP = 24
 const PAD_BOTTOM = 8
@@ -79,14 +77,16 @@ function chronological(a: Swim, b: Swim): number {
   return b.timeMs - a.timeMs
 }
 
-/** Stroke order, then distance: "50 Free", "100 Free", …, "200 IM". */
-function compareEvents(a: string, b: string): number {
-  const [ad, ...as] = a.split(" ")
-  const [bd, ...bs] = b.split(" ")
-  const ai = STROKE_ORDER.indexOf(as.join(" "))
-  const bi = STROKE_ORDER.indexOf(bs.join(" "))
-  if (ai !== bi) return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi)
-  return Number(ad) - Number(bd) || a.localeCompare(b)
+/** Swims this close together sideways share a date column, where the finger's height picks between them. */
+const SAME_COLUMN = 4
+
+/** The swim under a finger: the nearest date, then the nearest height among that date's swims. */
+function pointAt(points: Point[], x: number, y: number): Point | null {
+  if (points.length === 0) return null
+  const nearestX = points.reduce((best, p) => (Math.abs(p.x - x) < Math.abs(best - x) ? p.x : best), points[0]!.x)
+  return points
+    .filter((p) => Math.abs(p.x - nearestX) <= SAME_COLUMN)
+    .reduce((best, p) => (Math.abs(p.y - y) < Math.abs(best.y - y) ? p : best))
 }
 
 function formatDay(iso: string): string {
@@ -104,47 +104,62 @@ function formatDelta(ms: number): string {
   return `${ms < 0 ? "−" : "+"}${text}`
 }
 
-/**
- * Progression chart for one event + course, picked from chips: faster times plot higher,
- * dates to scale. Opens on the last 5 years.
- */
-export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwimRow[] }) {
+/** Progression chart for one event + course: faster times plot higher, dates to scale. Opens on the last 5 years. */
+export function ProgressionChart({
+  swims: swimRows,
+  event,
+  course,
+  onDragChange,
+}: {
+  swims: ProgressionSwimRow[]
+  event: string
+  course: string
+  /** A drag across the chart began or ended: the page holds still meanwhile (iOS would scroll it). */
+  onDragChange?: (dragging: boolean) => void
+}) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
-  const swims = useMemo(
-    () => swimRows.map(toSwim).filter((s): s is Swim => s != null).sort(chronological),
-    [swimRows]
-  )
-
-  const courses = useMemo(
-    () => COURSE_ORDER.filter((course) => swims.some((s) => s.course === course)),
-    [swims]
-  )
-  const [courseChoice, setCourseChoice] = useState<string | null>(null)
-  const course = courseChoice && courses.includes(courseChoice) ? courseChoice : courses[0] ?? null
-
-  const events = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const s of swims) if (s.course === course) counts.set(s.event, (counts.get(s.event) ?? 0) + 1)
-    return counts
-  }, [swims, course])
-  const eventList = useMemo(() => [...events.keys()].sort(compareEvents), [events])
-  const [eventChoice, setEventChoice] = useState<string | null>(null)
-  // Default to the event swum most.
-  const event =
-    eventChoice && events.has(eventChoice)
-      ? eventChoice
-      : [...events.entries()].sort((a, b) => b[1] - a[1] || compareEvents(a[0], b[0]))[0]?.[0] ?? null
-
   const [windowStart] = useState(() => Date.now() - PROGRESSION_WINDOW_MS)
   const [showFullHistory, setShowFullHistory] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [width, setWidth] = useState(0)
 
-  const sel = useMemo(() => swims.filter((s) => s.event === event && s.course === course), [swims, event, course])
+  const sel = useMemo(
+    () =>
+      swimRows
+        .map(toSwim)
+        .filter((s): s is Swim => s != null && s.event === event && s.course === course)
+        .sort(chronological),
+    [swimRows, event, course]
+  )
   const bests = useMemo(() => progressionBests(sel, (s) => s.meet || s.date.slice(0, 10)), [sel])
 
-  if (!course || !event || sel.length === 0) return null
+  // Dragging sideways moves the selection from swim to swim. Only a clearly sideways drag counts, so
+  // the page still scrolls from the chart; onDragChange tells the page to hold still once it starts.
+  const pointsRef = useRef<Point[]>([])
+  const dragStart = useRef({ x: 0, y: 0 })
+  const onDragChangeRef = useRef(onDragChange)
+  onDragChangeRef.current = onDragChange
+  const drag = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => {
+        onDragChangeRef.current?.(true)
+        const { locationX: x, locationY: y } = e.nativeEvent
+        dragStart.current = { x, y }
+        setSelectedId(pointAt(pointsRef.current, x, y)?.swim.id ?? null)
+      },
+      onPanResponderMove: (_, g) => {
+        const { x, y } = dragStart.current
+        setSelectedId(pointAt(pointsRef.current, x + g.dx, y + g.dy)?.swim.id ?? null)
+      },
+      onPanResponderRelease: () => onDragChangeRef.current?.(false),
+      onPanResponderTerminate: () => onDragChangeRef.current?.(false),
+    })
+  ).current
+
+  if (sel.length === 0) return null
 
   const pb = sel.reduce((best, s) => (s.timeMs < best.timeMs ? s : best), sel[0]!)
   const windowed = progressionWindowed(sel, windowStart)
@@ -162,6 +177,7 @@ export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwim
     Y_AXIS_W + (spanMs === 0 ? plotW / 2 : PAD_X + ((ms - firstMs) / spanMs) * (plotW - 2 * PAD_X))
   const yAt = (ms: number) => PAD_TOP + ((ms - axis.min) / (axis.max - axis.min)) * (PLOT_H - PAD_TOP - PAD_BOTTOM)
   const points: Point[] = plotted.map((s) => ({ swim: s, x: xAt(Date.parse(s.date)), y: yAt(s.timeMs) }))
+  pointsRef.current = points
   const r = progressionDotRadius(plotW - 2 * PAD_X, points.length)
   const selected = points.find((p) => p.swim.id === selectedId) ?? null
   const pbPoint = points.find((p) => p.swim.id === pb.id) ?? null
@@ -183,55 +199,19 @@ export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwim
 
   function onPress(e: GestureResponderEvent) {
     const { locationX, locationY } = e.nativeEvent
-    let best: Point | null = null
-    let bestD = Infinity
-    for (const p of points) {
-      const d = (p.x - locationX) ** 2 + (p.y - locationY) ** 2
-      if (d < bestD) {
-        bestD = d
-        best = p
-      }
-    }
-    setSelectedId(best && best.swim.id !== selectedId ? best.swim.id : null)
-  }
-
-  function pickCourse(next: string) {
-    setCourseChoice(next)
-    setEventChoice(null)
-    setSelectedId(null)
-    setShowFullHistory(false)
-  }
-
-  function pickEvent(next: string) {
-    setEventChoice(next)
-    setSelectedId(null)
-    setShowFullHistory(false)
+    const tapped = pointAt(points, locationX, locationY)
+    setSelectedId(tapped && tapped.swim.id !== selectedId ? tapped.swim.id : null)
   }
 
   const improvement = selected ? bests.improvement.get(selected.swim.id) ?? null : null
   const noun = sel.length === 1 ? "swim" : "swims"
 
   return (
-    <Section title="Progression">
-      {courses.length > 1 ? (
-        <View style={styles.chipRow}>
-          {courses.map((option) => (
-            <Chip key={option} label={option} selected={option === course} onPress={() => pickCourse(option)} />
-          ))}
-        </View>
-      ) : null}
-      {eventList.length > 1 ? (
-        <HScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {eventList.map((option) => (
-            <Chip key={option} label={option} selected={option === event} onPress={() => pickEvent(option)} />
-          ))}
-        </HScrollView>
-      ) : null}
-
+    <View>
       <View style={styles.headerRow}>
         <View style={{ flexShrink: 1 }}>
           <Text style={styles.eyebrow}>
-            {event} · {course} · Personal best
+            Personal best · {course}
           </Text>
           <Text style={styles.pbTime}>{markUnofficial(formatTime(pb.timeMs), pb.unofficial)}</Text>
         </View>
@@ -243,6 +223,7 @@ export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwim
         </View>
       ) : (
         <>
+          <View {...drag.panHandlers}>
           <Pressable
             onLayout={onLayout}
             onPress={onPress}
@@ -387,6 +368,7 @@ export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwim
               </View>
             ) : null}
           </Pressable>
+          </View>
 
           <View style={styles.detail}>
             {selected ? (
@@ -402,14 +384,14 @@ export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwim
                     </Text>
                   ) : null}
                 </View>
-                <Text style={styles.detailMeta} numberOfLines={2}>
+                <Text style={styles.detailMeta} numberOfLines={1}>
                   {[formatDay(selected.swim.date), selected.swim.meet || null, selected.swim.unofficial ? "Unofficial" : null]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
               </>
             ) : (
-              <Muted>Tap the chart for a swim's details.</Muted>
+              <Muted>Drag across the chart to see each swim.</Muted>
             )}
           </View>
         </>
@@ -429,13 +411,12 @@ export function ProgressionSection({ swims: swimRows }: { swims: ProgressionSwim
           </Text>
         </Pressable>
       ) : null}
-    </Section>
+    </View>
   )
 }
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    chipRow: { flexDirection: "row", flexWrap: "nowrap", marginBottom: spacing.xs },
     headerRow: {
       flexDirection: "row",
       alignItems: "flex-end",
@@ -456,7 +437,7 @@ function makeStyles(c: ColorPalette) {
       borderStyle: "dashed",
       borderColor: c.border,
     },
-    detail: { minHeight: 44, marginTop: spacing.xs, justifyContent: "center" },
+    detail: { height: 48, marginTop: spacing.xs, justifyContent: "center" },
     detailTop: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
     detailTime: { fontSize: 15, fontWeight: "600", color: c.text, fontVariant: ["tabular-nums"] },
     pbBadge: {

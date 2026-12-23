@@ -17,6 +17,7 @@ export function UnofficialMeetSwitch({
   label = "Unofficial Meet",
   description = null,
   info = UNOFFICIAL_INFO,
+  compact = false,
 }: {
   value: boolean
   onChange: (value: boolean) => void
@@ -26,6 +27,8 @@ export function UnofficialMeetSwitch({
   description?: string | null
   /** Explanation behind the info icon; null for no icon. */
   info?: string | null
+  /** No space below, for rows stacked in a sheet or form group. */
+  compact?: boolean
 }) {
   const c = usePalette()
   const { showToast } = useToast()
@@ -35,8 +38,8 @@ export function UnofficialMeetSwitch({
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        marginBottom: spacing.md,
-        paddingVertical: spacing.sm,
+        marginBottom: compact ? 0 : spacing.md,
+        paddingVertical: compact ? spacing.xs : spacing.sm,
       }}
     >
       <View style={{ flex: 1, marginRight: spacing.md }}>

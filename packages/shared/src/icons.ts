@@ -179,6 +179,11 @@ export const ICONS = {
   chevronRight: [
     { tag: "path", d: "m9 18 6-6-6-6" },
   ],
+  /** Beside a value that opens a menu of choices. */
+  chevronsUpDown: [
+    { tag: "path", d: "m7 15 5 5 5-5" },
+    { tag: "path", d: "m7 9 5-5 5 5" },
+  ],
   chevronDown: [
     { tag: "path", d: "m6 9 6 6 6-6" },
   ],
@@ -360,6 +365,11 @@ export const ICONS = {
     { tag: "path", d: "M20 6 9 17l-5-5" },
   ],
   /** Select mode (pick several practices) — a ticked box, as on the web practices toolbar. */
+  sliders: [
+    { tag: "line", x1: 4, x2: 20, y1: 7, y2: 7 },
+    { tag: "line", x1: 7, x2: 17, y1: 12, y2: 12 },
+    { tag: "line", x1: 10, x2: 14, y1: 17, y2: 17 },
+  ],
   select: [
     { tag: "path", d: "M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5" },
     { tag: "path", d: "m9 11 3 3L22 4" },
@@ -407,6 +417,46 @@ export const ICONS = {
       d: "M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14",
     },
     { tag: "path", d: "M8 6v8" },
+  ],
+  moreHorizontal: [
+    { tag: "circle", cx: 12, cy: 12, r: 1 },
+    { tag: "circle", cx: 19, cy: 12, r: 1 },
+    { tag: "circle", cx: 5, cy: 12, r: 1 },
+  ],
+  arrowUp: [
+    { tag: "path", d: "m5 12 7-7 7 7" },
+    { tag: "path", d: "M12 19V5" },
+  ],
+  arrowDown: [
+    { tag: "path", d: "M12 5v14" },
+    { tag: "path", d: "m19 12-7 7-7-7" },
+  ],
+  columns: [
+    { tag: "rect", x: 3, y: 3, width: 18, height: 18, rx: 2 },
+    { tag: "path", d: "M12 3v18" },
+  ],
+  eye: [
+    {
+      tag: "path",
+      d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+    },
+    { tag: "circle", cx: 12, cy: 12, r: 3 },
+  ],
+  eyeOff: [
+    {
+      tag: "path",
+      d: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+    },
+    { tag: "path", d: "M14.084 14.158a3 3 0 0 1-4.242-4.242" },
+    {
+      tag: "path",
+      d: "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+    },
+    { tag: "path", d: "m2 2 20 20" },
+  ],
+  lock: [
+    { tag: "rect", x: 3, y: 11, width: 18, height: 11, rx: 2 },
+    { tag: "path", d: "M7 11V7a5 5 0 0 1 10 0v4" },
   ],
   trash: [
     { tag: "path", d: "M3 6h18" },

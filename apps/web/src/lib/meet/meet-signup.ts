@@ -162,6 +162,27 @@ export function applySeedTimeToRow(row: SheetEntry, seedTimeRaw: string): SheetE
   return next
 }
 
+/** A coach entry's round: prelims, finals, or "" for a timed final. */
+export type ManualEntryRound = "P" | "F" | ""
+
+/**
+ * Set a coach entry's round and seed. A finals entry's seed is kept as its finals seed, which is
+ * what finals rows show (seedTime is the seed going into prelims or a timed final).
+ */
+function applyRoundAndSeed(row: SheetEntry, round: ManualEntryRound, seedTimeRaw: string): SheetEntry {
+  const next = applySeedTimeToRow(row, seedTimeRaw)
+  delete next.round
+  delete next.finalsSheetSeedTime
+  if (round === "P") next.round = "prelims"
+  if (round === "F") {
+    next.round = "finals"
+    next.finalsSheetSeedTime = next.seedTime ?? "NT"
+    delete next.seedTime
+    delete next.timeStatus
+  }
+  return next
+}
+
 /**
  * Creates a new manual individual entry in entriesSheetSummary.
  */
@@ -174,6 +195,7 @@ export function createManualIndividualSheetEntry(
     event: string
     gender?: "M" | "F" | null
     seedTime?: string
+    round?: ManualEntryRound
     eventOptions?: MeetSignupEventOption[]
   }
 ): { summary: SheetSummary; conflict?: boolean } {
@@ -222,8 +244,8 @@ export function createManualIndividualSheetEntry(
     entryType: "individual",
   }
 
-  if (opts.seedTime !== undefined) {
-    row = applySeedTimeToRow(row, opts.seedTime)
+  if (opts.seedTime !== undefined || opts.round) {
+    row = applyRoundAndSeed(row, opts.round ?? "", opts.seedTime ?? "NT")
   }
 
   entries.push(row)
@@ -249,6 +271,8 @@ export function updateManualIndividualSheetEntry(
     event: string
     newEvent?: string
     seedTime?: string
+    /** Absent keeps the entry's round. */
+    round?: ManualEntryRound
     athleteName?: string
     gender?: "M" | "F" | null
     eventOptions?: MeetSignupEventOption[]
@@ -316,8 +340,13 @@ export function updateManualIndividualSheetEntry(
   if (option) {
     row.eventNumber = eventNumberForGender(option, opts.gender) ?? row.eventNumber
   }
-  if (opts.seedTime !== undefined) {
-    row = applySeedTimeToRow(row, opts.seedTime)
+  if (opts.seedTime !== undefined || opts.round !== undefined) {
+    const savedRound = row.round === "prelims" ? "P" : row.round === "finals" ? "F" : ""
+    row = applyRoundAndSeed(
+      row,
+      opts.round ?? savedRound,
+      opts.seedTime ?? row.finalsSheetSeedTime ?? row.seedTime ?? "NT"
+    )
   }
   entries[idx] = row
 

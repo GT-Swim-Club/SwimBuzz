@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react"
-import { Alert, View } from "react-native"
+import { useCallback, useMemo, useState } from "react"
+import { Alert, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -16,109 +16,90 @@ import {
   isStaffRole,
   type StaffTitle,
 } from "@swimbuzz/shared"
-import { StaffBadge } from "../../../src/components/StaffBadge"
-import { RemoveSeasonsSheet } from "../../../src/components/RemoveSeasonsSheet"
-import { AthleteStatusIcons } from "../../../src/components/AthleteStatusIcons"
-import { AthleteYearsSheet } from "../../../src/components/AthleteYearsSheet"
-import { AthleteGenderSheet } from "../../../src/components/AthleteGenderSheet"
-import { ProgressionSection } from "../../../src/components/ProgressionSection"
-import {
-  Body,
-  Button,
-  Chip,
-  ErrorBlock,
-  ListRow,
-  LoadingBlock,
-  MetaRow,
-  Muted,
-  Screen,
-  ScrollView,
-  Section,
-  TextField,
-  Title,
-} from "@swimbuzz/ui"
+import { ErrorBlock, Muted, Screen, SheetPresence, usePalette } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
-import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
-import { DateSelector } from "../../../src/components/DateTimeSelector"
 import { useAuth } from "../../../src/lib/auth"
+import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
+import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
+import {
+  bestByEventCourse,
+  COURSES,
+  personalBests,
+  swimsByMeet,
+  type SwimCourse,
+  type SwimRow,
+} from "../../../src/components/athlete-swims"
+import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../src/components/CollapsingTabHeader"
+import { AthleteStatusIcons } from "../../../src/components/AthleteStatusIcons"
+import { useAthleteActions } from "../../../src/lib/item-actions"
+import { AthleteCcsIdPanel } from "../../../src/components/AthleteCcsIdPanel"
+import { AthleteSeasonsPanel } from "../../../src/components/AthleteSeasonsPanel"
+import { HeaderMenu, type MenuSection } from "../../../src/components/HeaderMenu"
+import { PageSkeleton } from "../../../src/components/ListSkeletons"
+import { LogSwimSheet } from "../../../src/components/LogSwimSheet"
+import { MetaLine, PageTitle } from "../../../src/components/PageHeader"
+import { EmptyPanel, GroupLabel, Panel, PanelRow } from "../../../src/components/Panel"
+import { RemoveSeasonsSheet } from "../../../src/components/RemoveSeasonsSheet"
+import { StaffBadge } from "../../../src/components/StaffBadge"
+import { ToolbarButton } from "../../../src/components/TabToolbar"
+import { TextToggle } from "../../../src/components/TextToggle"
+import { UserAvatar } from "../../../src/components/UserAvatar"
 
-type SwimRow = {
-  id?: string
-  event?: string
-  course?: string
-  timeMs?: number
-  date?: string
-  meet?: string
-  meetRef?: { id?: string; name?: string; slug?: string; season?: string; unofficial?: boolean } | null
-  /** Set on a relay split (leg 2–4 of a relay) — shown in history and as an extra PB row only. */
-  relayEvent?: string
-}
+/** Meets shown in the history before "Show more", and added by each tap. */
+const HISTORY_PAGE = 8
 
-const RELAY_SPLIT_LABEL = "Relay split"
+const VIEWS = [
+  { value: "times", label: "Times" },
+  { value: "history", label: "History" },
+] as const
+type AthleteView = (typeof VIEWS)[number]["value"]
 
-/** Best time per event · course. */
-function bestByEventCourse(swims: SwimRow[]): Map<string, SwimRow> {
-  const best = new Map<string, SwimRow>()
-  for (const swim of swims) {
-    const event = String(swim.event ?? "")
-    const course = String(swim.course ?? "")
-    if (!event || !course || typeof swim.timeMs !== "number") continue
-    const key = `${event}·${course}`
-    const prev = best.get(key)
-    if (!prev || (prev.timeMs ?? Infinity) > swim.timeMs) {
-      best.set(key, swim)
-    }
-  }
-  return best
-}
-
-const COURSES = ["SCY", "LCM", "SCM"] as const
+const NO_SWIMS: SwimRow[] = []
 
 function genderLabel(gender: unknown) {
   if (gender === "F") return "Women"
   if (gender === "M") return "Men"
-  return gender ? String(gender) : null
+  return null
 }
 
-/** Convert "1:23.45" / "58.32" / raw ms to milliseconds. */
-function parseTimeMs(input: string): number | null {
-  const trimmed = input.trim()
-  if (!trimmed) return null
-  if (/^\d+$/.test(trimmed)) {
-    const ms = Number(trimmed)
-    return Number.isFinite(ms) && ms > 0 ? ms : null
-  }
-  const parts = trimmed.split(":")
-  let ms: number
-  if (parts.length === 2) {
-    ms = (parseInt(parts[0], 10) * 60 + parseFloat(parts[1])) * 1000
-  } else {
-    ms = parseFloat(parts[0]) * 1000
-  }
-  return Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null
+const swimTime = (swim: SwimRow) =>
+  typeof swim.timeMs === "number" ? markUnofficial(formatTime(swim.timeMs), swim.meetRef?.unofficial) : "—"
+
+/** "2024–2025", "2023–2026" for a run of seasons, or a list when there are gaps. */
+function seasonsSummary(seasons: string[]): string {
+  const ordered = [...new Set(seasons)].sort()
+  if (ordered.length === 0) return ""
+  const years = ordered.map((season) => season.match(/\d{4}/g)?.map(Number) ?? [])
+  const unbroken = years.every(
+    (span, index) => span.length === 2 && (index === 0 || span[0] === years[index - 1][1])
+  )
+  if (unbroken) return `${years[0][0]}–${years[years.length - 1][1]}`
+  return ordered.reverse().map(formatSeasonLabel).join(", ")
 }
 
 export default function AthleteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
+  const c = usePalette()
   const { user } = useAuth()
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader({ largeTitle: true })
+  const pageHeader = <CollapsingTabHeader title="" header={collapse.header} back={{ fallbackHref: "/roster" }} />
   const [importing, setImporting] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [logOpen, setLogOpen] = useState(false)
   const [seasonSheetOpen, setSeasonSheetOpen] = useState(false)
   const [seasonsToRemove, setSeasonsToRemove] = useState<Set<string>>(new Set())
   const [removingSeasons, setRemovingSeasons] = useState(false)
-  const [yearsSheetOpen, setYearsSheetOpen] = useState(false)
   const [savingYears, setSavingYears] = useState(false)
-  const [genderSheetOpen, setGenderSheetOpen] = useState(false)
   const [savingGender, setSavingGender] = useState(false)
+  const [savingCcsId, setSavingCcsId] = useState(false)
+  const [courseChoice, setCourseChoice] = useState<SwimCourse | null>(null)
+  const [view, setView] = useState<AthleteView>("times")
+  const [historyShown, setHistoryShown] = useState(HISTORY_PAGE)
   const queryClient = useQueryClient()
-  const [swimEvent, setSwimEvent] = useState("")
-  const [swimCourse, setSwimCourse] = useState<(typeof COURSES)[number]>("SCY")
-  const [swimTime, setSwimTime] = useState("")
-  const [swimDate, setSwimDate] = useState("")
-  const [addingSwim, setAddingSwim] = useState(false)
+  const athleteActions = useAthleteActions()
 
   const {
     data: athlete,
@@ -130,108 +111,45 @@ export default function AthleteDetailScreen() {
     queryFn: () => api.getAthlete(id as string),
     enabled: Boolean(id),
   })
-  const load = refetch
+  const load = useCallback(() => refetch(), [refetch])
+  const pull = usePullRefresh(load)
 
-  const swims = useMemo(() => {
-    if (!athlete || !Array.isArray(athlete.swims)) return [] as SwimRow[]
-    return athlete.swims as SwimRow[]
-  }, [athlete])
+  const swims = Array.isArray(athlete?.swims) ? (athlete.swims as SwimRow[]) : NO_SWIMS
+  const relaySplits = Array.isArray(athlete?.relaySplits) ? (athlete.relaySplits as SwimRow[]) : NO_SWIMS
 
-  const relaySplits = useMemo(() => {
-    if (!athlete || !Array.isArray(athlete.relaySplits)) return [] as SwimRow[]
-    return athlete.relaySplits as SwimRow[]
-  }, [athlete])
+  // Only the courses they've swum, on the one they swim most (SCY for nearly everyone) to start.
+  const courses = useMemo(() => {
+    const all = [...swims, ...relaySplits]
+    return COURSES.filter((course) => all.some((swim) => swim.course === course))
+  }, [swims, relaySplits])
+  const course = courseChoice && courses.includes(courseChoice) ? courseChoice : courses[0] ?? "SCY"
+  const bests = useMemo(() => personalBests(swims, relaySplits, course), [swims, relaySplits, course])
+  const pbCount = useMemo(() => bestByEventCourse(swims).size, [swims])
+  const history = useMemo(() => swimsByMeet([...swims, ...relaySplits]), [swims, relaySplits])
 
-  const personalBests = useMemo(
-    () =>
-      Array.from(bestByEventCourse(swims).values()).sort((a, b) => {
-        const ae = String(a.event ?? "")
-        const be = String(b.event ?? "")
-        if (ae !== be) return ae.localeCompare(be)
-        return String(a.course ?? "").localeCompare(String(b.course ?? ""))
-      }),
-    [swims]
-  )
-
-  /** Flat-start PBs plus a relay split row wherever a split beats them (or there's no flat time). */
-  const personalBestRows = useMemo(() => {
-    const flat = bestByEventCourse(swims)
-    const rows = [...personalBests]
-    for (const [key, split] of bestByEventCourse(relaySplits)) {
-      const pb = flat.get(key)
-      if (!pb || (split.timeMs as number) < (pb.timeMs ?? Infinity)) rows.push(split)
-    }
-    return rows.sort((a, b) => {
-      const ae = String(a.event ?? "")
-      const be = String(b.event ?? "")
-      if (ae !== be) return ae.localeCompare(be)
-      const ac = String(a.course ?? "")
-      const bc = String(b.course ?? "")
-      if (ac !== bc) return ac.localeCompare(bc)
-      return Number(Boolean(a.relayEvent)) - Number(Boolean(b.relayEvent))
-    })
-  }, [swims, relaySplits, personalBests])
-
-  const historyRows = useMemo(
-    () =>
-      [...swims, ...relaySplits].sort(
-        (a, b) => new Date(String(b.date ?? 0)).getTime() - new Date(String(a.date ?? 0)).getTime()
-      ),
-    [swims, relaySplits]
-  )
-
-  const highlightBest = useMemo(() => {
-    let best: SwimRow | null = null
-    for (const swim of personalBests) {
-      if (typeof swim.timeMs !== "number") continue
-      if (!best || (best.timeMs ?? Infinity) > swim.timeMs) {
-        best = swim
-      }
-    }
-    return best
-  }, [personalBests])
-
-  if (!id) {
+  if (!id || !athlete) {
     return (
-      <Screen>
-        <ErrorBlock message="Not found" />
+      <Screen style={{ paddingTop: spacing.xs + collapse.progressViewOffset }}>
+        {id && isPending ? (
+          <PageSkeleton icon toggle label="Loading athlete" />
+        ) : (
+          <ErrorBlock message={!id ? "Not found" : error instanceof Error ? error.message : "Failed to load athlete"} />
+        )}
+        {pageHeader}
       </Screen>
     )
   }
 
-  if (isPending) {
-    return (
-      <Screen>
-        <LoadingBlock />
-      </Screen>
-    )
-  }
-
-  if (!athlete) {
-    return (
-      <Screen>
-        <ErrorBlock
-          message={error instanceof Error ? error.message : "Failed to load athlete"}
-        />
-      </Screen>
-    )
-  }
-
-  const name = athleteDisplayName({
-    firstName: String(athlete.firstName ?? ""),
-    lastName: String(athlete.lastName ?? ""),
-    preferredName: typeof athlete.preferredName === "string" ? athlete.preferredName : null,
-  })
-  const seasons = Array.isArray(athlete.seasons)
-    ? (athlete.seasons as string[])
-    : []
-  const isOwn =
-    !!user &&
-    typeof athlete.userId === "string" &&
-    athlete.userId === user.id
+  const firstName = String(athlete.firstName ?? "")
+  const lastName = String(athlete.lastName ?? "")
+  const preferredName = typeof athlete.preferredName === "string" ? athlete.preferredName : null
+  const name = athleteDisplayName({ firstName, lastName, preferredName })
+  const seasons = Array.isArray(athlete.seasons) ? (athlete.seasons as string[]) : []
+  const isOwn = !!user && typeof athlete.userId === "string" && athlete.userId === user.id
   const isStaff = !!user && isStaffRole(user.role)
   const canManage = isOwn || isStaff
   const swimCloudIds = Array.isArray(athlete.swimCloudIds) ? athlete.swimCloudIds : []
+  const staffTitle = (athlete.user as { staffTitle?: StaffTitle | null } | undefined)?.staffTitle ?? null
   // The year for the running season, else their newest; a past season's year names the season.
   const yearBySeason = effectiveYearBySeason({
     yearBySeason: athlete.yearBySeason,
@@ -244,17 +162,35 @@ export default function AthleteDetailScreen() {
     ? `${formatAcademicYear(yearInView)}${yearSeason !== currentSeason() ? ` (${formatSeasonLabel(yearSeason!)})` : ""}`
     : null
 
-  async function saveYears(next: Record<string, string | null>) {
-    if (!id) return
+  async function saveYear(season: string, year: string | null): Promise<boolean> {
+    if (!id) return false
     setSavingYears(true)
     try {
+      // Every season's year goes along: a year only guessed from their latest one isn't stored yet.
+      const next = Object.fromEntries(seasons.map((s) => [s, s === season ? year : (yearBySeason[s] ?? null)]))
       await api.updateAthlete(id, { yearBySeason: next })
-      setYearsSheetOpen(false)
       await Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: ["athletes"] })])
+      return true
     } catch (err) {
       Alert.alert("Could not save year", err instanceof Error ? err.message : "Something went wrong")
+      return false
     } finally {
       setSavingYears(false)
+    }
+  }
+
+  async function saveCcsId(ccsId: string | null): Promise<boolean> {
+    if (!id) return false
+    setSavingCcsId(true)
+    try {
+      await api.updateAthlete(id, { ccsId })
+      await refetch()
+      return true
+    } catch (err) {
+      Alert.alert("Could not save CCS ID", err instanceof Error ? err.message : "Something went wrong")
+      return false
+    } finally {
+      setSavingCcsId(false)
     }
   }
 
@@ -263,7 +199,6 @@ export default function AthleteDetailScreen() {
     setSavingGender(true)
     try {
       await api.updateAthlete(id, { gender })
-      setGenderSheetOpen(false)
       await Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: ["athletes"] })])
     } catch (err) {
       Alert.alert("Could not save gender", err instanceof Error ? err.message : "Something went wrong")
@@ -275,54 +210,8 @@ export default function AthleteDetailScreen() {
   async function requestImport() {
     if (!id) return
     setImporting(true)
-    try {
-      await api.requestTimesImport(id)
-      Alert.alert("Requested", "Times import request sent to coaches.")
-    } catch (err) {
-      Alert.alert(
-        "Could not request import",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  async function addSwim() {
-    if (!id) return
-    const event = swimEvent.trim()
-    const timeMs = parseTimeMs(swimTime)
-    const date = swimDate.trim()
-    if (!event || !timeMs || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      Alert.alert(
-        "Missing fields",
-        "Enter event, a valid time (e.g. 1:23.45 or ms), and date (YYYY-MM-DD)."
-      )
-      return
-    }
-    setAddingSwim(true)
-    try {
-      await api.createSwim({
-        athleteId: id,
-        event,
-        course: swimCourse,
-        timeMs,
-        date,
-        source: "manual",
-      })
-      setSwimEvent("")
-      setSwimTime("")
-      setSwimDate("")
-      await load()
-      Alert.alert("Saved", "Swim added.")
-    } catch (err) {
-      Alert.alert(
-        "Could not add swim",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setAddingSwim(false)
-    }
+    await athleteActions.requestImport(id)
+    setImporting(false)
   }
 
   /** On more than one season, first offer taking them off some; otherwise straight to delete. */
@@ -352,270 +241,255 @@ export default function AthleteDetailScreen() {
     }
   }
 
+  /** From the season sheet, the alert shows over it, so Cancel goes back to picking seasons. */
   function confirmDeleteAthlete() {
     if (!id) return
-    // From the season sheet, the alert shows over it, so Cancel goes back to picking seasons.
-    Alert.alert(
-      "Delete athlete?",
-      seasons.length > 1
-        ? "This permanently removes the athlete and their swims from every season."
-        : "This permanently removes the athlete and their swims.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => void deleteAthlete(),
-        },
-      ]
-    )
+    athleteActions.confirmDelete(id, seasons.length, {
+      onStart: () => setDeleting(true),
+      onDone: () => {
+        setSeasonSheetOpen(false)
+        router.replace("/roster")
+      },
+      onError: () => setDeleting(false),
+    })
   }
 
-  async function deleteAthlete() {
-    if (!id) return
-    setDeleting(true)
-    try {
-      await api.deleteAthlete(id)
-      setSeasonSheetOpen(false)
-      router.replace("/roster")
-    } catch (err) {
-      Alert.alert(
-        "Could not delete athlete",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-      setDeleting(false)
-    }
-  }
+  const menuSections: MenuSection[] = [
+    {
+      items: swimCloudIds.map((swimCloudId, index) => ({
+        label: index > 0 ? `Open SwimCloud ${index + 1}` : "Open SwimCloud",
+        symbol: "arrow.up.right.square",
+        onPress: () => void Linking.openURL(`https://www.swimcloud.com/swimmer/${swimCloudId}/`),
+      })),
+    },
+    {
+      items: [
+        ...(canManage
+          ? [
+              {
+                label: "Request import",
+                symbol: "square.and.arrow.down",
+                disabled: importing,
+                onPress: () => void requestImport(),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      title: "Team",
+      submenu: { symbol: "person.2" },
+      items: isStaff
+        ? (["F", "M"] as const).map((value) => ({
+            label: value === "F" ? "Women" : "Men",
+            selected: athlete.gender === value,
+            disabled: savingGender,
+            onPress: () => {
+              if (athlete.gender !== value) void saveGender(value)
+            },
+          }))
+        : [],
+    },
+    {
+      items: isStaff
+        ? [
+            {
+              label: seasons.length > 1 ? "Remove athlete" : "Delete athlete",
+              symbol: "trash",
+              destructive: true,
+              disabled: deleting,
+              onPress: startRemoveAthlete,
+            },
+          ]
+        : [],
+    },
+  ]
+  const actionsHeader = (
+    <CollapsingTabHeader
+      title={name}
+      header={collapse.header}
+      back={{ fallbackHref: "/roster" }}
+      rightAction={
+        menuSections.some((section) => section.items.length > 0) ? (
+          <HeaderMenu label="More actions" busy={importing || deleting || savingGender} sections={menuSections} />
+        ) : undefined
+      }
+      rightPrimary={
+        isStaff ? (
+          <ToolbarButton icon="plus" label="Log swim" variant="headerPrimary" onPress={() => setLogOpen(true)} />
+        ) : undefined
+      }
+    />
+  )
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Title>{name}</Title>
-          {/* Staff badge, then physical / concussion test / SwimCloud times status (staff, or your own). */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-            {(athlete.user as { staffTitle?: StaffTitle | null } | undefined)?.staffTitle ? (
-              <View style={{ padding: 2 }}>
-                <StaffBadge title={(athlete.user as { staffTitle: StaffTitle }).staffTitle} size={20} />
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+        refreshControl={<RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />}
+      >
+        <View style={styles.titleRow}>
+          <UserAvatar
+            image={(athlete.user as { image?: string | null } | undefined)?.image}
+            name={`${preferredName || firstName} ${lastName}`}
+            size={56}
+          />
+          <View style={styles.titleCopy}>
+            <PageTitle>{name}</PageTitle>
+            {/* Staff badge, then physical / concussion test / SwimCloud times status (staff, or your own). */}
+            {staffTitle || canManage ? (
+              <View style={styles.badges}>
+                {staffTitle ? <StaffBadge title={staffTitle} size={18} /> : null}
+                {canManage ? (
+                  <AthleteStatusIcons
+                    canEdit={isStaff}
+                    athleteId={id}
+                    swimCloudIds={swimCloudIds}
+                    timesSyncedAt={typeof athlete.timesSyncedAt === "string" ? athlete.timesSyncedAt : null}
+                    onRequestImport={() => void requestImport()}
+                  />
+                ) : null}
               </View>
-            ) : null}
-            {isStaff || isOwn ? (
-              <AthleteStatusIcons
-                canEdit={isStaff}
-                athleteId={id}
-                swimCloudIds={swimCloudIds}
-                timesSyncedAt={typeof athlete.timesSyncedAt === "string" ? athlete.timesSyncedAt : null}
-                onRequestImport={() => void requestImport()}
-              />
             ) : null}
           </View>
         </View>
-        <Muted style={{ marginBottom: spacing.md }}>
-          {[genderLabel(athlete.gender), ...seasons].filter(Boolean).join(" · ")}
-        </Muted>
+
+        <View style={styles.meta}>
+          <MetaLine icon="user">{[genderLabel(athlete.gender), yearLabel].filter(Boolean).join(" · ") || "Athlete"}</MetaLine>
+          {seasons.length > 0 ? (
+            <MetaLine icon="calendar">
+              {`${seasonsSummary(seasons)}${seasons.length > 1 ? ` · ${seasons.length} seasons` : ""}`}
+            </MetaLine>
+          ) : null}
+          {swims.length > 0 ? (
+            <MetaLine icon="stopwatch">
+              {`${pbCount} PB${pbCount === 1 ? "" : "s"} · ${swims.length} swim${swims.length === 1 ? "" : "s"}`}
+            </MetaLine>
+          ) : null}
+        </View>
 
         {error ? (
           <ErrorBlock message={error instanceof Error ? error.message : "Failed to load athlete"} />
         ) : null}
 
-        <Section title="Profile">
-          {yearLabel ? <MetaRow label="Year" value={yearLabel} /> : null}
-          {athlete.gender ? (
-            <MetaRow label="Gender" value={genderLabel(athlete.gender) ?? ""} />
-          ) : null}
-          {seasons.length > 0 ? (
-            <MetaRow label="Seasons" value={seasons.join(", ")} />
-          ) : null}
-          {canManage && swimCloudIds.length > 0 ? (
-            <MetaRow
-              label={swimCloudIds.length > 1 ? "SwimCloud IDs" : "SwimCloud ID"}
-              value={swimCloudIds.join(", ")}
-            />
-          ) : null}
-        </Section>
+        <View style={styles.sections}>
+          <TextToggle options={VIEWS} value={view} onChange={setView} />
 
-        {swims.length > 0 ? (
-          <Section title="Highlights">
-            <MetaRow label="Personal bests" value={String(personalBests.length)} />
-            <MetaRow label="Career swims" value={String(swims.length)} />
-            {highlightBest && typeof highlightBest.timeMs === "number" ? (
-              <MetaRow
-                label="Fastest PB"
-                value={`${markUnofficial(formatTime(highlightBest.timeMs), highlightBest.meetRef?.unofficial)} · ${highlightBest.event ?? "Event"} ${highlightBest.course ?? ""}`.trim()}
-              />
-            ) : null}
-          </Section>
-        ) : null}
-
-        {isStaff && seasons.length > 0 ? (
-          <View style={{ marginBottom: spacing.sm }}>
-            <Button label="Edit year by season" variant="secondary" onPress={() => setYearsSheetOpen(true)} />
-          </View>
-        ) : null}
-
-        {isStaff ? (
-          <View style={{ marginBottom: spacing.sm }}>
-            <Button label="Edit gender" variant="secondary" onPress={() => setGenderSheetOpen(true)} />
-          </View>
-        ) : null}
-
-        {canManage ? (
-          <View style={{ marginBottom: spacing.lg }}>
-            <Button
-              label="Request times import"
-              variant="secondary"
-              loading={importing}
-              onPress={() => void requestImport()}
-            />
-          </View>
-        ) : null}
-
-        {isStaff ? (
-          <Section title="Add swim">
-            <TextField
-              label="Event"
-              value={swimEvent}
-              onChangeText={setSwimEvent}
-              placeholder="100 Free"
-            />
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                marginBottom: spacing.sm,
-              }}
-            >
-              {COURSES.map((c) => (
-                <Chip
-                  key={c}
-                  label={c}
-                  selected={swimCourse === c}
-                  onPress={() => setSwimCourse(c)}
+          {view === "times" ? (
+            <View>
+              <GroupLabel>Personal bests</GroupLabel>
+              {courses.length > 1 ? (
+                <TextToggle
+                  options={courses.map((value) => ({ value, label: value }))}
+                  value={course}
+                  onChange={setCourseChoice}
+                  style={styles.courseToggle}
                 />
-              ))}
-            </View>
-            <TextField
-              label="Time"
-              value={swimTime}
-              onChangeText={setSwimTime}
-              placeholder="1:23.45 or milliseconds"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <DateSelector
-              label="Date"
-              value={swimDate}
-              onChange={setSwimDate}
-              placeholder="Select a date"
-              optional
-            />
-            <Button
-              label="Add swim"
-              loading={addingSwim}
-              onPress={() => void addSwim()}
-            />
-          </Section>
-        ) : null}
-
-        <Section title="Personal bests">
-          {personalBestRows.length === 0 ? (
-            <Muted>No times yet.</Muted>
-          ) : (
-            personalBestRows.map((swim) => (
-              <ListRow
-                key={`${swim.event}-${swim.course}-${swim.timeMs}-${swim.relayEvent ? "split" : "pb"}`}
-                title={[swim.event, swim.course, swim.relayEvent ? RELAY_SPLIT_LABEL : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-                subtitle={[
-                  swim.date ? formatMonthYear(swim.date) : null,
-                  markUnofficial(formatTime(swim.timeMs as number), swim.meetRef?.unofficial),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              />
-            ))
-          )}
-          {personalBestRows.some((swim) => swim.meetRef?.unofficial) ? (
-            <Muted style={{ marginTop: spacing.xs }}>{UNOFFICIAL_FOOTNOTE}</Muted>
-          ) : null}
-        </Section>
-
-        <ProgressionSection swims={swims} />
-
-        <Section title="Swim history">
-          {historyRows.length === 0 ? (
-            <Muted>No swim history.</Muted>
-          ) : (
-            historyRows.map((swim, index) => {
-              const meetName =
-                swim.meetRef?.name ||
-                (swim.meet ? String(swim.meet) : null) ||
-                "Meet"
-              const dateLabel = swim.date
-                ? new Date(String(swim.date)).toLocaleDateString()
-                : "—"
-              const timeLabel =
-                typeof swim.timeMs === "number"
-                  ? markUnofficial(formatTime(swim.timeMs), swim.meetRef?.unofficial)
-                  : "—"
-              return (
-                <ListRow
-                  key={swim.id ?? `${index}-${swim.event}-${swim.timeMs}`}
-                  title={[dateLabel, swim.event ?? "Event", swim.relayEvent ? RELAY_SPLIT_LABEL : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  subtitle={[swim.course, timeLabel, meetName, swim.meetRef?.unofficial ? "Unofficial" : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                />
-              )
-            })
-          )}
-        </Section>
-
-        {athlete.user && typeof athlete.user === "object" ? (
-          <Section title="Account">
-            <Body>
-              {String(
-                (athlete.user as { name?: string | null }).name ??
-                  (athlete.user as { email?: string | null }).email ??
-                  "Linked account"
+              ) : null}
+              {bests.length === 0 ? (
+                <EmptyPanel>No times yet.</EmptyPanel>
+              ) : (
+                <Panel>
+                  {bests
+                    .flatMap(({ event, flat, split }) => [
+                      ...(flat ? [{ event, swim: flat, isSplit: false, hasProgression: true }] : []),
+                      // Progression charts flat-start swims, so a split-only event has nothing to open.
+                      ...(split ? [{ event, swim: split, isSplit: true, hasProgression: flat != null }] : []),
+                    ])
+                    .map(({ event, swim, isSplit, hasProgression }, index) => (
+                      <PanelRow
+                        key={`${event}-${isSplit ? "split" : "pb"}`}
+                        first={index === 0}
+                        title={event}
+                        subtitle={[isSplit ? "Relay split" : null, swim.date ? formatMonthYear(swim.date) : null]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        right={<Text style={[styles.time, { color: c.text }]}>{swimTime(swim)}</Text>}
+                        chevron={hasProgression}
+                        onPress={
+                          hasProgression
+                            ? () => router.push({ pathname: "/roster/progression", params: { id, event, course } })
+                            : undefined
+                        }
+                      />
+                    ))}
+                </Panel>
               )}
-            </Body>
-          </Section>
-        ) : null}
-
-        {isStaff ? (
-          <View style={{ marginTop: spacing.lg }}>
-            <Button
-              label={seasons.length > 1 ? "Remove athlete" : "Delete athlete"}
-              variant="danger"
-              loading={deleting}
-              onPress={startRemoveAthlete}
-            />
+              {bests.some(({ flat, split }) => flat?.meetRef?.unofficial || split?.meetRef?.unofficial) ? (
+                <Muted style={styles.footnote}>{UNOFFICIAL_FOOTNOTE}</Muted>
+              ) : null}
+              {isStaff && seasons.length > 0 ? (
+                <View style={styles.seasons}>
+                  <AthleteSeasonsPanel
+                    seasons={seasons}
+                    yearBySeason={yearBySeason}
+                    saving={savingYears}
+                    onSave={saveYear}
+                  />
+                  <AthleteCcsIdPanel
+                    ccsId={typeof athlete.ccsId === "string" ? athlete.ccsId : null}
+                    saving={savingCcsId}
+                    onSave={saveCcsId}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : (
+          <View>
+            {history.length === 0 ? (
+              <EmptyPanel>No swims yet.</EmptyPanel>
+            ) : (
+              <View style={styles.meets}>
+                {history.slice(0, historyShown).map((meet) => (
+                  <Panel key={meet.key}>
+                    <PanelRow
+                      first
+                      title={meet.name}
+                      titleLines={2}
+                      subtitle={[meet.date ? formatMonthYear(meet.date) : null, meet.unofficial ? "Unofficial" : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      onPress={meet.meetId ? () => router.push(`/meets/${meet.meetId}`) : undefined}
+                    />
+                    <View style={[styles.swims, { borderTopColor: c.borderSecondary }]}>
+                      {meet.swims.map((swim, index) => (
+                        <View key={swim.id ?? `${swim.event}-${swim.timeMs}-${index}`} style={styles.swim}>
+                          <Text numberOfLines={1} style={[styles.swimEvent, { color: c.textSecondary }]}>
+                            {[swim.event ?? "Event", swim.course === "SCY" ? null : swim.course, swim.relayEvent ? "Relay split" : null]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </Text>
+                          <Text style={[styles.swimTime, { color: c.text }]}>{swimTime(swim)}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </Panel>
+                ))}
+                {history.length > historyShown ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setHistoryShown((count) => count + HISTORY_PAGE * 2)}
+                    style={({ pressed }) => [
+                      styles.showMore,
+                      { backgroundColor: pressed ? c.bgHover : c.bgContainer, borderColor: c.borderSecondary },
+                    ]}
+                  >
+                    <Text style={[styles.showMoreText, { color: c.accent }]}>
+                      {`Show more (${history.length - historyShown} meets)`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
           </View>
-        ) : null}
-      </ScrollView>
-      {isStaff ? (
-        <AthleteYearsSheet
-          visible={yearsSheetOpen}
-          onClose={() => setYearsSheetOpen(false)}
-          seasons={seasons}
-          yearBySeason={yearBySeason}
-          saving={savingYears}
-          onSave={(next) => void saveYears(next)}
-        />
-      ) : null}
-      {isStaff ? (
-        <AthleteGenderSheet
-          visible={genderSheetOpen}
-          onClose={() => setGenderSheetOpen(false)}
-          gender={athlete.gender === "M" || athlete.gender === "F" ? athlete.gender : null}
-          saving={savingGender}
-          onSave={(gender) => void saveGender(gender)}
-        />
-      ) : null}
+          )}
+        </View>
+      </AnimatedScrollView>
+      {actionsHeader}
+      <SheetPresence open={isStaff && logOpen}>
+        <LogSwimSheet athleteId={id} onClose={() => setLogOpen(false)} onSaved={load} />
+      </SheetPresence>
       {isStaff ? (
         <RemoveSeasonsSheet
           visible={seasonSheetOpen}
@@ -632,3 +506,27 @@ export default function AthleteDetailScreen() {
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  titleRow: { alignItems: "center", flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  titleCopy: { flex: 1, gap: 2, minWidth: 0 },
+  badges: { alignItems: "center", flexDirection: "row", gap: 4 },
+  meta: { gap: 6, marginTop: spacing.sm },
+  sections: { gap: spacing.lg, marginTop: spacing.lg },
+  seasons: { marginTop: spacing.lg },
+  courseToggle: { marginBottom: spacing.xs },
+  time: { fontSize: 17, fontVariant: ["tabular-nums"], fontWeight: "700" },
+  footnote: { marginTop: spacing.xs, paddingHorizontal: spacing.xxs },
+  meets: { gap: spacing.xs },
+  swims: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 10,
+  },
+  swim: { flexDirection: "row", gap: spacing.sm, justifyContent: "space-between" },
+  swimEvent: { flex: 1, fontSize: 14 },
+  swimTime: { fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "600" },
+  showMore: { alignItems: "center", borderRadius: 14, borderWidth: 1, height: 44, justifyContent: "center" },
+  showMoreText: { fontSize: 14, fontWeight: "600" },
+})

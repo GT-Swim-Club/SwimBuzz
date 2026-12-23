@@ -77,7 +77,7 @@ export function SelectField({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className={`${fieldInputClass} cursor-pointer appearance-none pr-9 ${value ? "" : "text-foreground-tertiary"}`}
+        className={`${fieldInputClass} cursor-pointer appearance-none pr-9 ${value || !placeholder ? "" : "text-foreground-tertiary"}`}
       >
         {placeholder ? (
           <option value="" disabled>
@@ -101,7 +101,7 @@ export function SelectField({
   )
 }
 
-/** A swim time (or seed) box: monospaced, tabular figures, the numeric keypad on phones. */
+/** A swim time (or seed) box: monospaced, tabular figures, the number pad on phones. */
 export function TimeInput({
   id,
   value,
@@ -109,6 +109,7 @@ export function TimeInput({
   placeholder = "1:02.34",
   ariaLabel,
   required,
+  allowNT = false,
   className = "",
 }: {
   id?: string
@@ -116,6 +117,8 @@ export function TimeInput({
   onChange: (value: string) => void
   placeholder?: string
   ariaLabel?: string
+  /** A seed, where "NT" can be typed: phones get the full keyboard instead of the number pad. */
+  allowNT?: boolean
   required?: boolean
   className?: string
 }) {
@@ -123,7 +126,8 @@ export function TimeInput({
     <input
       id={id}
       type="text"
-      inputMode="decimal"
+      inputMode={allowNT ? "text" : "decimal"}
+      autoCapitalize={allowNT ? "characters" : undefined}
       autoComplete="off"
       aria-label={ariaLabel}
       required={required}
@@ -136,7 +140,7 @@ export function TimeInput({
 }
 
 /**
- * A short fixed choice (course, gender, round, individual/relay) as a gold segmented toggle the
+ * A short fixed choice (gender, individual/relay) as a gold segmented toggle the
  * height of the other fields, in place of a dropdown.
  */
 export function ChoiceToggle<T extends string>({
@@ -186,6 +190,10 @@ export const ROUND_CHOICES: readonly { value: RoundChoice; label: string }[] = [
   { value: "P", label: "Prelims" },
   { value: "F", label: "Finals" },
 ]
+
+/** An entry's event, round and seed time in one row; on phones the event sits above the other two. */
+export const entryRowClass = "grid-cols-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.15fr)_minmax(0,0.85fr)]"
+export const entryRowEventClass = "col-span-2 sm:col-span-1"
 
 export const RELAY_GENDER_CHOICES = [
   { value: "F", label: "Women" },

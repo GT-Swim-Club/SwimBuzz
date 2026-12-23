@@ -67,7 +67,6 @@ export default function WeekRail({
   selectedSlug,
   selectedDayKey,
   tags,
-  monThuOnly,
   cardLabel,
   sidebarWidth,
   onWeekChange,
@@ -78,7 +77,6 @@ export default function WeekRail({
   selectedSlug?: string
   selectedDayKey?: string
   tags: string[]
-  monThuOnly: boolean
   cardLabel: PracticeCardLabel
   sidebarWidth: number
   onWeekChange: (weekKey: string) => void
@@ -199,8 +197,7 @@ export default function WeekRail({
         key={weekKey}
         className={
           "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-border-secondary bg-background p-2 " +
-          (animate ? "practices-rail-slide " : "") +
-          (monThuOnly ? "practices-rail-mon-thu" : "")
+          (animate ? "practices-rail-slide" : "")
         }
       >
         {weekDays.map((date) => {
@@ -209,7 +206,7 @@ export default function WeekRail({
           const weekday = date.getUTCDay()
           const isToday = todayKey === key
           return (
-            <div key={key} data-weekday={weekday} className="practices-rail-day flex flex-1 flex-col gap-2">
+            <div key={key} className="practices-rail-day flex flex-1 flex-col gap-2">
               {dayPractices.length > 0 ? (
                 dayPractices.map((practice) => (
                   <WeekRailRow

@@ -62,11 +62,12 @@ function PlusIcon() {
   )
 }
 
-function SettingsIcon() {
+function MoreIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true">
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
     </svg>
   )
 }
@@ -104,15 +105,6 @@ function ClockIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0" aria-hidden="true">
       <circle cx="12" cy="12" r="10" />
       <path d="M12 6v6l4 2" />
-    </svg>
-  )
-}
-
-function MonThuIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-foreground-secondary" aria-hidden="true">
-      <rect width="18" height="18" x="3" y="4" rx="2" /><path d="M8 2v4" /><path d="M16 2v4" /><path d="M3 10h18" />
-      <path d="M8 14v4" /><path d="M11 14v4" /><path d="M14 14v4" />
     </svg>
   )
 }
@@ -349,11 +341,11 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="true"
-        aria-label="View settings"
+        aria-label="View options"
         className={controlClass}
       >
-        <SettingsIcon />
-        {!open && <HoverDetail label="View settings" />}
+        <MoreIcon />
+        {!open && <HoverDetail label="View options" />}
       </button>
       {menu.mounted && (
         <div
@@ -424,28 +416,7 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
             </div>
           )}
 
-          {prefs.view === "week" ? (
-            <div className="mt-1.5 border-t border-border-secondary pt-1.5">
-              <div className="flex items-center gap-2 whitespace-nowrap rounded-lg px-2 py-2">
-                <MonThuIcon />
-                <span className="flex-1 text-sm text-foreground">Mon–Thu</span>
-                <button
-                  type="button"
-                  onClick={() => prefs.setMonThuOnly(!prefs.monThuOnly)}
-                  aria-pressed={prefs.monThuOnly}
-                  className={
-                    "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
-                    (prefs.monThuOnly ? "bg-primary" : "bg-fill")
-                  }
-                >
-                  <span
-                    className="absolute top-0.5 h-4 w-4 rounded-full bg-[var(--brand-color-switch-thumb)] shadow transition-[left] duration-200"
-                    style={{ left: prefs.monThuOnly ? 18 : 2 }}
-                  />
-                </button>
-              </div>
-            </div>
-          ) : prefs.view === "list" || prefs.view === "deleted" ? (
+          {prefs.view === "list" || prefs.view === "deleted" ? (
             <div className="mt-1.5 border-t border-border-secondary pt-1.5">
               <SortSubmenu prefs={prefs} onSelect={() => setOpen(false)} />
             </div>

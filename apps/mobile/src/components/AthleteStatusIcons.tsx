@@ -4,16 +4,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   athleteStatusIcons,
   CLEARANCE_CHECK_LABEL,
-  CLEARANCE_CHECKS,
-  type AthleteClearanceStatus,
   type AthleteClearanceSummary,
   type AthleteStatusIcon,
   type AthleteStatusTone,
   type ClearanceCheck,
 } from "@swimbuzz/shared"
-import { BottomSheet, Button, Chip, Muted, usePalette } from "@swimbuzz/ui"
+import { usePalette } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { api } from "../lib/api"
+import { NativeMenu } from "./HeaderMenu"
 import { Icon } from "./Icon"
 
 type Palette = ReturnType<typeof usePalette>
@@ -25,16 +24,10 @@ function toneColor(c: Palette, tone: AthleteStatusTone): string {
   return c.error
 }
 
-type Draft = Record<ClearanceCheck, boolean>
-
-function draftFrom(status: AthleteClearanceStatus): Draft {
-  return { physical: status.physical.cleared, concussion: status.concussion.cleared }
-}
-
 /**
  * Staff only: status icons beside the athlete's name on their profile — physical, concussion
  * test, SwimCloud times — green / yellow / red. There's no hover on touch, so a tap explains
- * the status: a clearance icon opens the edit sheet; the stopwatch offers a times import request.
+ * the status: a clearance icon opens a menu to correct it; the stopwatch offers a times import request.
  */
 export function AthleteStatusIcons({
   athleteId,
@@ -52,7 +45,6 @@ export function AthleteStatusIcons({
 }) {
   const c = usePalette()
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const { data } = useQuery({
     queryKey: ["athlete-clearance", athleteId],
@@ -74,22 +66,17 @@ export function AthleteStatusIcons({
       }
       return
     }
-    if (!canEdit) {
-      Alert.alert(item.key === "physical" ? "Physical" : "Concussion test", item.label)
-      return
-    }
-    if (status) setDraft(draftFrom(status))
+    Alert.alert(item.key === "physical" ? "Physical" : "Concussion test", item.label)
   }
 
-  async function save() {
-    if (!draft) return
+  async function setCleared(check: ClearanceCheck, cleared: boolean) {
+    if (!status || status[check].cleared === cleared) return
     setSaving(true)
     try {
       await api.updateAthleteClearance(athleteId, {
-        physical: { cleared: draft.physical },
-        concussion: { cleared: draft.concussion },
+        physical: { cleared: check === "physical" ? cleared : status.physical.cleared },
+        concussion: { cleared: check === "concussion" ? cleared : status.concussion.cleared },
       })
-      setDraft(null)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["athlete-clearance", athleteId] }),
         queryClient.invalidateQueries({ queryKey: ["clearance"] }),
@@ -105,52 +92,46 @@ export function AthleteStatusIcons({
   return (
     <>
       <View style={styles.icons}>
-        {items.map((item) => (
-          <Pressable
-            key={item.key}
-            onPress={() => press(item)}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={item.label}
-            style={({ pressed }) => [styles.icon, pressed && { opacity: 0.6 }]}
-          >
-            <Icon name={item.icon} size={20} color={toneColor(c, item.tone)} />
-          </Pressable>
-        ))}
+        {items.map((item) => {
+          const icon = <Icon name={item.icon} size={20} color={toneColor(c, item.tone)} />
+          const check = item.key === "swimcloud" ? null : item.key
+          // Staff correct a clearance from the icon's own menu; the rest just say what they mean.
+          if (check && canEdit && status) {
+            return (
+              <NativeMenu
+                key={item.key}
+                label={item.label}
+                sections={[
+                  {
+                    title: CLEARANCE_CHECK_LABEL[check],
+                    items: [true, false].map((cleared) => ({
+                      label: cleared ? "Complete" : "Incomplete",
+                      selected: status[check].cleared === cleared,
+                      disabled: saving,
+                      onPress: () => void setCleared(check, cleared),
+                    })),
+                  },
+                ]}
+              >
+                <View style={styles.icon}>{icon}</View>
+              </NativeMenu>
+            )
+          }
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => press(item)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              style={({ pressed }) => [styles.icon, pressed && { opacity: 0.6 }]}
+            >
+              {icon}
+            </Pressable>
+          )
+        })}
       </View>
 
-      <BottomSheet visible={draft != null} onClose={saving ? () => {} : () => setDraft(null)} title="Clearance">
-        <Muted style={{ marginBottom: spacing.sm }}>Each is done once, not every season.</Muted>
-        {draft
-          ? CLEARANCE_CHECKS.map((check) => (
-              <View key={check} style={{ marginBottom: spacing.sm }}>
-                <Muted>{CLEARANCE_CHECK_LABEL[check]}</Muted>
-                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-                  <Chip
-                    label="Complete"
-                    selected={draft[check]}
-                    onPress={() => setDraft((d) => d && { ...d, [check]: true })}
-                  />
-                  <Chip
-                    label="Incomplete"
-                    selected={!draft[check]}
-                    onPress={() => setDraft((d) => d && { ...d, [check]: false })}
-                  />
-                </View>
-              </View>
-            ))
-          : null}
-        <View style={styles.actions}>
-          <Button
-            label="Cancel"
-            variant="secondary"
-            disabled={saving}
-            onPress={() => setDraft(null)}
-            style={{ flex: 1 }}
-          />
-          <Button label="Save" loading={saving} onPress={() => void save()} style={{ flex: 1 }} />
-        </View>
-      </BottomSheet>
     </>
   )
 }

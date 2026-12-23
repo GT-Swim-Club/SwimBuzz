@@ -11,13 +11,11 @@ import {
   assertCanMutatePractice,
   type PracticeEditLockInfo } from "@/lib/practice/practice-edit-lock"
 import { uniquePracticeSlug } from "@/lib/slug"
-import { PRIVATE_PRACTICES_ENABLED, zonedDayKey, zonedTimeToUtc, utcToZonedParts, isStaffRole } from "@swimbuzz/shared"
+import { zonedDayKey, isStaffRole } from "@swimbuzz/shared"
 import { getSession } from "@/lib/auth/session"
+import { duplicatePracticeFor, type PracticeDuplicateResult } from "@/lib/practice/practice-duplicate"
 import { findUnmanagedPracticeTags } from "@/lib/practice/practice-tag-catalog"
 import {
-  PracticeVisibilityError,
-  assertPrivatePracticeQuota,
-  canViewPractice,
   loadPracticeAccess,
   practiceAccessError,
   practiceViewer } from "@/lib/practice/practice-access"
@@ -141,80 +139,18 @@ export async function setPracticePublished(
   }
 }
 
-export type PracticeDuplicateResult =
-  | { ok: true; id: string; slug: string | null }
-  | { ok: false; error: string }
+export type { PracticeDuplicateResult } from "@/lib/practice/practice-duplicate"
 
-/** Creates a copy of a practice with today's date/time (same time-of-day and duration as
- * the original) as an unpublished draft, so it doesn't fire a publish notification.
- * Staff copying a team practice get a team draft unless `asPrivate`; everything else becomes
- * the caller's private practice ("Save a copy"). */
+/** See duplicatePracticeFor (shared with POST /api/practices/[id]/duplicate). */
 export async function duplicatePractice(
   practiceId: string,
   opts: { asPrivate?: boolean } = {}
 ): Promise<PracticeDuplicateResult> {
   const session = await getSession()
   if (!session) throw new Error("Forbidden")
-  const viewer = practiceViewer(session)
-
-  const existing = await prisma.practice.findUnique({
-    where: { id: practiceId },
-    include: { sets: { orderBy: { order: "asc" }, select: practiceSetSelect } },
-  })
-  if (!existing || !canViewPractice(existing, viewer)) return { ok: false, error: "Not found" }
-  if (!PRIVATE_PRACTICES_ENABLED && !viewer.isStaff) return { ok: false, error: "Only coaches can copy practices." }
-  const isPrivate = PRIVATE_PRACTICES_ENABLED
-    ? opts.asPrivate === true || !(viewer.isStaff && existing.visibility === "TEAM")
-    : false
-
-  const timeZone = existing.timeZone
-  const startParts = utcToZonedParts(existing.startsAt, timeZone)
-  const clock =
-    String(startParts.hour).padStart(2, "0") + ":" + String(startParts.minute).padStart(2, "0")
-  const startsAt = zonedTimeToUtc(zonedDayKey(new Date(), timeZone), clock, timeZone)
-  const endsAt = new Date(
-    startsAt.getTime() + (existing.endsAt.getTime() - existing.startsAt.getTime())
-  )
-
-  const slug = isPrivate ? null : await uniquePracticeSlug(startsAt, timeZone)
-  let practice: { id: string; slug: string | null }
-  try {
-    practice = await prisma.$transaction(async (tx) => {
-      if (isPrivate) await assertPrivatePracticeQuota(tx, session.user.id)
-      return tx.practice.create({
-        data: {
-          slug,
-          title: existing.title,
-          startsAt,
-          endsAt,
-          timeZone,
-          location: existing.location,
-          course: existing.course,
-          focus: existing.focus,
-          tags: existing.tags,
-          published: false,
-          visibility: isPrivate ? "PRIVATE" : "TEAM",
-          ownerId: isPrivate ? session.user.id : null,
-          createdById: session.user.id,
-          sets: {
-            create: existing.sets.map((s) => ({
-              order: s.order,
-              startsNewRow: s.startsNewRow,
-              title: s.title,
-              content: s.content,
-              distance: s.distance})),
-          },
-        },
-        select: { id: true, slug: true },
-      })
-    })
-  } catch (err) {
-    if (err instanceof PracticeVisibilityError) return { ok: false, error: err.message }
-    throw err
-  }
-
-  revalidatePath("/practices", "page")
-  return { ok: true, id: practice.id, slug: practice.slug }
+  const result = await duplicatePracticeFor(session, practiceId, opts)
+  if (result.ok) revalidatePath("/practices", "page")
+  return result
 }
 
 /** Same logic as DELETE /api/practices/[id]. */

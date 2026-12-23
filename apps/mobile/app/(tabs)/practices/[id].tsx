@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState } from "react"
-import { Alert, Platform, Pressable, Switch, View } from "react-native"
+import type { TextInputInstance, ViewInstance } from "react-native"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as Clipboard from "expo-clipboard"
@@ -9,52 +18,38 @@ import { File, Paths } from "expo-file-system"
 import { captureRef } from "react-native-view-shot"
 import {
   DEFAULT_TIME_ZONE,
+  PRIVATE_PRACTICES_ENABLED,
   formatDateTime,
   formatFullDate,
+  formatPracticeDistance,
   groupPracticeSetsIntoRows,
   isHtmlEmpty,
   isStaffRole,
   practiceShareFilename,
   practiceShareText,
   practiceShareUrl,
-  utcToZonedParts,
   zonedDayKey,
   type PracticeShareInput,
   type PracticeShareSet,
   type StaffTitle,
 } from "@swimbuzz/shared"
-import {
-  ActionSheet,
-  Body,
-  Button,
-  ErrorBlock,
-  IconButton,
-  ListRow,
-  LoadingBlock,
-  Muted,
-  Screen,
-  ScrollView,
-  Section,
-  SubtitleSegments,
-  TextField,
-  Title,
-  usePalette,
-  type ActionSheetItem,
-} from "@swimbuzz/ui"
-import { spacing } from "@swimbuzz/tokens"
+import { ErrorBlock, Screen, Skeleton, goldButton, usePalette, useToast } from "@swimbuzz/ui"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api, API_URL, WEB_URL, getAccessToken } from "../../../src/lib/api"
+import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
+import { useThemePreference } from "../../../src/lib/theme"
 import { FormattedText } from "../../../src/components/FormattedText"
 import { Icon } from "../../../src/components/Icon"
 import { PracticeExportCapture } from "../../../src/components/PracticeExportCapture"
 import { RelativeDateText } from "../../../src/components/RelativeDateText"
-import { UndoRedoButtons } from "../../../src/components/UndoRedoButtons"
 import { ZonedTimeText } from "../../../src/components/ZonedTimeText"
 import { StaffBadge } from "../../../src/components/StaffBadge"
-import { PrivateBadge } from "../../../src/components/PrivateBadge"
-import { AttendanceIcon } from "../../../src/components/AttendanceIcon"
+import { usePracticeActions } from "../../../src/lib/item-actions"
+import { HeaderMenu, type MenuSection } from "../../../src/components/HeaderMenu"
+import { ToolbarButton } from "../../../src/components/TabToolbar"
+import { formToBody, practiceToForm } from "../../../src/components/practices/editor/practice-form"
 import { useAuth } from "../../../src/lib/auth"
-import { useUndoableState } from "../../../src/lib/use-undoable-state"
 
 type PracticeSet = {
   id: string
@@ -76,56 +71,34 @@ type PracticeComment = {
   parentId?: string | null
 }
 
-function toDateInput(value: unknown, timeZone: string): string | null {
-  if (!value) return null
-  return zonedDayKey(String(value), timeZone)
-}
-
-function toTimeInput(value: unknown, timeZone: string): string {
-  if (!value) return ""
-  const { hour, minute } = utcToZonedParts(new Date(String(value)), timeZone)
-  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
-}
-
+/**
+ * A practice, laid out like web's PracticeDetail on a phone: title, when/where and chips, the focus,
+ * the sets in their rows, then the comment thread with a composer. Edit and a ⋯ menu (Attendance,
+ * Share, Publish, Duplicate, Save a copy, Trash) sit in the top bar.
+ * Editing happens in the full-screen editor (/practice-editor), under web's edit lock.
+ */
 export default function PracticeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const { user } = useAuth()
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader({ largeTitle: true })
+  const pageHeader = <CollapsingTabHeader title="" header={collapse.header} back={{ fallbackHref: "/practices" }} />
   const c = usePalette()
+  const styles = useMemo(() => makeStyles(c), [c])
+  const { colorScheme } = useThemePreference()
   const isStaff = !!user && isStaffRole(user.role)
   const [commentBody, setCommentBody] = useState("")
   const [replyTo, setReplyTo] = useState<PracticeComment | null>(null)
   const [editingComment, setEditingComment] = useState<PracticeComment | null>(null)
   const [posting, setPosting] = useState(false)
-  const [published, setPublished] = useState(false)
-  const {
-    value: editSets,
-    set: setEditSets,
-    reset: resetEditSets,
-    undo: undoEditSets,
-    redo: redoEditSets,
-    canUndo: canUndoEditSets,
-    canRedo: canRedoEditSets,
-  } = useUndoableState<PracticeSet[]>([])
-  const [saving, setSaving] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [shareOpen, setShareOpen] = useState(false)
+  const [busy, setBusy] = useState<"publish" | "copy" | "delete" | null>(null)
+  const actions = usePracticeActions()
   const [shareBusy, setShareBusy] = useState<"pdf" | "png" | "photos" | null>(null)
-  const [copied, setCopied] = useState<"link" | "text" | null>(null)
-  const [savedToastVisible, setSavedToastVisible] = useState(false)
-  const exportCaptureRef = useRef<View>(null)
-  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const savedToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const shareSheetDismissRef = useRef<(() => void) | null>(null)
+  const exportCaptureRef = useRef<ViewInstance>(null)
+  const commentInputRef = useRef<TextInputInstance>(null)
 
-  useEffect(() => {
-    return () => {
-      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current)
-      if (savedToastTimeoutRef.current) clearTimeout(savedToastTimeoutRef.current)
-    }
-  }, [])
-
+  const { showToast } = useToast()
   const queryClient = useQueryClient()
   const practiceQueryKey = ["practice", id] as const
 
@@ -148,6 +121,18 @@ export default function PracticeDetailScreen() {
     if (loadedId && id && loadedId !== id) router.setParams({ id: loadedId })
   }, [loadedId, id, router])
 
+  const isPrivate = practice?.visibility === "PRIVATE"
+  const canEdit = practice ? (isPrivate ? !!user && practice.ownerId === user.id : isStaff) : false
+
+  // Like web: editors see when someone else is editing (the editor then offers Take over).
+  const { data: editLock } = useQuery({
+    queryKey: ["practice-lock", loadedId],
+    queryFn: () => api.getPracticeLock(loadedId as string),
+    enabled: Boolean(loadedId && canEdit),
+    refetchInterval: 8000,
+  })
+  const lockedByOther = Boolean(editLock?.locked && !editLock.lockedByMe)
+
   /** Apply an optimistic patch to the cached practice, returning a rollback. */
   function patchPracticeOptimistically(
     patch: (old: Record<string, unknown>) => Record<string, unknown>
@@ -159,47 +144,38 @@ export default function PracticeDetailScreen() {
     return () => queryClient.setQueryData(practiceQueryKey, previous)
   }
 
-  useEffect(() => {
-    if (!practice) return
-    setPublished(Boolean(practice.published))
-    const sets = (
-      Array.isArray(practice.sets) ? practice.sets : []
-    ) as PracticeSet[]
-    resetEditSets(
-      sets
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .map((s) => ({ ...s }))
-    )
-  }, [practice])
-
   if (!id) {
     return (
-      <Screen>
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
         <ErrorBlock message="Not found" />
+        {pageHeader}
       </Screen>
     )
   }
 
   if (isPending) {
     return (
-      <Screen>
-        <LoadingBlock />
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
+        <PracticeDetailSkeleton styles={styles} />
+        {pageHeader}
       </Screen>
     )
   }
 
   if (!practice) {
     return (
-      <Screen>
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
         <ErrorBlock
           message={error instanceof Error ? error.message : "Failed to load practice"}
         />
+        {pageHeader}
       </Screen>
     )
   }
 
-  const sets = (Array.isArray(practice.sets) ? practice.sets : []) as PracticeSet[]
+  const sets = ((Array.isArray(practice.sets) ? practice.sets : []) as PracticeSet[])
+    .slice()
+    .sort((a, b) => a.order - b.order)
   const comments = (
     Array.isArray(practice.comments) ? practice.comments : []
   ) as PracticeComment[]
@@ -214,8 +190,11 @@ export default function PracticeDetailScreen() {
   // treats as their own closures) keep the non-null narrowing this scope
   // already has, instead of re-flagging `practice` as possibly null.
   const currentPractice = practice
-  const isPrivate = practice.visibility === "PRIVATE"
-  const canEdit = isPrivate ? !!user && practice.ownerId === user.id : isStaff
+  const published = Boolean(practice.published)
+  const timeZone = String(practice.timeZone ?? DEFAULT_TIME_ZONE)
+  const course = String(practice.course ?? "SCY")
+  const tags = Array.isArray(practice.tags) ? (practice.tags as string[]) : []
+  const practiceKey = loadedId ?? id
 
   function shareInput(): PracticeShareInput {
     return {
@@ -238,54 +217,14 @@ export default function PracticeDetailScreen() {
     return practiceShareUrl(WEB_URL, String(slug))
   }
 
-  function flashCopied(which: "link" | "text") {
-    setCopied(which)
-    if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current)
-    copiedTimeoutRef.current = setTimeout(() => setCopied(null), 2000)
-  }
-
-  /**
-   * Closes the share sheet and waits for it to actually finish dismissing
-   * before resolving. iOS refuses to present a native share/save UI on top
-   * of a modal that's still animating closed — the request just hangs with
-   * no error — so anything that opens one (Sharing.shareAsync,
-   * MediaLibrary writes) must await this first. Falls back to a short
-   * timeout in case the dismiss event doesn't fire, so this can never hang
-   * the whole flow.
-   */
-  function closeShareSheetAndWait(): Promise<void> {
-    setShareOpen(false)
-    if (Platform.OS !== "ios") return Promise.resolve()
-    return new Promise((resolve) => {
-      const finish = () => {
-        shareSheetDismissRef.current = null
-        clearTimeout(fallback)
-        resolve()
-      }
-      const fallback = setTimeout(finish, 600)
-      shareSheetDismissRef.current = finish
-    })
-  }
-
-  function handleShareSheetDismiss() {
-    shareSheetDismissRef.current?.()
-  }
-
-  /** Transient "Saved to Photos" confirmation — dismisses itself, no tap required. */
-  function showSavedToast() {
-    setSavedToastVisible(true)
-    if (savedToastTimeoutRef.current) clearTimeout(savedToastTimeoutRef.current)
-    savedToastTimeoutRef.current = setTimeout(() => setSavedToastVisible(false), 2000)
-  }
-
   async function copyShareLink() {
     await Clipboard.setStringAsync(shareLink())
-    flashCopied("link")
+    showToast("Copied link")
   }
 
   async function copyShareText() {
     await Clipboard.setStringAsync(practiceShareText(shareInput()))
-    flashCopied("text")
+    showToast("Copied")
   }
 
   /** Captures the off-screen PracticeExportCapture mirror to a temp PNG file. */
@@ -313,12 +252,11 @@ export default function PracticeDetailScreen() {
       )
       const file = new File(Paths.cache, filename)
       if (file.exists) file.delete()
-      file.write(bytes)
+      await file.write(bytes)
       if (!(await Sharing.isAvailableAsync())) {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
       }
-      await closeShareSheetAndWait()
       await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" })
     } catch (err) {
       Alert.alert("Could not share PDF", err instanceof Error ? err.message : "Something went wrong")
@@ -335,7 +273,6 @@ export default function PracticeDetailScreen() {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
       }
-      await closeShareSheetAndWait()
       await Sharing.shareAsync(uri, { mimeType: "image/png", UTI: "public.png" })
     } catch (err) {
       Alert.alert("Could not share image", err instanceof Error ? err.message : "Something went wrong")
@@ -354,8 +291,7 @@ export default function PracticeDetailScreen() {
       }
       const uri = await capturePracticePng()
       await MediaLibrary.saveToLibraryAsync(uri)
-      await closeShareSheetAndWait()
-      showSavedToast()
+      showToast("Saved to Photos")
     } catch (err) {
       Alert.alert("Could not save image", err instanceof Error ? err.message : "Something went wrong")
     } finally {
@@ -468,153 +404,234 @@ export default function PracticeDetailScreen() {
     }
   }
 
-  async function saveStaffEdits(nextPublished = published) {
-    if (!id || !practice) return
-    if (editSets.length === 0 || editSets.some((s) => !s.content.trim())) {
-      Alert.alert("Sets required", "Each set needs workout content.")
-      return
-    }
-    setSaving(true)
-    try {
-      const timeZone = String(practice.timeZone ?? DEFAULT_TIME_ZONE)
-      await api.updatePractice(id, {
-        title: String(practice.title ?? ""),
-        date: toDateInput(practice.startsAt, timeZone),
-        startTime: toTimeInput(practice.startsAt, timeZone) || "19:30",
-        endTime: toTimeInput(practice.endsAt, timeZone) || "21:00",
-        timeZone,
-        location: String(practice.location ?? "CRC Comp Pool"),
-        // Echoed back so this full-replace PATCH doesn't reset the practice's course to the default.
-        course: (practice.course as "SCY" | "LCM" | "SCM" | undefined) ?? "SCY",
-        focus:
-          practice.focus == null || practice.focus === ""
-            ? null
-            : String(practice.focus),
-        tags: Array.isArray(practice.tags) ? practice.tags : [],
-        published: nextPublished,
-        // This screen only edits existing sets' text in place (no add/reorder/delete),
-        // so pass through the original order/row layout untouched.
-        sets: editSets.map((s) => ({
-          id: s.id,
-          order: s.order,
-          startsNewRow: s.startsNewRow ?? true,
-          title: s.title?.trim() || null,
-          content: s.content.trim(),
-          distance: s.distance ?? null,
-        })),
-      })
-      setPublished(nextPublished)
-      await load()
-      Alert.alert("Saved", "Practice updated.")
-    } catch (err) {
-      Alert.alert(
-        "Could not save practice",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  function confirmDelete() {
-    if (!id) return
+  function setPublishedTo(next: boolean) {
     Alert.alert(
-      isPrivate ? "Delete practice?" : "Move practice to Trash?",
-      isPrivate
-        ? "Private practices skip Trash, so this can't be undone."
-        : "You can restore it from Trash later.",
+      next ? "Publish practice?" : "Unpublish practice?",
+      next
+        ? "Athletes will be able to see it and get a notification."
+        : "Athletes won't see it until you publish it again.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: isPrivate ? "Delete" : "Move to Trash",
-          style: "destructive",
-          onPress: () => void deletePractice(),
+          text: next ? "Publish" : "Unpublish",
+          onPress: async () => {
+            setBusy("publish")
+            const rollback = patchPracticeOptimistically((old) => ({ ...old, published: next }))
+            try {
+              await api.updatePractice(practiceKey, formToBody(practiceToForm(currentPractice), next))
+              void queryClient.invalidateQueries({ queryKey: ["practices"] })
+              await load()
+            } catch (err) {
+              rollback()
+              Alert.alert(
+                next ? "Could not publish" : "Could not unpublish",
+                err instanceof Error ? err.message : "Something went wrong"
+              )
+            } finally {
+              setBusy(null)
+            }
+          },
         },
       ]
     )
   }
 
-  async function deletePractice() {
-    if (!id) return
-    setDeleting(true)
+  async function savePrivateCopy() {
+    setBusy("copy")
     try {
-      await api.deletePractice(id)
-      router.replace("/practices")
+      const copy = await api.duplicatePractice(practiceKey, { asPrivate: true })
+      void queryClient.invalidateQueries({ queryKey: ["practices"] })
+      Alert.alert("Saved a private copy", "It's in your practices, dated today.", [
+        { text: "Stay here", style: "cancel" },
+        { text: "Open copy", onPress: () => router.push(`/practices/${copy.id}`) },
+      ])
     } catch (err) {
-      Alert.alert(
-        "Could not delete practice",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-      setDeleting(false)
+      Alert.alert("Could not copy practice", err instanceof Error ? err.message : "Something went wrong")
+    } finally {
+      setBusy(null)
     }
   }
 
+  function confirmDelete() {
+    actions.confirmDelete(practiceKey, isPrivate, {
+      onStart: () => setBusy("delete"),
+      onDone: () => router.back(),
+      onError: () => setBusy(null),
+    })
+  }
+
+  function startReply(comment: PracticeComment) {
+    setEditingComment(null)
+    setReplyTo(comment)
+    setCommentBody("")
+    commentInputRef.current?.focus()
+  }
+
+  const menuSections: MenuSection[] = [
+    {
+      items: isPrivate
+        ? []
+        : [
+            {
+              label: "Attendance",
+              symbol: "person.crop.circle.badge.checkmark",
+              onPress: () => router.push(`/practices/attendance?id=${encodeURIComponent(practiceKey)}`),
+            },
+          ],
+    },
+    {
+      title: "Share",
+      submenu: { symbol: "square.and.arrow.up" },
+      items: [
+        // A private practice has no public URL, so there is nothing to copy.
+        ...(!isPrivate ? [{ label: "Copy link", symbol: "link", onPress: () => void copyShareLink() }] : []),
+        { label: "Copy as text", symbol: "doc.on.doc", onPress: () => void copyShareText() },
+        { label: "Share PDF", symbol: "doc.text", disabled: shareBusy !== null, onPress: () => void sharePdf() },
+        { label: "Share PNG", symbol: "photo", disabled: shareBusy !== null, onPress: () => void sharePng() },
+        {
+          label: "Save to Photos",
+          symbol: "photo.badge.arrow.down",
+          disabled: shareBusy !== null,
+          onPress: () => void saveToPhotos(),
+        },
+      ],
+    },
+    {
+      items: [
+        ...(canEdit && !isPrivate
+          ? [
+              {
+                label: published ? "Unpublish" : "Publish",
+                symbol: published ? "eye.slash" : "eye",
+                disabled: busy !== null,
+                onPress: () => setPublishedTo(!published),
+              },
+            ]
+          : []),
+        ...(canEdit
+          ? [
+              {
+                label: "Duplicate",
+                symbol: "plus.square.on.square",
+                disabled: busy !== null,
+                onPress: () => void actions.duplicate(practiceKey),
+              },
+            ]
+          : []),
+        ...(PRIVATE_PRACTICES_ENABLED && !isPrivate
+          ? [
+              {
+                label: "Save a private copy",
+                symbol: "square.and.arrow.down",
+                disabled: busy !== null,
+                onPress: () => void savePrivateCopy(),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      items: canEdit
+        ? [
+            {
+              label: isPrivate ? "Delete practice" : "Move to Trash",
+              symbol: "trash",
+              destructive: true,
+              disabled: busy !== null,
+              onPress: confirmDelete,
+            },
+          ]
+        : [],
+    },
+  ]
+  const actionsHeader = (
+    <CollapsingTabHeader
+      title={String(practice.title ?? "Practice")}
+      header={collapse.header}
+      back={{ fallbackHref: "/practices" }}
+      rightAction={
+        <HeaderMenu label="More actions" busy={busy !== null || actions.duplicating || shareBusy !== null} sections={menuSections} />
+      }
+      rightPrimary={
+        canEdit ? (
+          <ToolbarButton icon="pencil" label="Edit" variant="headerPrimary" onPress={() => actions.edit(practiceKey)} />
+        ) : undefined
+      }
+    />
+  )
+
+  const topLevel = comments.filter((comment) => !comment.parentId)
+  const repliesFor = (parentId: string) => comments.filter((comment) => comment.parentId === parentId)
+  const rows = groupPracticeSetsIntoRows(sets)
+
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.sm }}>
-          <Title style={{ flex: 1 }}>{String(practice.title ?? "Practice")}</Title>
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        contentContainerStyle={{ paddingBottom: tabBarPad + spacing.md, paddingTop: collapse.paddingTop }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{String(practice.title ?? "Practice")}</Text>
           {isPrivate ? (
-            <View style={{ paddingTop: spacing.xs }}>
-              <PrivateBadge />
+            <View style={[styles.badge, styles.badgeGold]}>
+              <Text style={[styles.badgeText, styles.badgeTextGold]}>Private</Text>
+            </View>
+          ) : canEdit && !published ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>Draft</Text>
             </View>
           ) : null}
-          <Pressable
-            onPress={() => setShareOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Share practice"
-            hitSlop={8}
-            style={{ paddingVertical: spacing.xxs, paddingHorizontal: spacing.xs }}
-          >
-            <Icon name="share" size={22} color={c.text} />
-          </Pressable>
-          {/* Attendance, like web: staff take it, athletes see who's checked in. Team practices only. */}
-          {!isPrivate && loadedId ? (
-            <Pressable
-              onPress={() => router.push(`/practices/attendance?id=${encodeURIComponent(loadedId)}`)}
-              accessibilityRole="button"
-              accessibilityLabel={isStaff ? "Take attendance" : "View attendance"}
-              hitSlop={8}
-              style={{ paddingVertical: spacing.xxs, paddingHorizontal: spacing.xs }}
-            >
-              <AttendanceIcon size={22} color={c.text} />
-            </Pressable>
+        </View>
+
+        <View style={styles.meta}>
+          {practice.startsAt ? (
+            <MetaLine icon="calendar">
+              <RelativeDateText
+                value={String(practice.startsAt)}
+                kind="event"
+                timeZone={timeZone}
+                absolute={formatFullDate(String(practice.startsAt), timeZone)}
+                style={styles.metaText}
+              />
+              <Text style={styles.metaText}> · </Text>
+              <ZonedTimeText
+                startsAt={String(practice.startsAt)}
+                endsAt={practice.endsAt ? String(practice.endsAt) : null}
+                timeZone={timeZone}
+                style={styles.metaText}
+              />
+            </MetaLine>
+          ) : null}
+          {practice.location ? (
+            <MetaLine icon="mapPin">
+              <Text style={styles.metaText}>{String(practice.location)}</Text>
+            </MetaLine>
+          ) : null}
+          <MetaLine icon="waves">
+            <Text style={styles.metaText}>
+              {totalDistance > 0 ? formatPracticeDistance(totalDistance, course) : course}
+            </Text>
+          </MetaLine>
+          {tags.length ? (
+            <MetaLine icon="tag">
+              <Text style={styles.metaText}>{tags.join(", ")}</Text>
+            </MetaLine>
           ) : null}
         </View>
-        <View
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            alignItems: "center",
-            marginBottom: spacing.sm,
-          }}
-        >
-          <SubtitleSegments
-            textStyle={{ fontSize: 14, color: c.textSecondary }}
-            segments={[
-              practice.startsAt ? (
-                <RelativeDateText
-                  value={String(practice.startsAt)}
-                  kind="event"
-                  timeZone={String(practice.timeZone ?? DEFAULT_TIME_ZONE)}
-                  absolute={formatFullDate(String(practice.startsAt), String(practice.timeZone ?? DEFAULT_TIME_ZONE))}
-                  style={{ fontSize: 14, color: c.textSecondary }}
-                />
-              ) : null,
-              practice.startsAt ? (
-                <ZonedTimeText
-                  startsAt={String(practice.startsAt)}
-                  endsAt={practice.endsAt ? String(practice.endsAt) : null}
-                  timeZone={String(practice.timeZone ?? DEFAULT_TIME_ZONE)}
-                  style={{ fontSize: 14, color: c.textSecondary }}
-                />
-              ) : null,
-              practice.location ? String(practice.location) : null,
-            ]}
-          />
-        </View>
+
+        {canEdit && lockedByOther ? (
+          <View accessibilityRole="text" style={styles.lockNotice}>
+            <View style={styles.lockDot} />
+            <Text style={styles.lockText}>
+              {editLock?.lockedBy?.name?.trim() || "Another coach"} is editing this practice.
+            </Text>
+          </View>
+        ) : null}
+
         {practice.focus && !isHtmlEmpty(String(practice.focus)) ? (
-          <View style={{ marginBottom: spacing.md }}>
+          <View style={styles.focus}>
             <FormattedText html={String(practice.focus)} />
           </View>
         ) : null}
@@ -623,271 +640,125 @@ export default function PracticeDetailScreen() {
           <ErrorBlock message={error instanceof Error ? error.message : "Failed to load practice"} />
         ) : null}
 
-        {canEdit ? (
-          <Section title={isPrivate ? "Your practice" : "Staff"}>
-            {isPrivate ? (
-              <Muted style={{ marginBottom: spacing.md }}>Only you can see this practice.</Muted>
-            ) : (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: spacing.md,
-                }}
-              >
-                <View style={{ flex: 1, marginRight: spacing.md }}>
-                  <Body style={{ fontWeight: "600" }}>Published</Body>
-                  <Muted>Visible to athletes when on</Muted>
-                </View>
-                <Switch
-                  value={published}
-                  disabled={saving}
-                  onValueChange={(value) => void saveStaffEdits(value)}
-                  trackColor={{
-                    false: c.switchTrack,
-                    true: c.primary,
-                  }}
-                  thumbColor={c.switchThumb}
-                />
-              </View>
-            )}
-            <Button
-              label={isPrivate ? "Delete practice" : "Move to Trash"}
-              variant="danger"
-              loading={deleting}
-              onPress={confirmDelete}
-            />
-          </Section>
-        ) : null}
-
-        <Section title="Sets">
-          {canEdit ? (
-            editSets.length === 0 ? (
-              <Muted>No sets yet.</Muted>
-            ) : (
-              <>
-                {editSets.map((set, index) => (
-                  <View key={set.id} style={{ marginBottom: spacing.md }}>
-                    <TextField
-                      label={`Set ${index + 1} title`}
-                      value={set.title ?? ""}
-                      onChangeText={(text) =>
-                        setEditSets(
-                          (prev) => prev.map((s, i) => (i === index ? { ...s, title: text } : s)),
-                          `set:${index}:title`
-                        )
-                      }
-                    />
-                    <TextField
-                      label="Content"
-                      value={set.content}
-                      onChangeText={(text) =>
-                        setEditSets(
-                          (prev) => prev.map((s, i) => (i === index ? { ...s, content: text } : s)),
-                          `set:${index}:content`
-                        )
-                      }
-                      multiline
-                      style={{ minHeight: 72, textAlignVertical: "top" }}
-                    />
-                  </View>
-                ))}
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "flex-end",
-                    marginBottom: spacing.sm,
-                  }}
-                >
-                  <UndoRedoButtons
-                    canUndo={canUndoEditSets}
-                    canRedo={canRedoEditSets}
-                    onUndo={undoEditSets}
-                    onRedo={redoEditSets}
-                  />
-                </View>
-                <Button
-                  label="Save sets"
-                  loading={saving}
-                  onPress={() => void saveStaffEdits()}
-                />
-              </>
-            )
-          ) : sets.length === 0 ? (
-            <Muted>No sets published.</Muted>
+        <View style={styles.setsCard}>
+          {rows.length === 0 ? (
+            <Text style={styles.empty}>No sets yet.</Text>
           ) : (
-            groupPracticeSetsIntoRows(
-              sets.slice().sort((a, b) => a.order - b.order)
-            ).map((row, rowIndex) => (
-              <View
-                key={rowIndex}
-                style={
-                  row.length > 1
-                    ? { flexDirection: "row", gap: spacing.md, marginBottom: spacing.md }
-                    : undefined
-                }
-              >
-                {row.map((set) => (
-                  <View
-                    key={set.id}
-                    style={row.length > 1 ? { flex: 1, minWidth: 0 } : { marginBottom: spacing.md }}
-                  >
-                    <Body style={{ fontWeight: "700" }}>
-                      {set.title || `Set ${set.order + 1}`}
-                      {set.distance ? ` · ${set.distance}` : ""}
-                    </Body>
-                    <FormattedText html={set.content} />
+            rows.map((row, rowIndex) => (
+              <View key={row[0].id} style={[styles.setRow, rowIndex > 0 && styles.setRowDivided]}>
+                {row.map((set, index) => (
+                  <View key={set.id} style={[styles.set, index > 0 && styles.setBeside]}>
+                    <View style={styles.setHeader}>
+                      <Text style={styles.setTitle}>{set.title || `Set ${set.order + 1}`}</Text>
+                      {set.distance ? (
+                        <Text style={styles.setDistance}>{set.distance.toLocaleString()}</Text>
+                      ) : null}
+                    </View>
+                    {isHtmlEmpty(set.content) ? null : <FormattedText html={set.content} />}
                   </View>
                 ))}
               </View>
             ))
           )}
-        </Section>
+          {totalDistance > 0 ? (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Total</Text>
+              <Text style={styles.totalValue}>{formatPracticeDistance(totalDistance, course)}</Text>
+            </View>
+          ) : null}
+        </View>
 
         {isPrivate ? null : (
-          <Section title="Comments">
-            {comments.length === 0 ? (
-              <Muted style={{ marginBottom: spacing.sm }}>No comments yet.</Muted>
+          <View style={styles.comments}>
+            <Text style={styles.sectionLabel}>
+              Comments{comments.length ? ` · ${comments.length}` : ""}
+            </Text>
+            {topLevel.length === 0 ? (
+              <Text style={styles.empty}>No comments yet. Start the conversation.</Text>
             ) : (
-              comments.map((comment) => {
-                const isOwn = !!user && comment.authorId === user.id
-                const canDelete = isStaff || isOwn
-                return (
-                  <ListRow
-                    key={comment.id}
-                    right={
-                      <View style={{ flexDirection: "row" }}>
-                        <IconButton
-                          label="Reply"
-                          onPress={() => {
-                            setEditingComment(null)
-                            setReplyTo(comment)
-                            setCommentBody("")
-                          }}
-                        />
-                        {isOwn ? (
-                          <IconButton label="Edit" onPress={() => startEdit(comment)} />
-                        ) : null}
-                        {canDelete ? (
-                          <IconButton
-                            label="Delete"
-                            onPress={() => confirmDeleteComment(comment)}
-                          />
-                        ) : null}
-                      </View>
-                    }
-                    title={String(comment.authorName ?? "Someone")}
-                    titleAdornment={
-                      comment.authorStaffTitle ? (
-                        <StaffBadge title={comment.authorStaffTitle} />
-                      ) : undefined
-                    }
-                    subtitleSegments={[
-                      comment.parentId ? "Reply" : null,
-                      comment.body,
-                      comment.createdAt ? (
-                        <RelativeDateText
-                          value={String(comment.createdAt)}
-                          kind="instant"
-                          absolute={formatDateTime(String(comment.createdAt))}
-                          style={{ fontSize: 13, color: c.textSecondary }}
-                        />
-                      ) : null,
-                      comment.editedAt ? "Edited" : null,
-                    ]}
+              topLevel.map((comment) => (
+                <View key={comment.id} style={styles.thread}>
+                  <CommentItem
+                    comment={comment}
+                    canEditComment={!!user && comment.authorId === user.id}
+                    canDeleteComment={isStaff || (!!user && comment.authorId === user.id)}
+                    onReply={() => startReply(comment)}
+                    onEdit={() => {
+                      startEdit(comment)
+                      commentInputRef.current?.focus()
+                    }}
+                    onDelete={() => confirmDeleteComment(comment)}
                   />
-                )
-              })
+                  {repliesFor(comment.id).map((reply) => (
+                    <View key={reply.id} style={styles.reply}>
+                      <CommentItem
+                        comment={reply}
+                        canEditComment={!!user && reply.authorId === user.id}
+                        canDeleteComment={isStaff || (!!user && reply.authorId === user.id)}
+                        onReply={() => startReply(reply)}
+                        onEdit={() => {
+                          startEdit(reply)
+                          commentInputRef.current?.focus()
+                        }}
+                        onDelete={() => confirmDeleteComment(reply)}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ))
             )}
 
             {replyTo || editingComment ? (
-              <View
-                style={{
-                  alignItems: "center",
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  marginBottom: spacing.xs,
-                }}
-              >
-                <Muted>
+              <View style={styles.composerContext}>
+                <Text numberOfLines={1} style={styles.composerContextText}>
                   {editingComment
                     ? "Editing your comment"
                     : `Replying to ${replyTo?.authorName ?? "someone"}`}
-                </Muted>
-                <IconButton label="Cancel" onPress={cancelCommentForm} />
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
+                  hitSlop={8}
+                  onPress={cancelCommentForm}
+                >
+                  <Icon name="x" size={14} color={c.textSecondary} />
+                </Pressable>
               </View>
             ) : null}
-            <TextField
-              label={editingComment ? "Edit comment" : replyTo ? "Write a reply" : "Add a comment"}
-              value={commentBody}
-              onChangeText={setCommentBody}
-              placeholder={replyTo ? "Write a reply…" : "Write something…"}
-              multiline
-              style={{ minHeight: 88, textAlignVertical: "top" }}
-            />
-            <Button
-              label={editingComment ? "Save changes" : replyTo ? "Post reply" : "Post comment"}
-              loading={posting}
-              onPress={() => void submitComment()}
-            />
-          </Section>
+            <View style={styles.composer}>
+              <TextInput
+                ref={commentInputRef}
+                accessibilityLabel={editingComment ? "Edit comment" : replyTo ? "Write a reply" : "Add a comment"}
+                value={commentBody}
+                onChangeText={setCommentBody}
+                placeholder={replyTo ? "Write a reply…" : "Add a comment…"}
+                placeholderTextColor={c.textTertiary}
+                keyboardAppearance={colorScheme}
+                multiline
+                style={styles.composerInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={editingComment ? "Save" : "Post"}
+                disabled={posting || !commentBody.trim()}
+                onPress={() => void submitComment()}
+                style={({ pressed }) => [
+                  styles.sendButton,
+                  !commentBody.trim() && styles.sendButtonDisabled,
+                  pressed && styles.sendButtonPressed,
+                ]}
+              >
+                {posting ? (
+                  <ActivityIndicator size="small" color={c.accent} />
+                ) : (
+                  <Icon name={editingComment ? "check" : "arrowUp"} size={16} color={c.accent} />
+                )}
+              </Pressable>
+            </View>
+          </View>
         )}
-      </ScrollView>
-
-      <ActionSheet
-        visible={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onDismiss={handleShareSheetDismiss}
-        title="Share practice"
-        groups={[
-          [
-            // A private practice has no public URL, so there is nothing to copy.
-            ...(!isPrivate
-              ? [
-                  {
-                    key: "link",
-                    label: copied === "link" ? "Copied" : "Copy link",
-                    icon: <Icon name={copied === "link" ? "check" : "link"} size={20} color={c.text} />,
-                    onPress: () => void copyShareLink(),
-                  } satisfies ActionSheetItem,
-                ]
-              : []),
-            {
-              key: "text",
-              label: copied === "text" ? "Copied" : "Copy as text",
-              icon: <Icon name={copied === "text" ? "check" : "copy"} size={20} color={c.text} />,
-              onPress: () => void copyShareText(),
-            },
-          ],
-          [
-            {
-              key: "pdf",
-              label: "Share PDF",
-              icon: <Icon name="fileText" size={20} color={c.text} />,
-              busy: shareBusy === "pdf",
-              disabled: Boolean(shareBusy) && shareBusy !== "pdf",
-              onPress: () => void sharePdf(),
-            },
-            {
-              key: "png",
-              label: "Share PNG",
-              icon: <Icon name="image" size={20} color={c.text} />,
-              busy: shareBusy === "png",
-              disabled: Boolean(shareBusy) && shareBusy !== "png",
-              onPress: () => void sharePng(),
-            },
-            {
-              key: "photos",
-              label: "Save to Photos",
-              icon: <Icon name="image" size={20} color={c.text} />,
-              busy: shareBusy === "photos",
-              disabled: Boolean(shareBusy) && shareBusy !== "photos",
-              onPress: () => void saveToPhotos(),
-            },
-          ] satisfies ActionSheetItem[],
-        ]}
-      />
+      </AnimatedScrollView>
+      {actionsHeader}
 
       {/* Off-screen mirror captured to PNG for Share PNG / Save to Photos — never shown in the layout. */}
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: -10000 }}>
@@ -897,42 +768,274 @@ export default function PracticeDetailScreen() {
           showDraft={isStaff && !isPrivate && !published}
           startsAt={String(practice.startsAt ?? new Date().toISOString())}
           endsAt={String(practice.endsAt ?? practice.startsAt ?? new Date().toISOString())}
-          timeZone={String(practice.timeZone ?? DEFAULT_TIME_ZONE)}
+          timeZone={timeZone}
           location={String(practice.location ?? "")}
-          course={String(practice.course ?? "SCY")}
+          course={course}
           focus={practice.focus ? String(practice.focus) : null}
-          tags={Array.isArray(practice.tags) ? (practice.tags as string[]) : []}
+          tags={tags}
           sets={shareSets}
           totalDistance={totalDistance}
         />
       </View>
 
-      {savedToastVisible ? (
-        <View
-          pointerEvents="none"
-          style={{ position: "absolute", left: 0, right: 0, bottom: tabBarPad, alignItems: "center" }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: spacing.xs,
-              borderRadius: 999,
-              paddingHorizontal: spacing.md,
-              paddingVertical: spacing.sm,
-              backgroundColor: c.bgElevated,
-              shadowColor: "#000",
-              shadowOpacity: 0.15,
-              shadowRadius: 8,
-              shadowOffset: { width: 0, height: 2 },
-              elevation: 4,
-            }}
-          >
-            <Icon name="check" size={16} color={c.primaryActive} />
-            <Body style={{ fontWeight: "600" }}>Saved to Photos</Body>
-          </View>
-        </View>
-      ) : null}
     </Screen>
   )
+}
+
+function MetaLine({ icon, children }: { icon: Parameters<typeof Icon>[0]["name"]; children: ReactNode }) {
+  const c = usePalette()
+  const styles = useMemo(() => makeStyles(c), [c])
+  return (
+    <View style={styles.metaLine}>
+      <Icon name={icon} size={14} color={c.textTertiary} />
+      <View style={styles.metaLineText}>{children}</View>
+    </View>
+  )
+}
+
+function CommentItem({
+  comment,
+  canEditComment,
+  canDeleteComment,
+  onReply,
+  onEdit,
+  onDelete,
+}: {
+  comment: PracticeComment
+  canEditComment: boolean
+  canDeleteComment: boolean
+  onReply: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const c = usePalette()
+  const styles = useMemo(() => makeStyles(c), [c])
+  const name = String(comment.authorName ?? "Someone")
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+  const pending = comment.id.startsWith("optimistic-")
+  return (
+    <View style={[styles.comment, pending && styles.commentPending]}>
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>{initials || "?"}</Text>
+      </View>
+      <View style={styles.commentBody}>
+        <View style={styles.commentHeader}>
+          <Text numberOfLines={1} style={styles.commentAuthor}>
+            {name}
+          </Text>
+          {comment.authorStaffTitle ? <StaffBadge title={comment.authorStaffTitle} size={13} /> : null}
+          {comment.createdAt ? (
+            <RelativeDateText
+              value={String(comment.createdAt)}
+              kind="instant"
+              absolute={formatDateTime(String(comment.createdAt))}
+              style={styles.commentTime}
+            />
+          ) : null}
+          {comment.editedAt ? <Text style={styles.commentTime}>· Edited</Text> : null}
+        </View>
+        <Text style={styles.commentText}>{comment.body}</Text>
+        {pending ? null : (
+          <View style={styles.commentActions}>
+            <CommentAction label="Reply" onPress={onReply} />
+            {canEditComment ? <CommentAction label="Edit" onPress={onEdit} /> : null}
+            {canDeleteComment ? <CommentAction label="Delete" onPress={onDelete} /> : null}
+          </View>
+        )}
+      </View>
+    </View>
+  )
+}
+
+function CommentAction({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = usePalette()
+  const styles = useMemo(() => makeStyles(c), [c])
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress}>
+      {({ pressed }) => (
+        <Text style={[styles.commentActionText, pressed && styles.commentActionPressed]}>{label}</Text>
+      )}
+    </Pressable>
+  )
+}
+
+type DetailStyles = ReturnType<typeof makeStyles>
+
+/** Mirrors the loaded page: title, meta lines, action row, and the sets card. */
+function PracticeDetailSkeleton({ styles }: { styles: DetailStyles }) {
+  return (
+    <View accessibilityLabel="Loading practice">
+      <Skeleton style={{ height: 28, width: "70%", marginTop: spacing.xs }} />
+      <View style={{ gap: 8, marginTop: spacing.sm }}>
+        <Skeleton style={{ height: 14, width: "60%" }} />
+        <Skeleton style={{ height: 14, width: "40%" }} />
+        <Skeleton style={{ height: 14, width: "30%" }} />
+      </View>
+      <View style={[styles.setsCard, { gap: spacing.md }]}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ gap: 8 }}>
+            <Skeleton style={{ height: 16, width: "35%" }} />
+            <Skeleton style={{ height: 13, width: "85%" }} />
+            <Skeleton style={{ height: 13, width: "65%" }} />
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
+
+function makeStyles(c: ColorPalette) {
+  return StyleSheet.create({
+    titleRow: {
+      alignItems: "flex-start",
+      flexDirection: "row",
+      gap: spacing.xs,
+      marginTop: spacing.xs,
+    },
+    title: { color: c.text, flex: 1, fontSize: 26, fontWeight: "700", letterSpacing: -0.4 },
+    badge: {
+      backgroundColor: c.bgContainer,
+      borderColor: c.borderSecondary,
+      borderRadius: 999,
+      borderWidth: 1,
+      marginTop: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+    },
+    badgeGold: { backgroundColor: c.primaryBg, borderColor: c.primaryBorder },
+    badgeText: { color: c.textSecondary, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+    badgeTextGold: { color: c.accent },
+    meta: { gap: 6, marginTop: spacing.sm },
+    metaLine: { alignItems: "center", flexDirection: "row", gap: 8 },
+    metaLineText: { alignItems: "center", flex: 1, flexDirection: "row", flexWrap: "wrap" },
+    metaText: { color: c.textSecondary, fontSize: 14 },
+    pressed: { backgroundColor: c.bgHover },
+    lockNotice: { alignItems: "center", flexDirection: "row", gap: 6, marginTop: spacing.sm },
+    lockDot: { backgroundColor: c.warning, borderRadius: 3, height: 6, width: 6 },
+    lockText: { color: c.warningText, fontSize: 12, fontWeight: "600" },
+    focus: {
+      backgroundColor: c.bgContainer,
+      borderLeftColor: c.primary,
+      borderLeftWidth: 3,
+      borderRadius: 14,
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    setsCard: {
+      backgroundColor: c.bgContainer,
+      borderColor: c.borderSecondary,
+      borderRadius: 14,
+      borderWidth: 1,
+      marginTop: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    setRow: { paddingVertical: spacing.sm },
+    setRowDivided: { borderTopColor: c.borderSecondary, borderTopWidth: StyleSheet.hairlineWidth },
+    set: {},
+    // Sets joined into one row stack on a phone, kept together with a gold rule (web shows them side by side).
+    setBeside: {
+      borderLeftColor: c.primaryBorder,
+      borderLeftWidth: 2,
+      marginTop: spacing.sm,
+      paddingLeft: spacing.sm,
+    },
+    setHeader: {
+      alignItems: "baseline",
+      flexDirection: "row",
+      gap: spacing.sm,
+      justifyContent: "space-between",
+      marginBottom: 6,
+    },
+    setTitle: { color: c.text, flex: 1, fontSize: 16, fontWeight: "700" },
+    setDistance: { color: c.textSecondary, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "600" },
+    totalRow: {
+      borderTopColor: c.borderSecondary,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      paddingTop: spacing.sm,
+    },
+    totalLabel: { color: c.textTertiary, fontSize: 13, fontWeight: "600" },
+    totalValue: { color: c.text, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "700" },
+    empty: { color: c.textTertiary, fontSize: 14, paddingVertical: spacing.xs },
+    comments: { marginTop: spacing.lg },
+    sectionLabel: {
+      color: c.accent,
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 0.4,
+      marginBottom: spacing.xs,
+      textTransform: "uppercase",
+    },
+    thread: { borderBottomColor: c.borderSecondary, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.sm },
+    reply: { marginLeft: 40, marginTop: spacing.sm },
+    comment: { flexDirection: "row", gap: spacing.sm },
+    commentPending: { opacity: 0.6 },
+    avatar: {
+      alignItems: "center",
+      backgroundColor: c.primaryBg,
+      borderRadius: 16,
+      height: 32,
+      justifyContent: "center",
+      width: 32,
+    },
+    avatarText: { color: c.accent, fontSize: 12, fontWeight: "700" },
+    commentBody: { flex: 1, minWidth: 0 },
+    commentHeader: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    commentAuthor: { color: c.text, flexShrink: 1, fontSize: 14, fontWeight: "700" },
+    commentTime: { color: c.textTertiary, fontSize: 12 },
+    commentText: { color: c.text, fontSize: 15, lineHeight: 21, marginTop: 2 },
+    commentActions: { flexDirection: "row", gap: spacing.md, marginTop: 6 },
+    commentActionText: { color: c.textTertiary, fontSize: 13, fontWeight: "600" },
+    commentActionPressed: { color: c.text },
+    composerContext: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: spacing.xs,
+      justifyContent: "space-between",
+      marginTop: spacing.sm,
+      paddingHorizontal: spacing.xxs,
+    },
+    composerContextText: { color: c.textSecondary, flex: 1, fontSize: 13 },
+    composer: {
+      alignItems: "flex-end",
+      backgroundColor: c.bgContainer,
+      borderColor: c.borderSecondary,
+      borderRadius: 20,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: spacing.xs,
+      marginTop: spacing.sm,
+      paddingLeft: spacing.sm,
+      paddingRight: 4,
+      paddingVertical: 4,
+    },
+    composerInput: {
+      color: c.text,
+      flex: 1,
+      fontSize: 15,
+      maxHeight: 120,
+      minHeight: 32,
+      paddingVertical: 6,
+    },
+    sendButton: {
+      alignItems: "center",
+      backgroundColor: goldButton(c).backgroundColor,
+      borderColor: goldButton(c).borderColor,
+      borderRadius: 16,
+      borderWidth: 1,
+      height: 32,
+      justifyContent: "center",
+      width: 32,
+    },
+    sendButtonDisabled: { opacity: 0.4 },
+    sendButtonPressed: { backgroundColor: goldButton(c).pressed },
+  })
 }

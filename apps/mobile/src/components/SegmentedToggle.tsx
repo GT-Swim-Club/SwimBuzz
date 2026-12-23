@@ -96,11 +96,12 @@ export function SegmentedToggle({
   }, [selectedIndex])
 
   const Track = glass ? GlassView : View
+  // Not `isInteractive`: interactive glass claims the first touch for its own press
+  // effect, so tapping an option only registered on the second tap.
   const trackProps = glass
     ? {
         colorScheme,
         glassEffectStyle: "regular" as const,
-        isInteractive: true,
       }
     : {}
 
@@ -152,21 +153,30 @@ export function SegmentedOption({
   accessibilityLabel,
   children,
   flex = false,
+  tight = false,
 }: {
   selected: boolean
   onPress: () => void
   accessibilityLabel: string
   children: ReactNode
   flex?: boolean
+  /** Less side padding, so three words fit a narrow toggle on one line. */
+  tight?: boolean
 }) {
-  const lock = useRef(false)
-  function select() {
-    if (lock.current) return
-    lock.current = true
+  // Select on touch-down so the pill moves instantly. A normal tap then also fires onPress on
+  // release, which would select twice (two undo steps in the practice editor), so onPress only
+  // selects when no press-in came first, e.g. VoiceOver activation.
+  const pressedIn = useRef(false)
+  function selectOnPressIn() {
+    pressedIn.current = true
     onPress()
-    requestAnimationFrame(() => {
-      lock.current = false
-    })
+  }
+  function selectOnPress() {
+    if (pressedIn.current) {
+      pressedIn.current = false
+      return
+    }
+    onPress()
   }
 
   return (
@@ -174,11 +184,12 @@ export function SegmentedOption({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={select}
-      onPressIn={select}
+      onPress={selectOnPress}
+      onPressIn={selectOnPressIn}
       style={[
         stylesOption.base,
         flex ? stylesOption.flex : stylesOption.icon,
+        tight && stylesOption.tight,
       ]}
     >
       {children}
@@ -196,11 +207,15 @@ const stylesOption = StyleSheet.create({
     width: ICON_HIT,
   },
   // Text options: a little taller than an icon's hit area, so a text toggle stands 40pt tall.
+  // alignSelf stretch: the slot centers its child, so without it the option shrank to its
+  // label and taps on the rest of the (pill-covered) slot hit nothing.
   flex: {
+    alignSelf: "stretch",
     flex: 1,
     minHeight: 34,
     paddingHorizontal: 12,
   },
+  tight: { paddingHorizontal: 4 },
 })
 
 function makeStyles(c: ColorPalette, colorScheme: "light" | "dark") {

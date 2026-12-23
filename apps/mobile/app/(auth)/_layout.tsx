@@ -13,7 +13,8 @@ export default function AuthLayout() {
         headerTitle: () => <HeaderBrand />,
       }}
     >
-      <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
+      {/* Sign-in draws its own brand hero, so it has no navigation bar. */}
+      <Stack.Screen name="sign-in" options={{ headerShown: false, title: "Sign in" }} />
     </Stack>
   )
 }

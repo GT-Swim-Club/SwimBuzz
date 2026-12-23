@@ -313,7 +313,7 @@ function makeStyles(c: ColorPalette) {
       fontWeight: "500",
     },
     sheet: {
-      backgroundColor: c.bgLayout,
+      backgroundColor: c.bgContainer,
       flex: 1,
     },
     sheetHeader: {

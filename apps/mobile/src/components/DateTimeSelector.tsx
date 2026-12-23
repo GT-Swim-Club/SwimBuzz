@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react"
+import { useMemo, type ReactNode } from "react"
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker"
 import {
   formatClockTime,
   US_TIME_ZONES,
@@ -6,505 +8,198 @@ import {
   zoneDisplayName,
   zoneInstantOnDate,
 } from "@swimbuzz/shared"
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { goldButton, ScrollView, usePalette, softGoldToggle } from "@swimbuzz/ui"
+import { spacing } from "@swimbuzz/tokens"
+import { usePalette } from "@swimbuzz/ui"
+import { useThemePreference } from "../lib/theme"
+import { choiceSection, NativeMenu } from "./HeaderMenu"
+import { Icon } from "./Icon"
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
-const MINUTES = [0, 15, 30, 45]
+/**
+ * Draws the row. On iOS it holds `control`, the phone's own date pill; on Android, where there's no
+ * such thing, `control` is undefined and the row shows `display` ("" if none) and calls `open`.
+ */
+export type TriggerRenderer = (open: () => void, display: string, control?: ReactNode) => ReactNode
 
-type DateSelectorProps = {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-  optional?: boolean
-  /** Inclusive earliest selectable date (YYYY-MM-DD). */
-  min?: string
-}
+const MINUTE_STEP = 5
+const DEFAULT_TIME = "09:00"
 
-type TimeSelectorProps = {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  helperText?: string
-  /** Earliest selectable time (HH:MM). */
-  min?: string
-  /** When true with `min`, the min time itself is not selectable. */
-  minExclusive?: boolean
-}
+const pad = (value: number) => String(value).padStart(2, "0")
 
-function pad(value: number) {
-  return String(value).padStart(2, "0")
-}
-
-function parseDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
-  const [year, month, day] = value.split("-").map(Number)
-  const date = new Date(year, month - 1, day)
-  if (
-    Number.isNaN(date.getTime()) ||
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null
-  }
-  return date
+/** "2026-12-22" as that day on this phone (noon, clear of clock changes), or null. */
+function parseDate(value: string | undefined): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "")
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12) : null
 }
 
 function dateValue(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-function isSameDay(first: Date, second: Date) {
-  return (
-    first.getFullYear() === second.getFullYear() &&
-    first.getMonth() === second.getMonth() &&
-    first.getDate() === second.getDate()
-  )
+/** "19:30" as that time on a fixed day, or null. Only its clock time is ever read back. */
+function parseTime(value: string | undefined): Date | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value ?? "")
+  return match ? new Date(2026, 0, 15, Number(match[1]), Number(match[2])) : null
 }
 
-function displayDate(value: string) {
-  const date = parseDate(value)
-  if (!date) return "Select a date"
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })
+function timeValue(date: Date) {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function parseTime(value: string) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value)
-  if (!match) return { hour: 0, minute: 0 }
-  const hour = Number(match[1])
-  const minute = Number(match[2])
-  return {
-    hour: hour >= 0 && hour < 24 ? hour : 0,
-    minute: minute >= 0 && minute < 60 ? minute : 0,
-  }
-}
-
-function timeToMinutes(hour: number, minute: number) {
-  return hour * 60 + minute
-}
-
-function parseTimeMinutes(value?: string) {
-  if (!value || !/^\d{1,2}:\d{2}$/.test(value)) return null
-  const { hour, minute } = parseTime(value)
-  return timeToMinutes(hour, minute)
-}
-
-function timeOutOfRange(hour: number, minute: number, min?: string, minExclusive = false) {
-  const minMinutes = parseTimeMinutes(min)
-  if (minMinutes == null) return false
-  const minutes = timeToMinutes(hour, minute)
-  return minExclusive ? minutes <= minMinutes : minutes < minMinutes
-}
-
-function dayOutOfRange(day: Date, min?: string) {
-  if (!min) return false
-  return dateValue(day) < min
-}
-
-function timeValue(hour: number, minute: number) {
-  return `${pad(hour)}:${pad(minute)}`
-}
-
-function displayTime(value: string) {
-  const { hour, minute } = parseTime(value)
-  return formatClockTime(`${pad(hour)}:${pad(minute)}`)
-}
-
-function hourLabel(hour: number) {
-  return `${hour % 12 || 12} ${hour >= 12 ? "PM" : "AM"}`
-}
-
-function ChevronIcon({ direction }: { direction: "left" | "right" }) {
-  const styles = useStyles()
-  return <View style={[styles.chevronIcon, direction === "left" && styles.chevronIconLeft]} />
-}
-
-function FieldButton({
-  label,
+/**
+ * A row with the phone's own picker: on iOS a pill that opens a floating calendar or time wheel, as
+ * in Apple's apps; on Android the system dialog.
+ */
+function PickerRow({
+  mode,
   value,
+  fallback,
+  minimum,
+  display,
   placeholder,
-  helperText,
-  kind,
-  onPress,
+  onPick,
+  onClear,
+  renderTrigger,
 }: {
-  label: string
-  value: string
+  mode: "date" | "time"
+  value: Date | null
+  /** Where an empty one starts; opening it on iOS picks this, as what's shown is what's set. */
+  fallback: Date
+  minimum?: Date
+  display: string
+  /** Shown while empty, e.g. "Optional". */
   placeholder: string
-  helperText?: string
-  kind: "date" | "time" | "zone"
-  onPress: () => void
+  onPick: (date: Date) => void
+  onClear?: () => void
+  renderTrigger: TriggerRenderer
 }) {
-  const styles = useStyles()
-  const hasValue = Boolean(value)
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${hasValue ? value : placeholder}`}
-        onPress={onPress}
-        style={({ pressed }) => [styles.fieldButton, pressed && styles.fieldButtonPressed]}
-      >
-        <View style={[styles.fieldIcon, kind !== "date" && styles.timeIcon]}>
-          {kind === "date" ? (
-            <>
-              <View style={styles.fieldIconTop} />
-              <View style={styles.fieldIconDots}>
-                <View style={styles.fieldIconDot} />
-                <View style={styles.fieldIconDot} />
-                <View style={styles.fieldIconDot} />
-              </View>
-            </>
-          ) : kind === "time" ? (
-            <>
-              <View style={styles.clockHandShort} />
-              <View style={styles.clockHandLong} />
-            </>
-          ) : (
-            <View style={styles.globeRing} />
-          )}
-        </View>
-        <View style={styles.fieldCopy}>
-          <Text style={[styles.fieldValue, !hasValue && styles.fieldPlaceholder]}>
-            {hasValue ? value : placeholder}
-          </Text>
-          {helperText ? <Text style={styles.helperText}>{helperText}</Text> : null}
-        </View>
-        <View style={styles.fieldChevron}>
-          <ChevronIcon direction="right" />
-        </View>
-      </Pressable>
-    </View>
-  )
-}
+  const c = usePalette()
+  const { colorScheme } = useThemePreference()
 
-function Sheet({
-  children,
-  onClose,
-}: {
-  children: React.ReactNode
-  onClose: () => void
-}) {
-  const styles = useStyles()
-  return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.modalRoot}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close selector"
-          onPress={onClose}
-          style={styles.scrim}
-        />
-        <View style={styles.sheet}>{children}</View>
-      </View>
-    </Modal>
-  )
-}
+  if (Platform.OS === "android") {
+    const open = () => {
+      Keyboard.dismiss()
+      DateTimePickerAndroid.open({
+        mode,
+        value: value ?? fallback,
+        minimumDate: mode === "date" ? minimum : undefined,
+        onValueChange: (_, date) => {
+          // Android's clock has no earliest time, so an earlier one becomes the earliest.
+          onPick(mode === "time" && minimum && date < minimum ? minimum : date)
+        },
+        ...(onClear && value ? { neutralButton: { label: "Clear" }, onNeutralButtonPress: onClear } : null),
+      })
+    }
+    return renderTrigger(open, display)
+  }
 
-function SheetHeader({ title, value, onClose }: { title: string; value: string; onClose: () => void }) {
-  const styles = useStyles()
-  return (
-    <>
-      <View style={styles.sheetHandle} />
-      <View style={styles.sheetHeader}>
-        <View>
-          <Text style={styles.sheetEyebrow}>{title}</Text>
-          <Text style={styles.sheetTitle}>{value}</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close selector"
-          onPress={onClose}
-          style={styles.closeButton}
-        >
-          <Text style={styles.closeButtonLabel}>×</Text>
+  return renderTrigger(
+    () => {},
+    display,
+    <View style={styles.control}>
+      {value && onClear ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={10} onPress={onClear}>
+          {({ pressed }) => <Icon name="x" size={15} color={pressed ? c.text : c.textTertiary} />}
         </Pressable>
+      ) : null}
+      {/* The same touch that opens an empty one's calendar fills it in, so it takes a single tap. */}
+      <View
+        onTouchEnd={() => {
+          Keyboard.dismiss()
+          if (!value) onPick(fallback)
+        }}
+      >
+        {value ? null : (
+          <Text numberOfLines={1} style={[styles.placeholder, { color: c.textTertiary }]}>
+            {placeholder}
+          </Text>
+        )}
+        <DateTimePicker
+          mode={mode}
+          display="compact"
+          value={value ?? fallback}
+          minimumDate={minimum}
+          minuteInterval={mode === "time" ? MINUTE_STEP : undefined}
+          accentColor={c.accent}
+          themeVariant={colorScheme}
+          onValueChange={(_, date) => onPick(date)}
+          // Still there to be tapped while empty: iOS ignores touches on fully clear views.
+          style={value ? undefined : styles.unset}
+        />
       </View>
-    </>
-  )
-}
-
-function SheetActions({
-  alternateLabel,
-  onAlternate,
-  onConfirm,
-}: {
-  alternateLabel: string
-  onAlternate: () => void
-  onConfirm: () => void
-}) {
-  const styles = useStyles()
-  return (
-    <View style={styles.actions}>
-      <Pressable accessibilityRole="button" onPress={onAlternate} style={styles.textAction}>
-        <Text style={styles.textActionLabel}>{alternateLabel}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={onConfirm} style={styles.confirmButton}>
-        <Text style={styles.confirmButtonLabel}>Done</Text>
-      </Pressable>
     </View>
   )
 }
 
+/** A day, as "YYYY-MM-DD". */
 export function DateSelector({
-  label,
   value,
   onChange,
-  placeholder = "Select a date",
   optional = false,
   min,
-}: DateSelectorProps) {
-  const styles = useStyles()
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<Date>(() => parseDate(value) ?? new Date())
-  const today = useMemo(() => new Date(), [])
-
-  useEffect(() => {
-    if (open) setDraft(parseDate(value) ?? new Date())
-  }, [open, value])
-
-  const first = new Date(draft.getFullYear(), draft.getMonth(), 1)
-  const start = new Date(draft.getFullYear(), draft.getMonth(), 1 - first.getDay())
-  const days = Array.from({ length: 42 }, (_, index) => {
-    const day = new Date(start)
-    day.setDate(start.getDate() + index)
-    return day
-  })
-  const close = () => setOpen(false)
-  const chooseDate = () => {
-    if (dayOutOfRange(draft, min)) return
-    onChange(dateValue(draft))
-    close()
-  }
-  const todaySelectable = !dayOutOfRange(today, min)
-
+  placeholder = "Choose",
+  renderTrigger,
+}: {
+  value: string
+  onChange: (value: string) => void
+  /** Can be cleared again. */
+  optional?: boolean
+  /** Earliest day (inclusive). */
+  min?: string
+  placeholder?: string
+  renderTrigger: TriggerRenderer
+}) {
+  const date = parseDate(value)
+  const minimum = parseDate(min) ?? undefined
   return (
-    <>
-      <FieldButton
-        label={label}
-        value={value ? displayDate(value) : ""}
-        placeholder={placeholder}
-        kind="date"
-        onPress={() => setOpen(true)}
-      />
-      {open ? (
-        <Sheet onClose={close}>
-          <SheetHeader title={label} value={displayDate(dateValue(draft))} onClose={close} />
-          <View style={styles.monthControls}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Previous month"
-              onPress={() => setDraft((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
-              style={styles.monthButton}
-            >
-              <ChevronIcon direction="left" />
-            </Pressable>
-            <Text style={styles.monthLabel}>
-              {draft.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Next month"
-              onPress={() => setDraft((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
-              style={styles.monthButton}
-            >
-              <ChevronIcon direction="right" />
-            </Pressable>
-          </View>
-          <View style={styles.weekdayRow}>
-            {WEEKDAYS.map((weekday) => (
-              <Text key={weekday} style={styles.weekday}>{weekday}</Text>
-            ))}
-          </View>
-          <View style={styles.calendarGrid}>
-            {days.map((day) => {
-              const selected = isSameDay(day, draft)
-              const outsideMonth = day.getMonth() !== draft.getMonth()
-              const currentDay = isSameDay(day, today)
-              const unavailable = dayOutOfRange(day, min)
-              return (
-                <Pressable
-                  key={dateValue(day)}
-                  accessibilityRole="button"
-                  accessibilityLabel={day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
-                  accessibilityState={{ selected, disabled: unavailable }}
-                  disabled={unavailable}
-                  onPress={() => {
-                    if (!unavailable) setDraft(day)
-                  }}
-                  style={({ pressed }) => [
-                    styles.day,
-                    selected && styles.daySelected,
-                    pressed && !selected && !unavailable && styles.dayPressed,
-                    unavailable && styles.dayDisabled,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.dayLabel,
-                      outsideMonth && styles.dayOutsideMonth,
-                      currentDay && !selected && styles.dayToday,
-                      selected && styles.dayLabelSelected,
-                      unavailable && styles.dayLabelDisabled,
-                    ]}
-                  >
-                    {day.getDate()}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-          <SheetActions
-            alternateLabel={optional ? "Clear" : "Today"}
-            onAlternate={() => {
-              if (optional) {
-                onChange("")
-                close()
-              } else if (todaySelectable) {
-                setDraft(new Date())
-              }
-            }}
-            onConfirm={chooseDate}
-          />
-        </Sheet>
-      ) : null}
-    </>
+    <PickerRow
+      mode="date"
+      value={date}
+      fallback={minimum ?? new Date()}
+      minimum={minimum}
+      display={
+        date?.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) ?? ""
+      }
+      placeholder={placeholder}
+      onPick={(next) => onChange(dateValue(next))}
+      onClear={optional ? () => onChange("") : undefined}
+      renderTrigger={renderTrigger}
+    />
   )
 }
 
+/** A clock time, as "HH:MM". */
 export function TimeSelector({
-  label,
   value,
   onChange,
-  helperText,
-  min,
-  minExclusive = false,
-}: TimeSelectorProps) {
-  const styles = useStyles()
-  const [open, setOpen] = useState(false)
-  const initial = parseTime(value)
-  const [hour, setHour] = useState(initial.hour)
-  const [minute, setMinute] = useState(initial.minute)
-
-  useEffect(() => {
-    if (open) {
-      const next = parseTime(value)
-      setHour(next.hour)
-      setMinute(next.minute)
-    }
-  }, [open, value])
-
-  const close = () => setOpen(false)
-  const draftInvalid = timeOutOfRange(hour, minute, min, minExclusive)
-  const selectCurrentTime = () => {
-    const now = new Date()
-    const nextHour = now.getHours()
-    const nextMinute = Math.floor(now.getMinutes() / 15) * 15
-    if (timeOutOfRange(nextHour, nextMinute, min, minExclusive)) return
-    setHour(nextHour)
-    setMinute(nextMinute)
-  }
-
+  optional = false,
+  after,
+  placeholder = "Choose",
+  renderTrigger,
+}: {
+  value: string
+  onChange: (value: string) => void
+  /** Can be cleared again. */
+  optional?: boolean
+  /** It has to be later than this time. */
+  after?: string
+  placeholder?: string
+  renderTrigger: TriggerRenderer
+}) {
+  const start = parseTime(after)
+  const minimum = start ? new Date(start.getTime() + MINUTE_STEP * 60_000) : undefined
   return (
-    <>
-      <FieldButton
-        label={label}
-        value={value ? displayTime(value) : ""}
-        placeholder="Select a time"
-        helperText={helperText}
-        kind="time"
-        onPress={() => setOpen(true)}
-      />
-      {open ? (
-        <Sheet onClose={close}>
-          <SheetHeader title={label} value={displayTime(timeValue(hour, minute))} onClose={close} />
-          <View style={styles.timeDisplay}>
-            <Text style={styles.timeDisplayNumber}>{hour % 12 || 12}</Text>
-            <Text style={styles.timeDisplayColon}>:</Text>
-            <Text style={styles.timeDisplayNumber}>{pad(minute)}</Text>
-            <Text style={styles.timeDisplayMeridiem}>{hour >= 12 ? "PM" : "AM"}</Text>
-          </View>
-          <Text style={styles.optionLabel}>Hour</Text>
-          <ScrollView style={styles.hoursScroller} contentContainerStyle={styles.hoursGrid} showsVerticalScrollIndicator={false}>
-            {HOURS.map((option) => {
-              const selected = option === hour
-              const unavailable = MINUTES.every((optionMinute) =>
-                timeOutOfRange(option, optionMinute, min, minExclusive)
-              )
-              return (
-                <Pressable
-                  key={option}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected, disabled: unavailable }}
-                  disabled={unavailable}
-                  onPress={() => setHour(option)}
-                  style={({ pressed }) => [
-                    styles.hourOption,
-                    selected && styles.optionSelected,
-                    pressed && !selected && !unavailable && styles.optionPressed,
-                    unavailable && styles.optionDisabled,
-                  ]}
-                >
-                  <Text style={[styles.optionText, selected && styles.optionTextSelected, unavailable && styles.optionTextDisabled]}>
-                    {hourLabel(option)}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </ScrollView>
-          <Text style={styles.optionLabel}>Minutes</Text>
-          <View style={styles.minutesRow}>
-            {MINUTES.map((option) => {
-              const selected = option === minute
-              const unavailable = timeOutOfRange(hour, option, min, minExclusive)
-              return (
-                <Pressable
-                  key={option}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected, disabled: unavailable }}
-                  disabled={unavailable}
-                  onPress={() => setMinute(option)}
-                  style={({ pressed }) => [
-                    styles.minuteOption,
-                    selected && styles.optionSelected,
-                    pressed && !selected && !unavailable && styles.optionPressed,
-                    unavailable && styles.optionDisabled,
-                  ]}
-                >
-                  <Text style={[styles.optionText, selected && styles.optionTextSelected, unavailable && styles.optionTextDisabled]}>
-                    {pad(option)}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-          <SheetActions
-            alternateLabel="Now"
-            onAlternate={selectCurrentTime}
-            onConfirm={() => {
-              if (draftInvalid) return
-              onChange(timeValue(hour, minute))
-              close()
-            }}
-          />
-        </Sheet>
-      ) : null}
-    </>
+    <PickerRow
+      mode="time"
+      value={parseTime(value)}
+      fallback={minimum ?? parseTime(DEFAULT_TIME)!}
+      // Nothing is later than the day's last few minutes.
+      minimum={minimum && minimum.getDate() === start?.getDate() ? minimum : undefined}
+      display={parseTime(value) ? formatClockTime(value) : ""}
+      placeholder={placeholder}
+      onPick={(next) => onChange(timeValue(next))}
+      onClear={optional ? () => onChange("") : undefined}
+      renderTrigger={renderTrigger}
+    />
   )
 }
 
@@ -522,175 +217,38 @@ export function TimeZoneSelector({
   value,
   onChange,
   date,
+  renderTrigger,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   date?: string
+  renderTrigger: TriggerRenderer
 }) {
-  const styles = useStyles()
-  const [open, setOpen] = useState(false)
   const zones = useMemo(
     () => (value && !US_TIME_ZONES.includes(value) ? [...US_TIME_ZONES, value] : US_TIME_ZONES),
     [value]
   )
-  const close = () => setOpen(false)
-
+  const display = value ? timeZoneOptionLabel(value, date) : ""
   return (
-    <>
-      <FieldButton
-        label={label}
-        value={value ? timeZoneOptionLabel(value, date) : ""}
-        placeholder="Select a time zone"
-        kind="zone"
-        onPress={() => setOpen(true)}
-      />
-      {open ? (
-        <Sheet onClose={close}>
-          <SheetHeader title={label} value={value ? timeZoneOptionLabel(value, date) : "Time zone"} onClose={close} />
-          <ScrollView style={styles.hoursScroller} showsVerticalScrollIndicator={false}>
-            {zones.map((zone) => {
-              const selected = zone === value
-              return (
-                <Pressable
-                  key={zone}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    onChange(zone)
-                    close()
-                  }}
-                  style={[styles.zoneOption, selected && styles.optionSelected]}
-                >
-                  <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
-                    {timeZoneOptionLabel(zone, date)}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </ScrollView>
-        </Sheet>
-      ) : null}
-    </>
+    <NativeMenu
+      label={`${label}: ${display || "Select a time zone"}`}
+      sections={[
+        choiceSection(
+          zones.map((zone) => ({ value: zone, label: timeZoneOptionLabel(zone, date) })),
+          value,
+          onChange
+        ),
+      ]}
+    >
+      {/* The native menu button sits on top, so the trigger's own press does nothing. */}
+      {renderTrigger(() => {}, display)}
+    </NativeMenu>
   )
 }
 
-/** Styles in the current theme's palette (the pickers used to be light-only, even in dark mode). */
-function useStyles() {
-  const c = usePalette()
-  return useMemo(() => makeStyles(c), [c])
-}
-
-function makeStyles(c: ColorPalette) {
-  return StyleSheet.create({
-    field: { marginBottom: spacing.md },
-    fieldLabel: { color: c.text, fontSize: 14, fontWeight: "700", marginBottom: spacing.xs },
-    fieldButton: {
-      alignItems: "center",
-      backgroundColor: c.bgContainer,
-      borderColor: c.border,
-      borderRadius: radii.md,
-      borderWidth: 1,
-      flexDirection: "row",
-      minHeight: 62,
-      paddingHorizontal: spacing.sm,
-    },
-    fieldButtonPressed: { backgroundColor: c.primaryBg, borderColor: c.primaryHover },
-    fieldIcon: {
-      alignItems: "center",
-      borderColor: c.primaryActive,
-      borderRadius: radii.xs,
-      borderWidth: 1.5,
-      height: 30,
-      justifyContent: "center",
-      marginRight: spacing.sm,
-      overflow: "hidden",
-      width: 30,
-    },
-    fieldIconTop: { backgroundColor: c.primary, height: 7, left: 0, position: "absolute", right: 0, top: 0 },
-    fieldIconDots: { flexDirection: "row", gap: 3, marginTop: 5 },
-    fieldIconDot: { backgroundColor: c.primaryActive, borderRadius: 3, height: 3, width: 3 },
-    timeIcon: { borderRadius: 999 },
-    clockHandShort: { backgroundColor: c.primaryActive, borderRadius: 2, height: 8, position: "absolute", top: 6, width: 2 },
-    clockHandLong: { backgroundColor: c.primaryActive, borderRadius: 2, height: 10, position: "absolute", right: 8, top: 13, transform: [{ rotate: "-45deg" }], width: 2 },
-    globeRing: { borderColor: c.primaryActive, borderRadius: 999, borderWidth: 1.5, height: 18, width: 18 },
-    zoneOption: {
-      alignItems: "center",
-      backgroundColor: c.fillSecondary,
-      borderColor: c.fillSecondary,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      flexDirection: "row",
-      justifyContent: "space-between",
-      marginBottom: spacing.xs,
-      minHeight: 48,
-      paddingHorizontal: spacing.sm,
-    },
-    fieldCopy: { flex: 1 },
-    fieldValue: { color: c.text, fontSize: 16, fontWeight: "600" },
-    fieldPlaceholder: { color: c.textTertiary, fontWeight: "400" },
-    helperText: { color: c.textSecondary, fontSize: 12, marginTop: 2 },
-    fieldChevron: { marginLeft: spacing.xs },
-    chevronIcon: {
-      borderBottomWidth: 2,
-      borderColor: c.primaryActive,
-      borderRightWidth: 2,
-      height: 10,
-      transform: [{ rotate: "-45deg" }],
-      width: 10,
-    },
-    chevronIconLeft: { transform: [{ rotate: "135deg" }] },
-    modalRoot: { flex: 1, justifyContent: "flex-end" },
-    scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(31, 31, 31, 0.45)" },
-    sheet: {
-      backgroundColor: c.bgElevated,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      maxHeight: "92%",
-      paddingBottom: spacing.lg,
-      paddingHorizontal: spacing.md,
-    },
-    sheetHandle: { alignSelf: "center", backgroundColor: c.fill, borderRadius: 2, height: 4, marginBottom: spacing.sm, marginTop: spacing.sm, width: 42 },
-    sheetHeader: { alignItems: "flex-start", flexDirection: "row", justifyContent: "space-between", marginBottom: spacing.md },
-    sheetEyebrow: { color: c.textSecondary, fontSize: 13, fontWeight: "600", marginBottom: 2 },
-    sheetTitle: { color: c.text, fontSize: 22, fontWeight: "800" },
-    closeButton: { alignItems: "center", backgroundColor: c.fillSecondary, borderRadius: 18, height: 36, justifyContent: "center", width: 36 },
-    closeButtonLabel: { color: c.textSecondary, fontSize: 27, fontWeight: "300", lineHeight: 29 },
-    monthControls: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", marginBottom: spacing.sm },
-    monthButton: { alignItems: "center", backgroundColor: c.primaryBg, borderRadius: radii.sm, height: 36, justifyContent: "center", width: 36 },
-    monthLabel: { color: c.text, fontSize: 16, fontWeight: "700" },
-    weekdayRow: { flexDirection: "row", marginBottom: 2 },
-    weekday: { color: c.textTertiary, flex: 1, fontSize: 11, fontWeight: "700", textAlign: "center" },
-    calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
-    day: { alignItems: "center", aspectRatio: 1, justifyContent: "center", padding: 3, width: "14.2857%" },
-    daySelected: { backgroundColor: softGoldToggle(c).backgroundColor, borderColor: softGoldToggle(c).borderColor, borderRadius: 999, borderWidth: 1 },
-    dayPressed: { backgroundColor: c.primaryBg, borderRadius: 999 },
-    dayDisabled: { opacity: 0.35 },
-    dayLabel: { color: c.text, fontSize: 15, fontWeight: "600" },
-    dayOutsideMonth: { color: c.textTertiary, fontWeight: "400" },
-    dayToday: { color: c.primaryActive, fontWeight: "800" },
-    dayLabelSelected: { color: c.accent, fontWeight: "800" },
-    dayLabelDisabled: { color: c.textTertiary, fontWeight: "400" },
-    timeDisplay: { alignItems: "baseline", flexDirection: "row", justifyContent: "center", marginBottom: spacing.md },
-    timeDisplayNumber: { color: c.primaryActive, fontSize: 42, fontVariant: ["tabular-nums"], fontWeight: "800", letterSpacing: -1 },
-    timeDisplayColon: { color: c.textTertiary, fontSize: 38, fontWeight: "600", marginHorizontal: 3 },
-    timeDisplayMeridiem: { color: c.textSecondary, fontSize: 15, fontWeight: "800", marginLeft: spacing.xs },
-    optionLabel: { color: c.textSecondary, fontSize: 12, fontWeight: "800", letterSpacing: 0.6, marginBottom: spacing.xs, textTransform: "uppercase" },
-    hoursScroller: { maxHeight: 164, marginBottom: spacing.md },
-    hoursGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
-    hourOption: { alignItems: "center", backgroundColor: c.fillSecondary, borderColor: c.fillSecondary, borderRadius: radii.sm, borderWidth: 1, flexBasis: "31%", flexGrow: 1, justifyContent: "center", minHeight: 42 },
-    minutesRow: { flexDirection: "row", gap: spacing.xs, marginBottom: spacing.md },
-    minuteOption: { alignItems: "center", backgroundColor: c.fillSecondary, borderColor: c.fillSecondary, borderRadius: radii.sm, borderWidth: 1, flex: 1, justifyContent: "center", minHeight: 42 },
-    optionSelected: { backgroundColor: softGoldToggle(c).backgroundColor, borderColor: softGoldToggle(c).borderColor },
-    optionPressed: { borderColor: c.primaryHover },
-    optionDisabled: { opacity: 0.4 },
-    optionText: { color: c.textSecondary, fontSize: 14, fontWeight: "700" },
-    optionTextSelected: { color: c.accent },
-    optionTextDisabled: { color: c.textTertiary },
-    actions: { alignItems: "center", borderTopColor: c.border, borderTopWidth: 1, flexDirection: "row", justifyContent: "space-between", marginTop: spacing.xs, paddingTop: spacing.sm },
-    textAction: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm },
-    textActionLabel: { color: c.accent, fontSize: 15, fontWeight: "800" },
-    confirmButton: { alignItems: "center", backgroundColor: goldButton(c).backgroundColor, borderColor: goldButton(c).borderColor, borderWidth: 1, borderRadius: radii.sm, justifyContent: "center", minHeight: 44, minWidth: 96, paddingHorizontal: spacing.md },
-    confirmButtonLabel: { color: c.accent, fontSize: 15, fontWeight: "800" },
-  })
-}
+const styles = StyleSheet.create({
+  control: { alignItems: "center", flexDirection: "row", gap: spacing.xs },
+  placeholder: { fontSize: 16, position: "absolute", right: 0, top: 7 },
+  unset: { opacity: 0.011 },
+})

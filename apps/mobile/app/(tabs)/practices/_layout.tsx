@@ -1,7 +1,7 @@
 import { TabChromeStack } from "../../../src/components/TabChromeStack"
 
 export const unstable_settings = {
-  initialRouteName: "index",
+  anchor: "index",
 }
 
 export default function PracticesStackLayout() {
@@ -9,7 +9,7 @@ export default function PracticesStackLayout() {
     <TabChromeStack
       backScreens={[
         { name: "[id]", fallbackHref: "/practices" },
-        { name: "new", fallbackHref: "/practices" },
+        { name: "new", title: "New practice", fallbackHref: "/practices", fixedHeader: true },
         { name: "attendance", fallbackHref: "/practices" },
       ]}
     />

@@ -4,6 +4,9 @@ import {
   formatFullDate,
   formatFullDateRange,
 } from "./format"
+import { utcToZonedParts, zonedDayKey } from "./zoned-parts"
+
+export { utcToZonedParts, zonedDayKey }
 
 /** IANA zone used as the fallback when a record has no explicit zone or Intl can't resolve one. */
 export const DEFAULT_TIME_ZONE = "America/New_York"
@@ -73,29 +76,6 @@ export function zonedTimeToUtc(dateStr: string, timeStr: string, timeZone: strin
   return new Date(guessUtc - refinedOffset)
 }
 
-/** Wall-clock date/hour/minute that `instant` falls on in `timeZone`. */
-export function utcToZonedParts(
-  instant: Date,
-  timeZone: string
-): { dateStr: string; hour: number; minute: number } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(instant)
-  const map: Record<string, string> = {}
-  for (const part of parts) if (part.type !== "literal") map[part.type] = part.value
-  return {
-    dateStr: `${map.year}-${map.month}-${map.day}`,
-    hour: Number(map.hour),
-    minute: Number(map.minute),
-  }
-}
-
 /**
  * Default "HH:MM" slot for a new private practice: starts at the next 15-minute step
  * after `now` in `timeZone` and lasts an hour. Late at night it's pulled back so the
@@ -150,12 +130,6 @@ export function zoneDisplayName(timeZone: string, instant: Date = new Date()): s
   } catch {
     return timeZone
   }
-}
-
-/** "YYYY-MM-DD" for the calendar day an instant falls on in `timeZone`. Replaces utcDayKey for every practice/meet grouping call site. */
-export function zonedDayKey(instant: Date | string, timeZone: string): string {
-  const date = instant instanceof Date ? instant : new Date(instant)
-  return utcToZonedParts(date, timeZone).dateStr
 }
 
 /** Whether a meet is over: its last day (in the meet's time zone) is before today. */

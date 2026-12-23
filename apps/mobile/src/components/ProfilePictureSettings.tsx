@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { Alert, StyleSheet, View } from "react-native"
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
 import * as ImagePicker from "expo-image-picker"
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
-import { Body, Button, Muted } from "@swimbuzz/ui"
+import { usePalette } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { UserAvatar } from "./UserAvatar"
 import { api, refreshSession } from "../lib/api"
@@ -41,9 +41,10 @@ async function prepareAvatar(asset: ImagePicker.ImagePickerAsset): Promise<strin
 /**
  * Upload / change / remove the profile picture through /api/profile/avatar —
  * the mobile counterpart of web Settings' ProfilePictureSettings. The picker's
- * own editor does the square crop.
+ * own editor does the square crop. `detail` is the line under the name (role and email).
  */
-export function ProfilePictureSettings() {
+export function ProfilePictureSettings({ detail }: { detail: string }) {
+  const c = usePalette()
   const { user, refreshUser } = useAuth()
   // The signed-in user's image comes from the access token, which only picks up
   // a new picture once refreshed — show the saved one here straight away.
@@ -118,28 +119,23 @@ export function ProfilePictureSettings() {
 
   return (
     <View style={styles.row}>
-      <UserAvatar image={shown} name={user?.name} email={user?.email} size={56} />
+      <UserAvatar image={shown} name={user?.name} email={user?.email} size={52} />
       <View style={styles.copy}>
-        <Body style={{ fontWeight: "600" }}>Profile picture</Body>
-        <Muted>Shown beside your name around the app</Muted>
+        <Text numberOfLines={1} style={[styles.name, { color: c.text }]}>
+          {user?.name || "Account"}
+        </Text>
+        <Text numberOfLines={1} style={[styles.detail, { color: c.textTertiary }]}>
+          {detail}
+        </Text>
         <View style={styles.actions}>
-          <Button
-            label={shown ? "Change" : "Upload"}
-            variant="secondary"
-            loading={busy === "upload"}
+          <TextAction
+            label={shown ? "Change photo" : "Add photo"}
+            busy={busy === "upload"}
             disabled={busy != null}
             onPress={() => void pickAndUpload()}
-            style={styles.action}
           />
           {shown ? (
-            <Button
-              label="Remove"
-              variant="secondary"
-              loading={busy === "remove"}
-              disabled={busy != null}
-              onPress={confirmRemove}
-              style={styles.action}
-            />
+            <TextAction label="Remove" busy={busy === "remove"} disabled={busy != null} onPress={confirmRemove} />
           ) : null}
         </View>
       </View>
@@ -147,14 +143,34 @@ export function ProfilePictureSettings() {
   )
 }
 
+function TextAction({
+  label,
+  busy,
+  disabled,
+  onPress,
+}: {
+  label: string
+  busy: boolean
+  disabled: boolean
+  onPress: () => void
+}) {
+  const c = usePalette()
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ busy }} disabled={disabled} hitSlop={8} onPress={onPress}>
+      {({ pressed }) => (
+        <Text style={[styles.action, { color: c.accent, opacity: pressed || disabled ? 0.6 : 1 }]}>
+          {busy ? "Saving…" : label}
+        </Text>
+      )}
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
-  row: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  copy: { flex: 1, gap: 2 },
-  actions: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
-  action: { flex: 1 },
+  row: { alignItems: "center", flexDirection: "row", gap: spacing.sm, padding: spacing.sm },
+  copy: { flex: 1, minWidth: 0 },
+  name: { fontSize: 17, fontWeight: "600" },
+  detail: { fontSize: 13, marginTop: 1 },
+  actions: { flexDirection: "row", gap: spacing.md, marginTop: 6 },
+  action: { fontSize: 14, fontWeight: "600" },
 })

@@ -136,7 +136,7 @@ function ProbeSelect({ value, children }: { value: string; children: ReactNode }
 
 type Submenu = "gender" | "season" | "group"
 
-/** The condensed toolbar's Filters menu (gear), gold while gender or grouping is narrowed. */
+/** The condensed toolbar's Filters menu (three dots), gold while gender or grouping is narrowed. */
 function FiltersMenu({
   gender,
   genderLabel,
@@ -190,13 +190,13 @@ function FiltersMenu({
         }}
         className={`${toolbarIconButtonClass} ${active ? "text-accent" : ""}`}
       >
-        <LedgerIcon name="settings" className="h-[18px] w-[18px] shrink-0" />
+        <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
         {!open && <HoverDetail label="Filters" />}
       </button>
       {menu.mounted ? (
         <>
           {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
-          {/* Hangs off the gear's right edge, slid back inside the window wherever the gear sits. */}
+          {/* Hangs off the button's right edge, slid back inside the window wherever the button sits. */}
           <div ref={panelRef} role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
             <MenuSubmenu icon="users" label="Gender" value={genderLabel} active={gender !== "all"} {...submenuProps("gender")}>
               {GENDER_OPTIONS.map(([value, text]) => (

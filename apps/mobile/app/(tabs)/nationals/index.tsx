@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState, type ComponentRef } from "react"
-import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
+import type { ScrollViewInstance, ViewInstance } from "react-native"
+import { useCallback, useMemo, useRef, useState } from "react"
+import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import * as Sharing from "expo-sharing"
@@ -13,16 +14,27 @@ import {
   formatTime,
   nationalsQualifiersPdfFilename,
 } from "@swimbuzz/shared"
-import { Chip, EmptyState, ErrorBlock, LoadingBlock, Screen, ScrollView, TextField, usePalette, softGold } from "@swimbuzz/ui"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { EmptyState, ErrorBlock, Screen, Skeleton, usePalette, softGold } from "@swimbuzz/ui"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api, API_URL, getAccessToken } from "../../../src/lib/api"
 import { Icon } from "../../../src/components/Icon"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { GalleryTile } from "../../../src/components/GalleryTile"
-import { RecordsSection } from "../../../src/components/RecordsSection"
-import { SegmentedOption, SegmentedToggle } from "../../../src/components/SegmentedToggle"
+import {
+  AnimatedScrollView,
+  CollapsingTabHeader,
+  useCollapsingHeader,
+} from "../../../src/components/CollapsingTabHeader"
+import { HeaderMenu, type MenuSection } from "../../../src/components/HeaderMenu"
+import { JumpRail, jumpLetter, letterRailItems, useRailPosition } from "../../../src/components/JumpRail"
+import { RecordsSection, type RecordsShare } from "../../../src/components/RecordsSection"
+import { PanelSkeleton } from "../../../src/components/ListSkeletons"
+import { SearchField } from "../../../src/components/SearchField"
+import { FilterPill } from "../../../src/components/SheetOptions"
+import { TextToggle } from "../../../src/components/TextToggle"
+import { scrollToView, useScrolledTo } from "../../../src/lib/scroll-to-view"
+import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
 import { useGalleryView } from "../../../src/lib/view-preferences"
-import { GalleryViewToggle } from "../../../src/components/GalleryViewToggle"
 
 type QualifierSwim = {
   id?: string
@@ -103,7 +115,7 @@ async function qualifiersPdfFile(params: { season: string; course: string; gende
   const bytes = new Uint8Array(await res.arrayBuffer())
   const file = new File(Paths.cache, nationalsQualifiersPdfFilename(params.season))
   if (file.exists) file.delete()
-  file.write(bytes)
+  await file.write(bytes)
   return file
 }
 
@@ -111,6 +123,12 @@ export default function NationalsScreen() {
   const router = useRouter()
   const c = usePalette()
   const tabBarPad = useTabBarScrollPadding()
+  const railPosition = useRailPosition()
+  /** Set below, once the letters are known. */
+  const onScrollRef = useRef((_offset: number) => {})
+  const collapse = useCollapsingHeader({
+    onScroll: ({ nativeEvent }) => onScrollRef.current(nativeEvent.contentOffset.y),
+  })
   const styles = useMemo(() => makeStyles(c), [c])
   const [galleryView, setGalleryView] = useGalleryView("nationals")
   const gallery = galleryView === "gallery"
@@ -119,6 +137,7 @@ export default function NationalsScreen() {
   const [gender, setGender] = useState<GenderFilter>("all")
   const [query, setQuery] = useState("")
   const [sharing, setSharing] = useState(false)
+  const [recordsShare, setRecordsShare] = useState<RecordsShare | null>(null)
   // A "team record" notification opens this tab with ?view=records.
   const { view: viewParam } = useLocalSearchParams<{ view?: string }>()
   const [view, setView] = useState<TabView>(viewParam === "records" ? "records" : "nationals")
@@ -131,7 +150,6 @@ export default function NationalsScreen() {
   const {
     data: seasons = [],
     refetch: refetchSeasons,
-    isRefetching: seasonsRefetching,
     isPending: seasonsPending,
   } = useQuery({
     queryKey: ["seasons"],
@@ -144,7 +162,6 @@ export default function NationalsScreen() {
     isPending,
     error,
     refetch: refetchQualifiers,
-    isRefetching: qualifiersRefetching,
   } = useQuery({
     queryKey: ["qualifiers", season, course],
     queryFn: () => api.getQualifiers({ season: season as string, course }),
@@ -153,8 +170,11 @@ export default function NationalsScreen() {
   // Only a genuinely new (season, course) pair shows a spinner — TanStack
   // Query serves cached data for a previously-visited pair instantly.
   const loading = seasonsPending || (Boolean(season) && isPending)
-  const refreshing = seasonsRefetching || qualifiersRefetching
-  const refresh = () => Promise.all([refetchSeasons(), season ? refetchQualifiers() : null])
+  const refresh = useCallback(
+    () => Promise.all([refetchSeasons(), season ? refetchQualifiers() : null]),
+    [refetchSeasons, refetchQualifiers, season]
+  )
+  const pull = usePullRefresh(refresh)
 
   const viewerAthleteId = qualifiersData?.viewerAthleteId ?? null
   // "’26": the year of last season's Nationals each swim's place ranks against.
@@ -197,8 +217,42 @@ export default function NationalsScreen() {
     )
   }, [genderQualifiers, needle, viewerAthleteId])
 
+  // The letter rail: each letter's first qualifier (you, pinned at the top, aside).
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const athleteViews = useRef(new Map<string, ViewInstance>())
+  const firstByLetter = useMemo(() => {
+    const first = new Map<string, string>()
+    for (const athlete of filteredQualifiers) {
+      if (athlete.athleteId === viewerAthleteId) continue
+      const letter = jumpLetter(athlete.lastName)
+      if (!first.has(letter)) first.set(letter, athlete.athleteId)
+    }
+    return first
+  }, [filteredQualifiers, viewerAthleteId])
+  const railItems = useMemo(() => letterRailItems(new Set(firstByLetter.keys())), [firstByLetter])
+  const athleteViewRef = (athleteId: string) => (view: ViewInstance | null) => {
+    if (view) athleteViews.current.set(athleteId, view)
+    else athleteViews.current.delete(athleteId)
+  }
+  function jumpToLetter(letter: string, animated: boolean) {
+    scrollToView(
+      scrollRef.current,
+      athleteViews.current.get(firstByLetter.get(letter) ?? ""),
+      { top: collapse.progressViewOffset, rest: collapse.restOffset },
+      animated
+    )
+  }
+
+  const trackLetter = useScrolledTo({
+    scrollRef,
+    top: collapse.progressViewOffset,
+    targets: () => [...firstByLetter].map(([letter, id]) => [letter, athleteViews.current.get(id)] as const),
+    onChange: railPosition.set,
+  })
+  onScrollRef.current = trackLetter
+
   // The records view's scroller, and where RecordsSection sits in it, so a record can scroll to its history card.
-  const recordsScrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const recordsScrollRef = useRef<ScrollViewInstance>(null)
   const recordsSectionYRef = useRef(0)
 
   const standardRows = useMemo<StandardsRow[]>(() => {
@@ -232,42 +286,105 @@ export default function NationalsScreen() {
 
   const openAthlete = (athlete: QualifierAthlete) => router.push(`/roster/${athlete.athleteSlug || athlete.athleteId}`)
 
-  const viewSwitch = (
-    <SegmentedToggle selectedIndex={VIEWS.findIndex((v) => v.value === view)} fill style={styles.viewSwitch}>
-      {VIEWS.map((v) => (
-        <SegmentedOption
-          key={v.value}
-          flex
-          selected={v.value === view}
-          accessibilityLabel={v.label}
-          onPress={() => setView(v.value)}
-        >
-          <Text style={[styles.toggleText, v.value === view && styles.toggleTextOn]}>{v.label}</Text>
-        </SegmentedOption>
-      ))}
-    </SegmentedToggle>
+  const menuSections: MenuSection[] =
+    view === "records"
+      ? [
+          {
+            items: recordsShare
+              ? [
+                  ...(recordsShare.saveToPhotos
+                    ? [
+                        {
+                          label: "Save to Photos",
+                          symbol: "photo",
+                          disabled: recordsShare.busy,
+                          onPress: recordsShare.saveToPhotos,
+                        },
+                      ]
+                    : []),
+                  {
+                    label: "Share PDF",
+                    symbol: "square.and.arrow.up",
+                    disabled: recordsShare.busy,
+                    onPress: recordsShare.sharePdf,
+                  },
+                ]
+              : [],
+          },
+        ]
+      : [
+          {
+            items: [
+              { label: "List", symbol: "list.bullet", selected: !gallery, onPress: () => setGalleryView("list") },
+              {
+                label: "Gallery",
+                symbol: "square.grid.2x2",
+                selected: gallery,
+                onPress: () => setGalleryView("gallery"),
+              },
+            ],
+          },
+          {
+            items:
+              season && hasStandards
+                ? [
+                    {
+                      label: "Share PDF",
+                      symbol: "square.and.arrow.up",
+                      disabled: sharing,
+                      onPress: () => void sharePdf(),
+                    },
+                  ]
+                : [],
+          },
+        ]
+  const pageHeader = (
+    <CollapsingTabHeader
+      title="Nationals"
+      header={collapse.header}
+      rightAction={
+        menuSections.some((section) => section.items.length > 0) ? (
+          <HeaderMenu
+            label={view === "records" ? "Records options" : "Nationals options"}
+            busy={view === "records" ? recordsShare?.busy : sharing}
+            sections={menuSections}
+          />
+        ) : undefined
+      }
+    />
   )
+
+  const viewToggle = <TextToggle options={VIEWS} value={view} onChange={setView} style={styles.viewSwitch} />
 
   if (view === "records") {
     return (
       <Screen style={styles.screen}>
-        <ScrollView
+        <AnimatedScrollView
+          {...collapse.scrollProps}
+          key="records"
           ref={recordsScrollRef}
-          contentContainerStyle={[styles.content, { paddingBottom: tabBarPad }]}
+          contentInsetAdjustmentBehavior="never"
+          contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
           showsVerticalScrollIndicator={false}
         >
-          {viewSwitch}
+          {viewToggle}
           <View onLayout={(e) => (recordsSectionYRef.current = e.nativeEvent.layout.y)}>
             <RecordsSection
+              onShareChange={setRecordsShare}
               onScrollTo={(y) =>
                 recordsScrollRef.current?.scrollTo({
-                  y: Math.max(0, recordsSectionYRef.current + y - spacing.sm),
+                  // Land just below the floating header.
+                  y: Math.max(
+                    collapse.restOffset,
+                    recordsSectionYRef.current + y - spacing.sm - collapse.progressViewOffset
+                  ),
                   animated: true,
                 })
               }
             />
           </View>
-        </ScrollView>
+        </AnimatedScrollView>
+        {pageHeader}
       </Screen>
     )
   }
@@ -323,7 +440,12 @@ export default function NationalsScreen() {
             const isMe = athlete.athleteId === viewerAthleteId
             const events = athlete.events.map((swim) => swim.event).join(", ")
             return (
-              <View key={athlete.athleteId} style={styles.galleryItem}>
+              <View
+                key={athlete.athleteId}
+                ref={athleteViewRef(athlete.athleteId)}
+                collapsable={false}
+                style={styles.galleryItem}
+              >
                 <GalleryTile
                   title={athletePreferredName(athlete)}
                   titleAdornment={isMe ? <YouPill styles={styles} /> : undefined}
@@ -344,6 +466,7 @@ export default function NationalsScreen() {
           return (
             <Pressable
               key={athlete.athleteId}
+              ref={athleteViewRef(athlete.athleteId)}
               accessibilityRole="button"
               accessibilityLabel={`View ${name}'s profile`}
               onPress={() => openAthlete(athlete)}
@@ -367,7 +490,7 @@ export default function NationalsScreen() {
                   </View>
                   <Text style={styles.athleteMeta}>{cutsLabel(athlete, showGender)}</Text>
                 </View>
-                <Text style={styles.chevron}>›</Text>
+                <Icon name="chevronRight" size={16} color={c.textQuaternary} />
               </View>
               <View style={styles.cutLines}>
                 {athlete.events.map((swim, swimIndex) => {
@@ -407,87 +530,52 @@ export default function NationalsScreen() {
 
   return (
     <Screen style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: tabBarPad }]}
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        ref={scrollRef}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={
+          <RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />
+        }
       >
-        {viewSwitch}
-
-        {seasons.length > 0 ? (
-          <ScrollView horizontal contentContainerStyle={styles.chipRow}>
-            {seasons.map((label) => (
-              <Chip
-                key={label}
-                label={formatSeasonLabel(label)}
-                selected={season === label}
-                onPress={() => {
-                  setSeasonState(label)
-                  // Courses differ by season; start each season on SCY.
-                  setCourse("SCY")
-                }}
-              />
-            ))}
-            {courses.map((value) => (
-              <Chip key={value} label={value} selected={course === value} onPress={() => setCourse(value)} />
-            ))}
-          </ScrollView>
-        ) : null}
-
+        {viewToggle}
         <View style={styles.filterRow}>
-          <SegmentedToggle
-            selectedIndex={GENDERS.findIndex((g) => g.value === gender)}
-            fill
-            style={styles.genderSwitch}
-          >
-            {GENDERS.map((g) => (
-              <SegmentedOption
-                key={g.value}
-                flex
-                selected={g.value === gender}
-                accessibilityLabel={g.value === "all" ? "All qualifiers" : `${g.label} qualifiers`}
-                onPress={() => setGender(g.value)}
-              >
-                <Text style={[styles.toggleText, g.value === gender && styles.toggleTextOn]}>{g.label}</Text>
-              </SegmentedOption>
-            ))}
-          </SegmentedToggle>
-          <GalleryViewToggle value={galleryView} onChange={setGalleryView} />
-          {season && hasStandards ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Share PDF of qualifiers"
-              accessibilityState={{ busy: sharing }}
-              disabled={sharing}
-              hitSlop={6}
-              onPress={() => void sharePdf()}
-              style={({ pressed }) => [styles.shareButton, pressed && styles.pressed]}
-            >
-              {sharing ? (
-                <ActivityIndicator size="small" color={c.textSecondary} />
-              ) : (
-                <Icon name="share" size={18} color={c.textSecondary} />
-              )}
-            </Pressable>
+          <SearchField value={query} onChange={setQuery} placeholder="Name or event" />
+        </View>
+        <View style={[styles.filterRow, styles.lastFilterRow]}>
+          <TextToggle options={GENDERS} value={gender} onChange={setGender} style={styles.genderSwitch} />
+          {season ? (
+            <FilterPill
+              label={formatSeasonLabel(season)}
+              accessibilityLabel={`Season: ${formatSeasonLabel(season)}`}
+              options={seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) }))}
+              value={season}
+              onPick={(value) => {
+                setSeasonState(value)
+                // Courses differ by season; start each season on SCY.
+                setCourse("SCY")
+              }}
+            />
           ) : null}
         </View>
-
-        <TextField
-          label="Search"
-          placeholder="Search by name or event"
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-        />
+        {courses.length > 0 ? (
+          <TextToggle
+            options={courses.map((value) => ({ value, label: value }))}
+            value={course}
+            onChange={setCourse}
+            style={styles.courseSwitch}
+          />
+        ) : null}
 
         {error ? <ErrorBlock message={error instanceof Error ? error.message : "Failed to load qualifiers"} /> : null}
 
         {loading ? (
-          <View style={styles.card}>
-            <LoadingBlock />
-          </View>
+          <>
+            <Skeleton style={{ borderRadius: 14, height: 62, marginBottom: spacing.md }} />
+            <PanelSkeleton rows={7} />
+          </>
         ) : !season ? (
           <EmptyState title="No seasons yet" />
         ) : !hasStandards ? (
@@ -519,7 +607,11 @@ export default function NationalsScreen() {
             {renderStandards()}
           </>
         )}
-      </ScrollView>
+      </AnimatedScrollView>
+      {!loading && hasStandards ? (
+        <JumpRail label="Jump to letter" items={railItems} position={railPosition} onJump={jumpToLetter} />
+      ) : null}
+      {pageHeader}
     </Screen>
   )
 }
@@ -534,29 +626,17 @@ function YouPill({ styles }: { styles: ReturnType<typeof makeStyles> }) {
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    screen: { paddingBottom: 0 },
-    content: {},
-    viewSwitch: { alignSelf: "stretch", marginBottom: spacing.md },
-    filterRow: {
-      alignItems: "center",
-      flexDirection: "row",
-      gap: spacing.sm,
-      marginBottom: spacing.sm,
-    },
+    // Tab home screen: the floating header and tab bar inset the content.
+    screen: { paddingBottom: 0, paddingTop: 0 },
+    viewSwitch: { marginBottom: spacing.sm },
+    filterRow: { alignItems: "center", flexDirection: "row", gap: spacing.xxs, marginBottom: spacing.xs },
+    lastFilterRow: { gap: spacing.xs, marginBottom: spacing.md },
+    courseSwitch: { marginBottom: spacing.md },
     genderSwitch: { flex: 1, minWidth: 0 },
-    shareButton: { alignItems: "center", borderRadius: radii.md, height: 36, justifyContent: "center", width: 36 },
-    pressed: { opacity: 0.72 },
-    toggleText: { color: c.textSecondary, fontSize: 14, fontWeight: "700" },
-    toggleTextOn: { color: c.accent },
-    chipRow: {
-      alignItems: "center",
-      paddingBottom: spacing.sm,
-      paddingRight: spacing.sm,
-    },
     card: {
       backgroundColor: c.bgContainer,
-      borderColor: c.border,
-      borderRadius: radii.lg,
+      borderColor: c.borderSecondary,
+      borderRadius: 14,
       borderWidth: 1,
       overflow: "hidden",
     },
@@ -564,8 +644,8 @@ function makeStyles(c: ColorPalette) {
     summaryCard: {
       alignItems: "center",
       backgroundColor: c.primaryBg,
-      borderColor: c.primaryBorderHover,
-      borderRadius: radii.lg,
+      borderColor: c.primaryBorder,
+      borderRadius: 14,
       borderWidth: 1,
       flexDirection: "row",
       marginBottom: spacing.md,
@@ -598,7 +678,7 @@ function makeStyles(c: ColorPalette) {
     meRow: { backgroundColor: c.primaryBg },
     rowPressed: { backgroundColor: c.bgHover },
     rowDivider: {
-      borderTopColor: c.border,
+      borderTopColor: c.borderSecondary,
       borderTopWidth: StyleSheet.hairlineWidth,
     },
     athleteHead: { alignItems: "center", flexDirection: "row" },
@@ -632,13 +712,7 @@ function makeStyles(c: ColorPalette) {
       fontWeight: "700",
       lineHeight: 16,
     },
-    chevron: {
-      color: c.textTertiary,
-      fontSize: 25,
-      fontWeight: "300",
-      marginLeft: spacing.xs,
-    },
-    cutLines: { gap: 2, marginLeft: 32 + spacing.sm, marginTop: spacing.xs },
+    cutLines: { gap: 4, marginTop: spacing.xs },
     cutLine: {
       alignItems: "center",
       flexDirection: "row",
@@ -679,11 +753,11 @@ function makeStyles(c: ColorPalette) {
     group: { marginBottom: spacing.md },
     groupTitle: {
       color: c.accent,
-      fontSize: 11,
-      fontWeight: "800",
-      letterSpacing: 1,
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 0.4,
       marginBottom: spacing.xs,
-      paddingHorizontal: spacing.xs,
+      paddingHorizontal: spacing.xxs,
     },
     standardHead: {
       backgroundColor: c.fillSecondary,

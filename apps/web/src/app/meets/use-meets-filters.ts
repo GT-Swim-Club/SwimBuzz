@@ -6,9 +6,9 @@ import { useSearchParams } from "next/navigation"
 export type MeetsScope = "all" | "mine" | "no-results"
 
 /**
- * Scope (All / My meets / No results) / Trash filters for /meets, read from the URL. Writes go through
+ * Search and Scope (All / My meets / No results) / Trash filters for /meets, read from the URL. Writes go through
  * `history.replaceState`, which Next.js syncs into `useSearchParams` without a
- * server round trip — both filters are applied client-side
+ * server round trip — all of them are applied client-side
  * (Trash fetches its own data), so changing a dropdown is instant.
  */
 function parseScope(value: string | null): MeetsScope {

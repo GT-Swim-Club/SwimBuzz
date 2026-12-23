@@ -1,4 +1,4 @@
-import { zonedDayKey } from "./timezone"
+import { zonedDayKey } from "./zoned-parts"
 
 /**
  * Notification toggles, one per kind of notification. Each covers both the in-app list and push.

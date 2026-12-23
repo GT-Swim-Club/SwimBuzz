@@ -1,176 +1,134 @@
-import { useCallback, useState } from "react"
-import { Alert, View } from "react-native"
-import { useFocusEffect, useRouter } from "expo-router"
-import {
-  Button,
-  Chip,
-  Screen,
-  ScrollView,
-  TextField,
-} from "@swimbuzz/ui"
-import { defaultSeason, formatSeasonLabel } from "@swimbuzz/shared"
+import { useState } from "react"
+import { Alert } from "react-native"
+import { useRouter } from "expo-router"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button, Screen, ScrollView } from "@swimbuzz/ui"
+import { defaultSeason, formatSeasonLabel, latestSeason } from "@swimbuzz/shared"
 import { spacing } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
+import { usePushedHeaderInsets } from "../../../src/lib/pushed-header"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
-import {
-  SwimCloudIdsField,
-  useSwimCloudIdsField,
-} from "../../../src/components/SwimCloudIdsField"
+import { FormGroup, FormInputRow, FormRow } from "../../../src/components/FormRows"
+import { choiceSection } from "../../../src/components/HeaderMenu"
+import { SwimCloudIdsField, useSwimCloudIdsField } from "../../../src/components/SwimCloudIdsField"
+import { TextToggle } from "../../../src/components/TextToggle"
 
-const GENDERS = [
-  { value: "M", label: "Men" },
+type Gender = "M" | "F"
+
+const GENDERS: ReadonlyArray<{ value: Gender; label: string }> = [
   { value: "F", label: "Women" },
-] as const
+  { value: "M", label: "Men" },
+]
 
 export default function NewAthleteScreen() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const tabBarPad = useTabBarScrollPadding()
+  const headerInsets = usePushedHeaderInsets()
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [email, setEmail] = useState("")
-  const [gender, setGender] = useState<"M" | "F">("M")
-  const [season, setSeason] = useState("")
-  const [seasons, setSeasons] = useState<string[]>([])
+  const [gender, setGender] = useState<Gender>("M")
+  const [seasonChoice, setSeasonChoice] = useState<string | null>(null)
   const swimCloud = useSwimCloudIdsField()
   const [saving, setSaving] = useState(false)
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false
-      void (async () => {
-        try {
-          const list = await api.listSeasons()
-          if (cancelled) return
-          setSeasons(list)
-          setSeason((prev) => prev || defaultSeason(list) || "")
-        } catch {
-          // Season can still be typed manually.
-        }
-      })()
-      return () => {
-        cancelled = true
-      }
-    }, [])
-  )
+  const { data: listed = [] } = useQuery({ queryKey: ["seasons"], queryFn: () => api.listSeasons() })
+  // The newest season stays on offer before anyone is on its roster.
+  const seasons = [...new Set([...listed, latestSeason()])].sort().reverse()
+  const season = seasonChoice ?? defaultSeason(listed) ?? latestSeason()
 
   async function onCreate() {
-    const fn = firstName.trim()
-    const ln = lastName.trim()
-    const em = email.trim().toLowerCase()
-    const seasonLabel = season.trim()
-    if (!fn || !ln) {
-      Alert.alert("Required fields", "First name and last name are required.")
-      return
-    }
-    if (!seasonLabel) {
-      Alert.alert("Season required", "Enter a season like 2025–2026.")
-      return
-    }
     if (!swimCloud.valid) {
       Alert.alert("Check SwimCloud IDs", "Fix the SwimCloud IDs before adding the athlete.")
       return
     }
-
     setSaving(true)
     try {
+      const em = email.trim().toLowerCase()
       const body: Record<string, unknown> = {
-        firstName: fn,
-        lastName: ln,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
         // Optional: the API gives an athlete without one a placeholder.
         ...(em ? { email: em } : {}),
         gender,
-        seasons: [seasonLabel],
+        seasons: [season],
       }
       if (swimCloud.allIds.length > 0) body.swimCloudIds = swimCloud.allIds
 
       const athlete = (await api.createAthlete(body)) as { id?: string }
-      if (athlete?.id) {
-        router.replace(`/roster/${athlete.id}`)
-      } else {
-        router.replace("/roster")
-      }
+      void queryClient.invalidateQueries({ queryKey: ["athletes"] })
+      router.replace(athlete?.id ? `/roster/${athlete.id}` : "/roster")
     } catch (err) {
-      Alert.alert(
-        "Could not add athlete",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
+      Alert.alert("Could not add athlete", err instanceof Error ? err.message : "Something went wrong")
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
-        <TextField
-          label="First name"
-          value={firstName}
-          onChangeText={setFirstName}
-          autoCapitalize="words"
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <ScrollView
+        {...headerInsets.scrollProps}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: spacing.md, paddingBottom: tabBarPad, paddingTop: spacing.xs }}
+      >
+        <FormGroup flush>
+          <FormInputRow
+            first
+            icon="user"
+            label="First name"
+            value={firstName}
+            onChangeText={setFirstName}
+            placeholder="Required"
+            autoCapitalize="words"
+            autoCorrect={false}
+          />
+          <FormInputRow
+            label="Last name"
+            value={lastName}
+            onChangeText={setLastName}
+            placeholder="Required"
+            autoCapitalize="words"
+            autoCorrect={false}
+          />
+          <FormInputRow
+            icon="mail"
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            placeholder="name@gatech.edu"
+          />
+        </FormGroup>
+        <FormGroup flush>
+          <FormRow first icon="roster" label="Team">
+            <TextToggle options={GENDERS} value={gender} onChange={setGender} style={{ alignSelf: "center", width: 170 }} />
+          </FormRow>
+          <FormRow
+            icon="calendar"
+            label="Season"
+            value={formatSeasonLabel(season)}
+            menu={[
+              choiceSection(
+                seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) })),
+                season,
+                setSeasonChoice
+              ),
+            ]}
+          />
+        </FormGroup>
+        <SwimCloudIdsField field={swimCloud} label="SwimCloud (optional)" />
+        <Button
+          label="Add athlete"
+          loading={saving}
+          disabled={!firstName.trim() || !lastName.trim()}
+          onPress={() => void onCreate()}
         />
-        <TextField
-          label="Last name"
-          value={lastName}
-          onChangeText={setLastName}
-          autoCapitalize="words"
-        />
-        <TextField
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          placeholder="athlete@gatech.edu"
-        />
-
-        <View
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            marginBottom: spacing.sm,
-          }}
-        >
-          {GENDERS.map((g) => (
-            <Chip
-              key={g.value}
-              label={g.label}
-              selected={gender === g.value}
-              onPress={() => setGender(g.value)}
-            />
-          ))}
-        </View>
-
-        <TextField
-          label="Season"
-          value={season}
-          onChangeText={setSeason}
-          placeholder="2025–2026"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        {seasons.length > 0 ? (
-          <View
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              marginBottom: spacing.sm,
-            }}
-          >
-            {seasons.map((s) => (
-              <Chip
-                key={s}
-                label={formatSeasonLabel(s)}
-                selected={season === s}
-                onPress={() => setSeason(s)}
-              />
-            ))}
-          </View>
-        ) : null}
-
-        <SwimCloudIdsField field={swimCloud} label="SwimCloud ID/URL (optional)" />
-
-        <Button label="Add athlete" loading={saving} onPress={() => void onCreate()} />
       </ScrollView>
     </Screen>
   )

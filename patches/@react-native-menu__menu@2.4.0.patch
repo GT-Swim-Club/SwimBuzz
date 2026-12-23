@@ -1,0 +1,55 @@
+diff --git a/ios/NewArch/MenuView.mm b/ios/NewArch/MenuView.mm
+index 424637a20689e660e163c71a996ef2532f1243b1..2d52cfb1efdf9621e4bb665c53850cf30244dc01 100644
+--- a/ios/NewArch/MenuView.mm
++++ b/ios/NewArch/MenuView.mm
+@@ -120,6 +120,7 @@ using namespace facebook::react;
+                         @"destructive": @(subaction.attributes.destructive),
+                         @"disabled": @(subaction.attributes.disabled),
+                         @"hidden": @(subaction.attributes.hidden),
++                        @"keepsMenuPresented": @(subaction.attributes.keepsMenuPresented),
+                     },
+                 } mutableCopy];
+ 
+@@ -148,6 +149,7 @@ using namespace facebook::react;
+                 @"destructive": @(action.attributes.destructive),
+                 @"disabled": @(action.attributes.disabled),
+                 @"hidden": @(action.attributes.hidden),
++                @"keepsMenuPresented": @(action.attributes.keepsMenuPresented),
+             },
+             @"subactions": subactionsArray,
+         } mutableCopy];
+diff --git a/ios/Shared/MenuViewImplementation.swift b/ios/Shared/MenuViewImplementation.swift
+index d36c8e43c55fb8e1b5cea03179333feda908f11a..d11623dd7a0c4bc86f39537671e627c6ff0a99d3 100644
+--- a/ios/Shared/MenuViewImplementation.swift
++++ b/ios/Shared/MenuViewImplementation.swift
+@@ -104,6 +104,10 @@ public class MenuViewImplementation: UIButton {
+         }
+ 
+         self.menu = menu
++        // A menu left open by keepsMenuPresented shows its new checkmarks right away.
++        for case let interaction as UIContextMenuInteraction in self.interactions {
++            interaction.updateVisibleMenu { _ in menu }
++        }
+         self.showsMenuAsPrimaryAction = !shouldOpenOnLongPress
+     }
+ 
+diff --git a/src/NativeModuleSpecs/UIMenuNativeComponent.ts b/src/NativeModuleSpecs/UIMenuNativeComponent.ts
+index 7f44611dbc6590702fe09ad495e3a1dbc152d73c..62838e3de0ab0f1f8cd0b489b94b60a38a8db1df 100644
+--- a/src/NativeModuleSpecs/UIMenuNativeComponent.ts
++++ b/src/NativeModuleSpecs/UIMenuNativeComponent.ts
+@@ -35,6 +35,7 @@ type SubAction = {
+ 		destructive?: boolean;
+ 		disabled?: boolean;
+ 		hidden?: boolean;
++		keepsMenuPresented?: boolean;
+ 	};
+ };
+ type MenuAction = {
+@@ -51,6 +52,7 @@ type MenuAction = {
+ 		destructive?: boolean;
+ 		disabled?: boolean;
+ 		hidden?: boolean;
++		keepsMenuPresented?: boolean;
+ 	};
+ 	subactions?: Array<SubAction>;
+ };

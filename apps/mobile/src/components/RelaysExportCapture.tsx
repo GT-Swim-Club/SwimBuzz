@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native"
 import { forwardRef, useEffect, useRef, useState } from "react"
 import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native"
 import {
@@ -27,7 +28,7 @@ const MEASURE_WIDTH = 2000
  * wide as the widest event block plus a little room, measured in a first layout pass.
  */
 export const RelaysExportCapture = forwardRef<
-  View,
+  ViewInstance,
   { meetName: string; details: MeetHeaderDetails; iconUrl: string | null; events: RelayShareEvent[] }
 >(function RelaysExportCapture({ meetName, details, iconUrl, events }, ref) {
   const c = usePalette()

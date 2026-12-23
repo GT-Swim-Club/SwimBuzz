@@ -1,40 +1,31 @@
-import { useMemo, useState } from "react"
-import { RefreshControl, View } from "react-native"
+import { useCallback, useMemo, useState } from "react"
+import { RefreshControl, StyleSheet, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import {
   athleteDisplayName,
-  CLEARANCE_CHECKS,
-  clearanceStatusLine,
   defaultSeason,
   formatSeasonLabel,
   isStaffRole,
   missingClearance,
   type ClearanceListAthlete,
 } from "@swimbuzz/shared"
-import {
-  Chip,
-  EmptyState,
-  ErrorBlock,
-  FlatList,
-  ListRow,
-  ListRowSkeleton,
-  Muted,
-  Screen,
-  Section,
-  TextField,
-} from "@swimbuzz/ui"
+import { EmptyState, ErrorBlock, Muted, Screen } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
 import { useAuth } from "../../../src/lib/auth"
+import { AnimatedFlatList, CollapsingTabHeader, useCollapsingHeader } from "../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
+import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
+import { PanelSkeleton } from "../../../src/components/ListSkeletons"
+import { PanelRow } from "../../../src/components/Panel"
+import { SearchField } from "../../../src/components/SearchField"
+import { FilterPill } from "../../../src/components/SheetOptions"
+import { TextToggle } from "../../../src/components/TextToggle"
 import { ClearanceBadge } from "../../../src/components/ClearanceBadge"
 
 type Show = "uncleared" | "all"
 
-function checksSummary(a: ClearanceListAthlete): string {
-  return CLEARANCE_CHECKS.map((check) => clearanceStatusLine(check, a[check])).join(" · ")
-}
 
 /**
  * Staff: physical & concussion clearance (one-and-done) for a season's roster — defaults to the
@@ -46,6 +37,8 @@ export default function ClearanceScreen() {
   const { user } = useAuth()
   const isStaff = !!user && isStaffRole(user.role)
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader()
+  const pageHeader = <CollapsingTabHeader title="Clearance" header={collapse.header} back={{ fallbackHref: "/roster" }} />
   const params = useLocalSearchParams<{ season?: string }>()
   const [seasonState, setSeasonState] = useState<string | null>(params.season ?? null)
   const [show, setShow] = useState<Show>("uncleared")
@@ -54,11 +47,14 @@ export default function ClearanceScreen() {
   const { data: seasons = [] } = useQuery({ queryKey: ["seasons"], queryFn: () => api.listSeasons() })
   const season = seasonState ?? defaultSeason(seasons) ?? null
 
-  const { data, isPending, isFetching, error, refetch } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ["clearance", season],
     queryFn: () => api.listClearance(season as string),
     enabled: isStaff && !!season,
   })
+
+  const load = useCallback(() => refetch(), [refetch])
+  const pull = usePullRefresh(load)
 
   const athletes = useMemo(() => data?.athletes ?? [], [data])
   const uncleared = useMemo(
@@ -73,58 +69,63 @@ export default function ClearanceScreen() {
 
   if (!isStaff) {
     return (
-      <Screen>
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
         <ErrorBlock message="Only coaches and execs can see clearance." />
+        {pageHeader}
       </Screen>
     )
   }
 
-  return (
-    <Screen style={{ paddingBottom: 0 }}>
-      <Muted style={{ marginBottom: spacing.sm }}>
+  const pending = isPending && !!season
+  // Scrolls with the list, so the floating header can slide over it.
+  const topBlock = (
+    <View style={styles.top}>
+      <Muted style={styles.summary}>
         {athletes.length === 0
-          ? "Physical and concussion baseline test — each completed once."
+          ? "Physical and concussion baseline test, each completed once."
           : uncleared.length === 0
             ? `All ${athletes.length} athletes are cleared.`
             : `${uncleared.length} of ${athletes.length} not cleared. Import the clearance sheet from the web roster.`}
       </Muted>
-      <TextField
-        label="Search"
-        placeholder="Search by name"
-        value={query}
-        onChangeText={setQuery}
-        autoCapitalize="none"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
+      <View style={styles.filters}>
+        <SearchField value={query} onChange={setQuery} placeholder="Search by name" />
+        {season && seasons.length > 1 ? (
+          <FilterPill
+            label={formatSeasonLabel(season)}
+            accessibilityLabel={`Season: ${formatSeasonLabel(season)}`}
+            options={seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) }))}
+            value={season}
+            onPick={setSeasonState}
+          />
+        ) : null}
+      </View>
+      <TextToggle
+        value={show}
+        onChange={setShow}
+        options={[
+          { value: "uncleared", label: `Not cleared (${uncleared.length})` },
+          { value: "all", label: `Everyone (${athletes.length})` },
+        ]}
       />
-      <Section title="Show">
-        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          <Chip label={`Not cleared (${uncleared.length})`} selected={show === "uncleared"} onPress={() => setShow("uncleared")} />
-          <Chip label={`Everyone (${athletes.length})`} selected={show === "all"} onPress={() => setShow("all")} />
-        </View>
-      </Section>
-      {seasons.length > 1 ? (
-        <Section title="Season">
-          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-            {seasons.map((s) => (
-              <Chip key={s} label={formatSeasonLabel(s)} selected={season === s} onPress={() => setSeasonState(s)} />
-            ))}
-          </View>
-        </Section>
-      ) : null}
-      {isPending && !!season ? (
-        <View style={{ gap: spacing.sm }}>
-          {[...Array(6)].map((_, i) => (
-            <ListRowSkeleton key={i} />
-          ))}
-        </View>
-      ) : (
-        <FlatList
-          data={rows}
-          keyExtractor={(item) => item.athleteId}
-          contentContainerStyle={{ paddingBottom: tabBarPad }}
-          refreshControl={<RefreshControl refreshing={isFetching} onRefresh={() => void refetch()} />}
-          ListEmptyComponent={
+    </View>
+  )
+
+  return (
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <AnimatedFlatList
+        {...collapse.scrollProps}
+        data={pending ? [] : rows}
+        keyExtractor={(item: ClearanceListAthlete) => item.athleteId}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+        refreshControl={<RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />}
+        ListHeaderComponent={topBlock}
+        ListEmptyComponent={
+          pending ? (
+            <PanelSkeleton rows={8} avatar={false} trailing />
+          ) : (
             <EmptyState
               title={
                 error
@@ -137,17 +138,25 @@ export default function ClearanceScreen() {
               }
               body={error instanceof Error ? error.message : undefined}
             />
-          }
-          renderItem={({ item }) => (
-            <ListRow
-              title={athleteDisplayName(item)}
-              titleAdornment={<ClearanceBadge missing={missingClearance(item)} />}
-              subtitle={checksSummary(item)}
-              onPress={() => router.push(`/roster/${item.athleteId}`)}
-            />
-          )}
-        />
-      )}
+          )
+        }
+        renderItem={({ item, index }: { item: ClearanceListAthlete; index: number }) => (
+          <PanelRow
+            edge={{ first: index === 0, last: index === rows.length - 1 }}
+            title={athleteDisplayName(item)}
+            right={missingClearance(item).length > 0 ? <ClearanceBadge missing={missingClearance(item)} /> : undefined}
+            chevron
+            onPress={() => router.push(`/roster/${item.athleteId}`)}
+          />
+        )}
+      />
+      {pageHeader}
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  top: { marginBottom: spacing.md },
+  summary: { marginBottom: spacing.sm, marginTop: spacing.xxs },
+  filters: { alignItems: "center", flexDirection: "row", gap: spacing.xs, marginBottom: spacing.sm },
+})

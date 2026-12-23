@@ -13,7 +13,7 @@ import {
   type TeamRecordItem,
 } from "@swimbuzz/shared"
 import { ErrorBlock, Skeleton, usePalette, softGold } from "@swimbuzz/ui"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../lib/api"
 import { recordsErrorMessage } from "./RecordSheets"
 
@@ -139,8 +139,8 @@ function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
     card: {
       backgroundColor: c.bgContainer,
-      borderColor: c.border,
-      borderRadius: radii.lg,
+      borderColor: c.borderSecondary,
+      borderRadius: 14,
       borderWidth: 1,
       overflow: "hidden",
     },

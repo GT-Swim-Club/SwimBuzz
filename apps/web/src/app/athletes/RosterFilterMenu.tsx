@@ -18,8 +18,8 @@ import {
 type Submenu = "gender" | "clearance" | "swimcloud"
 
 /**
- * Roster "Filters" menu (gear): gender for everyone, plus clearance and SwimCloud status for staff.
- * The gear turns gold while any filter is on.
+ * Roster "Filters" menu (three dots): gender for everyone, plus clearance and SwimCloud status for staff.
+ * The dots turn gold while any filter is on.
  */
 export default function RosterFilterMenu({
   filters,
@@ -61,7 +61,7 @@ export default function RosterFilterMenu({
         }}
         className={`${toolbarIconButtonClass} ${active ? "text-accent" : ""}`}
       >
-        <LedgerIcon name="settings" className="h-[18px] w-[18px] shrink-0" />
+        <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
         {!open && <HoverDetail label="Filters" />}
       </button>
       {menu.mounted ? (

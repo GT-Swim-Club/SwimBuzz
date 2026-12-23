@@ -1,35 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
+import { Platform, RefreshControl, StyleSheet, Text, View, type ScrollViewInstance } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { useRouter } from "expo-router"
+import { useFocusEffect, useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PracticeSummary } from "@swimbuzz/shared"
 import { PRIVATE_PRACTICES_ENABLED, isStaffRole } from "@swimbuzz/shared"
-import { EmptyState, Screen, ScrollView, Skeleton, usePalette } from "@swimbuzz/ui"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { EmptyState, Screen, Skeleton, usePalette } from "@swimbuzz/ui"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../../../src/lib/api"
 import { useAuth } from "../../../src/lib/auth"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { usePracticePrefs, type DefaultPracticesView } from "../../../src/lib/view-preferences"
+import { SwipeRow } from "../../../src/components/SwipeRow"
 import { PracticeTagFilter, type PracticeTag } from "../../../src/components/PracticeTagFilter"
 import { DeletedItemsList } from "../../../src/components/DeletedItemsList"
 import {
-  PracticesToolbar,
-  ToolbarButton,
-} from "../../../src/components/practices/PracticesToolbar"
-import { PracticeSettingsSheet } from "../../../src/components/practices/PracticeSettingsSheet"
-import { MonthPickerSheet } from "../../../src/components/practices/MonthPickerSheet"
+  AnimatedScrollView,
+  CollapsingTabHeader,
+  useCollapsingHeader,
+} from "../../../src/components/CollapsingTabHeader"
+import { SearchField } from "../../../src/components/SearchField"
+import { TabToolbar, ToolbarButton } from "../../../src/components/TabToolbar"
+import { HeaderMenu, type MenuSection } from "../../../src/components/HeaderMenu"
+import { usePracticeActions } from "../../../src/lib/item-actions"
+import { PracticeSettingsMenu } from "../../../src/components/practices/PracticeSettingsMenu"
+import { MonthPickerPopover } from "../../../src/components/practices/MonthPickerPopover"
 import {
-  EmptyDayRow,
   PracticeRailRow,
   RailPanel,
   type RowSelection,
 } from "../../../src/components/practices/PracticeRail"
 import {
   RailHeader,
-  WEEKDAY_NAMES,
+  SwipeArea,
   WeekRail,
-  monthTitle,
   weekDays,
   weekTitle,
 } from "../../../src/components/practices/WeekRail"
@@ -39,25 +43,21 @@ import {
 } from "../../../src/components/practices/PracticeSelectionBar"
 import {
   addUtcDays,
-  addUtcMonths,
   groupPracticesByDay,
-  monthCells,
   practiceDayKey,
   practiceYardage,
-  startOfUtcMonth,
   startOfUtcWeek,
-  todayUtcKey,
   utcDayKey,
 } from "../../../src/lib/practice-calendar"
 
-const WEEKDAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"]
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const NO_TAGS: PracticeTag[] = []
 const NO_PRACTICES: PracticeSummary[] = []
+/** The search + buttons row inside the floating header (40pt controls + breathing room). */
 
 /**
- * The Practices tab, laid out like the web practices sidebar: one toolbar row, then a
- * week rail (or month grid, list, or Trash) of compact practice rows. See PLAN.md.
+ * The Practices tab, laid out like the web practices sidebar: a search + toolbar row, then a
+ * week rail (or month grid, list, or Trash) as one divided list of practice rows. See PLAN.md.
  */
 export default function PracticesScreen() {
   const router = useRouter()
@@ -68,22 +68,59 @@ export default function PracticesScreen() {
   const styles = useMemo(() => makeStyles(c), [c])
   const tabBarPad = useTabBarScrollPadding()
   const insets = useSafeAreaInsets()
+  // The week ends a little above the tab bar. On iOS the safe area inside a tab already includes the
+  // tab bar, so useTabBarScrollPadding's extra height would leave a blank strip under it.
+  const weekBottomPad = Platform.OS === "ios" ? insets.bottom + spacing.lg : tabBarPad
   const queryClient = useQueryClient()
 
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const scrollMetrics = useRef({ y: 0, min: 0, max: 0 })
+  const collapse = useCollapsingHeader({
+    onScroll: (e) => {
+      const { contentOffset, contentSize, layoutMeasurement, contentInset } = e.nativeEvent
+      const min = -(contentInset?.top ?? 0)
+      scrollMetrics.current = {
+        y: contentOffset.y,
+        min,
+        max: Math.max(min, contentSize.height - layoutMeasurement.height + (contentInset?.bottom ?? 0)),
+      }
+    },
+  })
+  // The week fits the screen exactly, so it doesn't scroll. Only one too full to fit (lots of
+  // two-a-days, or very large text) still can, so no practice is ever out of reach.
+  const weekView = prefs.view === "week"
+  const [contentHeight, setContentHeight] = useState(0)
+  const weekLocked = weekView && contentHeight <= collapse.fillHeight + collapse.paddingTop + 1
+  const restOffset = collapse.restOffset
+  useEffect(() => {
+    // Coming from a scrolled list (or a fuller week): back to the top before holding still.
+    if (weekLocked) scrollRef.current?.scrollTo({ y: restOffset, animated: false })
+  }, [weekLocked, restOffset])
+  // Without scrolling there's no pull to refresh, so returning to the tab picks up what's new.
+  useFocusEffect(
+    useCallback(() => {
+      void queryClient.refetchQueries({ queryKey: ["practices"], stale: true })
+    }, [queryClient])
+  )
+  /** A week/month swipe can leave the page pulled past its end (see SwipeArea): settle it. */
+  const settleScroll = useCallback(() => {
+    const { y, min, max } = scrollMetrics.current
+    if (y < min || y > max) {
+      scrollRef.current?.scrollTo({ y: Math.min(Math.max(y, min), max), animated: true })
+    }
+  }, [])
   const [query, setQuery] = useState("")
   const [activeTags, setActiveTags] = useState<string[]>([])
   const [weekStart, setWeekStart] = useState(() => startOfUtcWeek(new Date()))
-  const [monthStart, setMonthStart] = useState(() => startOfUtcMonth(new Date()))
-  const [selectedDay, setSelectedDay] = useState(todayUtcKey)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [monthPickerOpen, setMonthPickerOpen] = useState(false)
+  /** The month picker, by the month name's bottom edge on screen. */
+  const [monthPickerTop, setMonthPickerTop] = useState<number | null>(null)
   const [selecting, setSelecting] = useState(false)
+  const actions = usePracticeActions()
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set())
 
   const {
     data: practices = NO_PRACTICES,
     isPending,
-    isFetching: practicesFetching,
     error,
     refetch: refetchPractices,
   } = useQuery({ queryKey: ["practices"], queryFn: () => api.listPractices() })
@@ -93,9 +130,11 @@ export default function PracticesScreen() {
     queryFn: () => api.listPracticeTags(),
   })
 
+  // The spinner is for a pull only, not every background refetch (e.g. returning to the tab).
+  const [pulling, setPulling] = useState(false)
   const load = () => {
-    void refetchPractices()
-    void refetchCatalog()
+    setPulling(true)
+    void Promise.allSettled([refetchPractices(), refetchCatalog()]).finally(() => setPulling(false))
   }
 
   // Drop any selected tag that no longer exists in the catalog. Keep the same array
@@ -111,14 +150,6 @@ export default function PracticesScreen() {
     queryClient.setQueryData(["practice-tags"], next)
   }
 
-  // Keep the month view's selected day inside the shown month.
-  useEffect(() => {
-    const prefix = utcDayKey(monthStart).slice(0, 7)
-    if (selectedDay.startsWith(prefix)) return
-    const today = todayUtcKey()
-    setSelectedDay(today.startsWith(prefix) ? today : utcDayKey(monthStart))
-  }, [monthStart, selectedDay])
-
   // Like web: a search shows matches as a list, and clearing it restores the view
   // that was showing before. Week and month can't show arbitrary matches.
   const preSearchViewRef = useRef<DefaultPracticesView | null>(null)
@@ -126,7 +157,7 @@ export default function PracticesScreen() {
     setQuery(value)
     if (value.trim()) {
       if (preSearchViewRef.current === null) preSearchViewRef.current = prefs.view
-      if (prefs.view === "week" || prefs.view === "month") prefs.setView("list")
+      if (prefs.view === "week") prefs.setView("list")
     } else if (preSearchViewRef.current !== null) {
       prefs.setView(preSearchViewRef.current)
       preSearchViewRef.current = null
@@ -184,17 +215,14 @@ export default function PracticesScreen() {
     return sorted
   }, [filtered, prefs.sort])
 
-  const selectedDayPractices = byDay.get(selectedDay) ?? NO_PRACTICES
 
-  // "Select all" covers what the current view shows: the list, the week's rows
-  // (minus Fri–Sun with Mon–Thu on), or the month view's selected day.
+  // "Select all" covers what the current view shows: the list, or the week's rows.
   const visibleIds = useMemo(() => {
     if (prefs.view === "list") return listPractices.map((p) => p.id)
-    if (prefs.view === "month") return selectedDayPractices.map((p) => p.id)
-    return weekDays(weekStart, prefs.monThuOnly).flatMap((date) =>
+    return weekDays(weekStart).flatMap((date) =>
       (byDay.get(utcDayKey(date)) ?? []).map((p) => p.id)
     )
-  }, [prefs.view, prefs.monThuOnly, listPractices, selectedDayPractices, byDay, weekStart])
+  }, [prefs.view, listPractices, byDay, weekStart])
 
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
 
@@ -241,6 +269,8 @@ export default function PracticesScreen() {
     if (skipped.length === 0) exitSelecting()
     else setSelectedIds(new Set(skipped.map((item) => item.id)))
     if (deletedIds.length > 0) {
+      const gone = new Set(deletedIds)
+      queryClient.setQueryData<PracticeSummary[]>(["practices"], (old) => old?.filter((item) => !gone.has(item.id)))
       void queryClient.invalidateQueries({ queryKey: ["practices"] })
       void queryClient.invalidateQueries({ queryKey: ["recently-deleted"] })
     }
@@ -250,11 +280,52 @@ export default function PracticesScreen() {
     router.push(`/practices/${id}`)
   }
 
+  /** Long-pressing a practice (not while selecting, when a tap ticks it). */
+  function menuFor(practice: PracticeSummary): MenuSection[] {
+    const isPrivate = practice.visibility === "PRIVATE"
+    const canEdit = isPrivate ? !!user && practice.ownerId === user.id : isStaff
+    if (selecting || !canEdit) return []
+    return [
+      {
+        items: [
+          { label: "Edit", symbol: "pencil", onPress: () => actions.edit(practice.id) },
+          {
+            label: "Duplicate",
+            symbol: "plus.square.on.square",
+            onPress: () => void actions.duplicate(practice.id),
+          },
+          ...(isPrivate
+            ? []
+            : [
+                {
+                  label: "Attendance",
+                  symbol: "person.crop.circle.badge.checkmark",
+                  onPress: () => router.push(`/practices/attendance?id=${encodeURIComponent(practice.id)}`),
+                },
+                {
+                  label: practice.published ? "Unpublish" : "Publish",
+                  symbol: practice.published ? "eye.slash" : "eye",
+                  onPress: () => actions.confirmPublish(practice.id, !practice.published),
+                },
+              ]),
+        ],
+      },
+      {
+        items: [
+          {
+            label: isPrivate ? "Delete practice" : "Move to Trash",
+            symbol: "trash",
+            destructive: true,
+            onPress: () => actions.confirmDelete(practice.id, isPrivate),
+          },
+        ],
+      },
+    ]
+  }
+
   function goToday() {
     const now = new Date()
     setWeekStart(startOfUtcWeek(now))
-    setMonthStart(startOfUtcMonth(now))
-    setSelectedDay(todayUtcKey())
   }
 
   const rowProps = {
@@ -263,77 +334,116 @@ export default function PracticesScreen() {
     showDraft: isStaff,
     selectionFor,
     onOpenPractice: openPractice,
+    menuFor,
   }
 
-  const toolbar = (
-    <PracticesToolbar
-      query={query}
-      onQueryChange={handleQueryChange}
-      showSelect={prefs.view !== "deleted"}
-      selecting={selecting}
-      onSelectingChange={(next) => (next ? setSelecting(true) : exitSelecting())}
-      tagsButton={
-        <PracticeTagFilter
-          tags={catalog}
-          selected={activeTags}
-          canManage={isStaff}
-          onChangeTags={setCatalog}
-          onChangeSelected={setActiveTags}
-          renderTrigger={(open) => (
-            <ToolbarButton
-              icon="tag"
-              label={
-                activeTags.length ? `Filter by tags, ${activeTags.join(", ")}` : "Filter by tags"
-              }
-              active={activeTags.length > 0}
-              onPress={open}
-            />
-          )}
+  const canCreate = isStaff || PRIVATE_PRACTICES_ENABLED
+  const tagsMenu = (
+    <PracticeTagFilter
+      tags={catalog}
+      selected={activeTags}
+      canManage={isStaff}
+      onChangeTags={setCatalog}
+      onChangeSelected={setActiveTags}
+      renderTrigger={(openEditor) => (
+        <HeaderMenu
+          icon="tag"
+          label={
+            activeTags.length ? `Filter by tags, ${activeTags.join(", ")}` : "Filter by tags"
+          }
+          active={activeTags.length > 0}
+          sections={[
+            {
+              items: [
+                {
+                  label: "All",
+                  selected: activeTags.length === 0,
+                  onPress: () => setActiveTags([]),
+                },
+              ],
+            },
+            {
+              items: catalog.map((tag) => ({
+                label: tag.name,
+                selected: activeTags.includes(tag.name),
+                onPress: () =>
+                  setActiveTags((prev) =>
+                    prev.includes(tag.name) ? prev.filter((name) => name !== tag.name) : [...prev, tag.name]
+                  ),
+              })),
+            },
+            // Adding and removing shared tags needs a text field, so staff get the tag sheet for that.
+            { items: isStaff ? [{ label: "Edit tags…", symbol: "pencil", onPress: openEditor }] : [] },
+          ]}
         />
+      )}
+    />
+  )
+  const settingsMenu = (
+    <PracticeSettingsMenu prefs={prefs} isStaff={isStaff} onSelect={() => setSelecting(true)} />
+  )
+  const pageHeader = (
+    <CollapsingTabHeader
+      title="Practices"
+      header={collapse.header}
+      // Whoever can add a practice gets the plus on the right, and the menu on the left.
+      leftAction={canCreate ? settingsMenu : undefined}
+      rightAction={canCreate ? undefined : settingsMenu}
+      rightPrimary={
+        canCreate ? (
+          <ToolbarButton
+            icon="plus"
+            variant="headerPrimary"
+            label={isStaff ? "New practice" : "New private practice"}
+            onPress={() => router.push("/practice-editor")}
+          />
+        ) : undefined
       }
-      onOpenSettings={() => setSettingsOpen(true)}
-      newLabel={isStaff ? "New practice" : "New private practice"}
-      onNew={isStaff || PRIVATE_PRACTICES_ENABLED ? () => router.push("/practices/new") : undefined}
     />
   )
 
-  const sheets = (
-    <>
-      <PracticeSettingsSheet
-        visible={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        prefs={prefs}
-        isStaff={isStaff}
-      />
-      <MonthPickerSheet
-        visible={monthPickerOpen}
-        onClose={() => setMonthPickerOpen(false)}
+  const toolbar = (
+    // Trash isn't filtered by tag.
+    <TabToolbar action={prefs.view === "deleted" ? undefined : tagsMenu}>
+      <SearchField value={query} onChange={handleQueryChange} placeholder="Search practices" />
+    </TabToolbar>
+  )
+
+  const monthPicker =
+    monthPickerTop != null ? (
+      <MonthPickerPopover
+        top={monthPickerTop}
+        onClose={() => setMonthPickerTop(null)}
         weekStart={weekStart}
         byDay={byDay}
         onPickDay={(date) => setWeekStart(startOfUtcWeek(date))}
       />
-    </>
-  )
+    ) : null
 
   if (prefs.view === "deleted") {
     return (
-      <Screen style={{ paddingBottom: 0 }}>
-        <View style={styles.toolbarWrap}>{toolbar}</View>
+      <Screen style={styles.screen}>
         <DeletedItemsList
           kind="practice"
           tabBarPad={tabBarPad}
           query={query}
           sort={prefs.sort === "date-asc" ? "date-asc" : "date-desc"}
+          collapse={collapse}
+          header={toolbar}
         />
-        {sheets}
+        {pageHeader}
       </Screen>
     )
   }
 
   if (isPending) {
     return (
-      <Screen style={{ paddingBottom: 0 }}>
-        <PracticesSkeleton styles={styles} />
+      <Screen style={styles.screen}>
+        <View style={{ paddingTop: collapse.progressViewOffset }}>
+          {toolbar}
+          <PracticesSkeleton styles={styles} />
+        </View>
+        {pageHeader}
       </Screen>
     )
   }
@@ -348,7 +458,7 @@ export default function PracticesScreen() {
           ? "No practices yet. Create one to get started."
           : "No practices posted yet."
 
-  const bottomPad = tabBarPad + (selecting ? SELECTION_BAR_SPACE : 0)
+  const bottomPad = (weekView ? weekBottomPad : tabBarPad) + (selecting ? SELECTION_BAR_SPACE : 0)
 
   let body: ReactNode
   if (prefs.view === "list") {
@@ -359,31 +469,41 @@ export default function PracticesScreen() {
         </View>
       ) : (
         <RailPanel>
-          {listPractices.map((practice) => {
+          {listPractices.map((practice, index) => {
             const [, month, day] = practiceDayKey(practice).split("-").map(Number)
             return (
-              <PracticeRailRow
+              <SwipeRow
                 key={practice.id}
-                practice={practice}
-                dateTop={MONTHS_SHORT[month - 1] ?? ""}
-                dateNumber={day}
-                isToday={false}
-                activeTags={activeTags}
-                cardLabel={prefs.cardLabel}
-                showDraft={isStaff}
-                selection={selectionFor(practice.id)}
-                onOpen={() => openPractice(practice.id)}
-              />
+                actions={
+                  isStaff && !selecting
+                    ? [{ label: "Duplicate", icon: "copy", onPress: () => void actions.duplicate(practice.id) }]
+                    : []
+                }
+              >
+                <PracticeRailRow
+                  menu={menuFor(practice)}
+                  first={index === 0}
+                  practice={practice}
+                  dateTop={MONTHS_SHORT[month - 1] ?? ""}
+                  dateNumber={day}
+                  isToday={false}
+                  activeTags={activeTags}
+                  cardLabel={prefs.cardLabel}
+                  showDraft={isStaff}
+                  selection={selectionFor(practice.id)}
+                  onOpen={() => openPractice(practice.id)}
+                />
+              </SwipeRow>
             )
           })}
         </RailPanel>
       )
-  } else if (prefs.view === "week") {
+  } else {
     body = (
       <>
         <RailHeader
           title={weekTitle(weekStart)}
-          onTitlePress={() => setMonthPickerOpen(true)}
+          onTitlePress={setMonthPickerTop}
           onPrev={() => setWeekStart(addUtcDays(weekStart, -7))}
           onNext={() => setWeekStart(addUtcDays(weekStart, 7))}
           onToday={goToday}
@@ -392,107 +512,43 @@ export default function PracticesScreen() {
           nextLabel="Next week"
         />
         {error ? <EmptyState title="Could not load practices" body={error.message} /> : null}
-        <WeekRail weekStart={weekStart} byDay={byDay} monThuOnly={prefs.monThuOnly} {...rowProps} />
-      </>
-    )
-  } else {
-    const today = todayUtcKey()
-    const pickedDate = new Date(`${selectedDay}T00:00:00Z`)
-    body = (
-      <>
-        <RailHeader
-          title={monthTitle(monthStart)}
-          onPrev={() => setMonthStart(addUtcMonths(monthStart, -1))}
-          onNext={() => setMonthStart(addUtcMonths(monthStart, 1))}
-          onToday={goToday}
-          isCurrent={monthStart.getTime() === startOfUtcMonth(new Date()).getTime()}
-          prevLabel="Previous month"
-          nextLabel="Next month"
-        />
-        {error ? <EmptyState title="Could not load practices" body={error.message} /> : null}
-        <View style={styles.monthGrid}>
-          {WEEKDAY_LETTERS.map((letter, index) => (
-            <Text key={index} style={styles.monthWeekday}>
-              {letter}
-            </Text>
-          ))}
-          {monthCells(monthStart).map(({ date, inMonth }) => {
-            const key = utcDayKey(date)
-            const count = (byDay.get(key) ?? []).length
-            const isToday = key === today
-            const picked = key === selectedDay
-            return (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: picked }}
-                accessibilityLabel={`${date.toLocaleDateString(undefined, {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                  timeZone: "UTC",
-                })}${count ? `, ${count} practice${count === 1 ? "" : "s"}` : ""}`}
-                onPress={() => setSelectedDay(key)}
-                style={({ pressed }) => [
-                  styles.monthCell,
-                  picked && styles.monthCellPicked,
-                  pressed && !picked && styles.pressed,
-                ]}
-              >
-                <View style={[styles.monthDayCircle, isToday && styles.monthDayCircleToday]}>
-                  <Text
-                    style={[
-                      styles.monthDay,
-                      !inMonth && styles.monthDayMuted,
-                      isToday && styles.monthDayToday,
-                    ]}
-                  >
-                    {date.getUTCDate()}
-                  </Text>
-                </View>
-                <View style={[styles.monthDot, count === 0 && styles.monthDotHidden]} />
-              </Pressable>
-            )
-          })}
-        </View>
-        <RailPanel>
-          {selectedDayPractices.length === 0 ? (
-            <EmptyDayRow
-              weekday={WEEKDAY_NAMES[pickedDate.getUTCDay()]}
-              dateNumber={pickedDate.getUTCDate()}
-              isToday={selectedDay === today}
-            />
-          ) : (
-            selectedDayPractices.map((practice) => (
-              <PracticeRailRow
-                key={practice.id}
-                practice={practice}
-                dateTop={WEEKDAY_NAMES[pickedDate.getUTCDay()]}
-                dateNumber={pickedDate.getUTCDate()}
-                isToday={selectedDay === today}
-                activeTags={activeTags}
-                cardLabel={prefs.cardLabel}
-                showDraft={isStaff}
-                selection={selectionFor(practice.id)}
-                onOpen={() => openPractice(practice.id)}
-              />
-            ))
-          )}
-        </RailPanel>
+        <SwipeArea
+          onPrev={() => setWeekStart((start) => addUtcDays(start, -7))}
+          onNext={() => setWeekStart((start) => addUtcDays(start, 7))}
+          onSwipeEnd={settleScroll}
+          style={styles.weekFill}
+        >
+          <WeekRail weekStart={weekStart} byDay={byDay} {...rowProps} />
+        </SwipeArea>
       </>
     )
   }
 
   return (
-    <Screen style={{ paddingBottom: 0 }}>
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: bottomPad }}
+    <Screen style={styles.screen}>
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        contentContainerStyle={[
+          { paddingBottom: bottomPad, paddingTop: collapse.paddingTop },
+          // The week rail stretches to the bottom of the screen (below the floating header)
+          // instead of stopping halfway.
+          weekView && { minHeight: collapse.fillHeight + collapse.paddingTop },
+        ]}
+        // Insets are set by hand (header band on top, bottomPad for the tab bar).
+        contentInsetAdjustmentBehavior="never"
+        ref={scrollRef}
+        scrollEnabled={!weekLocked}
+        onContentSizeChange={(_, height) => setContentHeight(height)}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={practicesFetching} onRefresh={load} />}
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl refreshing={pulling} onRefresh={load} progressViewOffset={collapse.progressViewOffset} />
+        }
       >
-        <View style={styles.toolbarWrap}>{toolbar}</View>
+        {toolbar}
         {body}
-      </ScrollView>
+      </AnimatedScrollView>
+      {pageHeader}
       {selecting ? (
         <PracticeSelectionBar
           selected={selectedPractices}
@@ -509,33 +565,24 @@ export default function PracticesScreen() {
           onDeleted={handleDeleted}
         />
       ) : null}
-      {sheets}
+      {monthPicker}
     </Screen>
   )
 }
 
 type PracticeStyles = ReturnType<typeof makeStyles>
 
-/** Mirrors the loaded layout — toolbar row, week header, and a rail of seven rows. */
+/** Mirrors the loaded layout under the search row: week header, and a divided rail of seven rows. */
 function PracticesSkeleton({ styles }: { styles: PracticeStyles }) {
   return (
     <View accessibilityLabel="Loading practices">
-      <View style={[styles.toolbarWrap, styles.skeletonToolbar]}>
-        <Skeleton style={styles.skeletonButton} />
-        <Skeleton style={styles.skeletonButton} />
-        <View style={styles.skeletonToolbarRight}>
-          <Skeleton style={styles.skeletonButton} />
-          <Skeleton style={styles.skeletonButton} />
-          <Skeleton style={styles.skeletonButton} />
-        </View>
-      </View>
       <View style={styles.skeletonHeader}>
-        <Skeleton style={{ height: 22, width: 150 }} />
-        <Skeleton style={{ height: 32, width: 124, borderRadius: radii.md }} />
+        <Skeleton style={{ height: 22, width: 160 }} />
+        <Skeleton style={{ height: 28, width: 120, borderRadius: 14 }} />
       </View>
       <RailPanel>
         {Array.from({ length: 7 }, (_, i) => (
-          <View key={i} style={styles.skeletonRow}>
+          <View key={i} style={[styles.skeletonRow, i > 0 && styles.skeletonDivided]}>
             <View style={styles.skeletonDate}>
               <Skeleton style={{ height: 10, width: 24 }} />
               <Skeleton style={{ height: 16, width: 18 }} />
@@ -553,7 +600,9 @@ function PracticesSkeleton({ styles }: { styles: PracticeStyles }) {
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    toolbarWrap: { marginBottom: spacing.sm },
+    // Tab home screens: no top/bottom padding — the floating header and tab bar inset the content.
+    screen: { paddingBottom: 0, paddingTop: 0 },
+    weekFill: { flexGrow: 1 },
     pressed: { backgroundColor: c.bgHover },
     emptyPanel: {
       alignItems: "center",
@@ -565,63 +614,20 @@ function makeStyles(c: ColorPalette) {
       paddingVertical: spacing.xl,
     },
     emptyPanelText: { color: c.textSecondary, fontSize: 14, textAlign: "center" },
-    monthGrid: {
-      backgroundColor: c.bgContainer,
-      borderColor: c.borderSecondary,
-      borderRadius: 12,
-      borderWidth: 1,
-      flexDirection: "row",
-      flexWrap: "wrap",
-      marginBottom: spacing.sm,
-      padding: spacing.xs,
-    },
-    monthWeekday: {
-      color: c.textTertiary,
-      fontSize: 11,
-      fontWeight: "600",
-      paddingBottom: spacing.xxs,
-      textAlign: "center",
-      width: `${100 / 7}%`,
-    },
-    monthCell: {
-      alignItems: "center",
-      borderRadius: radii.md,
-      paddingVertical: 4,
-      width: `${100 / 7}%`,
-    },
-    monthCellPicked: { backgroundColor: c.primaryBg },
-    monthDayCircle: {
-      alignItems: "center",
-      borderRadius: 14,
-      height: 28,
-      justifyContent: "center",
-      minWidth: 28,
-    },
-    monthDayCircleToday: { backgroundColor: c.primaryBg, borderColor: c.primary, borderWidth: 1 },
-    monthDay: { color: c.text, fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "500" },
-    monthDayMuted: { color: c.textQuaternary },
-    monthDayToday: { color: c.accent, fontWeight: "700" },
-    monthDot: { backgroundColor: c.primary, borderRadius: 2, height: 4, marginTop: 2, width: 4 },
-    monthDotHidden: { opacity: 0 },
-    skeletonToolbar: { alignItems: "center", flexDirection: "row", gap: spacing.xs },
-    skeletonToolbarRight: { flexDirection: "row", gap: spacing.xs, marginLeft: "auto" },
-    skeletonButton: { borderRadius: radii.md, height: 40, width: 40 },
     skeletonHeader: {
       alignItems: "center",
       flexDirection: "row",
       justifyContent: "space-between",
-      marginBottom: spacing.xs,
+      marginBottom: spacing.sm,
     },
     skeletonRow: {
       alignItems: "center",
-      borderColor: c.borderSecondary,
-      borderRadius: radii.md,
-      borderWidth: 1,
       flexDirection: "row",
       gap: spacing.sm,
-      minHeight: 60,
+      minHeight: 62,
       paddingHorizontal: spacing.sm,
     },
-    skeletonDate: { alignItems: "center", gap: 4, width: 40 },
+    skeletonDivided: { borderTopColor: c.borderSecondary, borderTopWidth: StyleSheet.hairlineWidth },
+    skeletonDate: { alignItems: "center", gap: 4, width: 50 },
   })
 }

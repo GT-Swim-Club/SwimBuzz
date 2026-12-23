@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native"
 import { forwardRef } from "react"
 import { StyleSheet, Text, View } from "react-native"
 import {
@@ -27,7 +28,7 @@ const EVENT_WIDTH = 290
  * react-native-view-shot to capture as a PNG. Mirrors the web counterpart at
  * apps/web/src/app/records/RecordsExportCapture.tsx.
  */
-export const RecordsExportCapture = forwardRef<View, { rows: TeamRecordRow[]; asOf: string }>(
+export const RecordsExportCapture = forwardRef<ViewInstance, { rows: TeamRecordRow[]; asOf: string }>(
   function RecordsExportCapture({ rows, asOf }, ref) {
     const c = usePalette()
     const styles = makeStyles(c)

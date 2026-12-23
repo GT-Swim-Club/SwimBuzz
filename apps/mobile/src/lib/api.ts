@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store"
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import { createApiClient } from "@swimbuzz/api"
+import { ApiError, createApiClient } from "@swimbuzz/api"
 import type { AuthTokens, SessionUser } from "@swimbuzz/shared"
 import { clearPersistedQueryCache } from "./query"
 
@@ -42,8 +42,41 @@ export async function getAccessToken() {
 export const api = createApiClient({
   baseUrl: API_URL,
   getAccessToken,
+  // Access tokens last an hour: an app left open past that refreshes and retries instead of
+  // signing out (and, in the practice editor, losing unsaved edits).
+  refreshAccessToken: async () => (await rotateTokens()) !== null,
   onUnauthorized: () => onUnauthorized?.(),
 })
+
+let rotating: Promise<AuthTokens | null> | null = null
+
+/**
+ * Trade the stored refresh token for fresh tokens. One rotation at a time: the server retires a
+ * refresh token once used, so two at once would sign the user out. Resolves null when there's no
+ * session or the server rejects the token (session cleared); throws when the server can't be reached.
+ */
+function rotateTokens(): Promise<AuthTokens | null> {
+  rotating ??= (async () => {
+    try {
+      const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY)
+      if (!refreshToken) return null
+      try {
+        const tokens = await api.mobileRefresh(refreshToken)
+        await saveSession(tokens)
+        return tokens
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 400 || err.status === 401)) {
+          await clearSession()
+          return null
+        }
+        throw err
+      }
+    } finally {
+      rotating = null
+    }
+  })()
+  return rotating
+}
 
 export async function saveSession(tokens: AuthTokens) {
   memoryAccess = tokens.accessToken
@@ -75,12 +108,8 @@ export async function loadStoredUser(): Promise<SessionUser | null> {
 }
 
 export async function refreshSession(): Promise<AuthTokens | null> {
-  const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY)
-  if (!refreshToken) return null
   try {
-    const tokens = await api.mobileRefresh(refreshToken)
-    await saveSession(tokens)
-    return tokens
+    return await rotateTokens()
   } catch {
     await clearSession()
     return null

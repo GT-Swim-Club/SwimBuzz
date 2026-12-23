@@ -20,3 +20,6 @@ allowBuilds:
   unrs-resolver: true
 
 pmOnFail: ignore
+
+patchedDependencies:
+  '@react-native-menu/menu@2.4.0': patches/@react-native-menu__menu@2.4.0.patch

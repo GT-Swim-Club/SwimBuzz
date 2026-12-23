@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native"
 import { forwardRef, useEffect, useRef, useState } from "react"
 import { StyleSheet, Text, View, type LayoutChangeEvent } from "react-native"
 import {
@@ -19,7 +20,7 @@ import { usePalette } from "@swimbuzz/ui"
 import { TeamPill, teamPillColumnWidth } from "./TeamPill"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { MeetExportHeader } from "./MeetExportHeader"
-import { HighlightTile } from "./MeetHighlightsCarousel"
+import { HighlightTile } from "./HighlightTile"
 import { Icon } from "./Icon"
 
 const COLUMN_GAP = spacing.md
@@ -76,7 +77,7 @@ function CaptureHighlights({ counters }: { counters: StatCounter[] }) {
  * counterpart at apps/web/src/app/meets/[id]/RosterSummaryExportCapture.tsx.
  */
 export const RosterSummaryExportCapture = forwardRef<
-  View,
+  ViewInstance,
   { meetName: string; details: MeetHeaderDetails; iconUrl: string | null; request: RosterSummaryPdfRequest }
 >(function RosterSummaryExportCapture({ meetName, details, iconUrl, request }, ref) {
   const c = usePalette()

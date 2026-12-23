@@ -1,3 +1,4 @@
+import type { ViewInstance } from "react-native"
 import { forwardRef } from "react"
 import { StyleSheet, Text, View } from "react-native"
 import {
@@ -22,7 +23,7 @@ const CAPTURE_WIDTH = 900
  * than whichever zone the exporting device happens to be in.
  */
 export const PracticeExportCapture = forwardRef<
-  View,
+  ViewInstance,
   {
     title: string
     showDraft: boolean

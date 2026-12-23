@@ -1,7 +1,7 @@
 import { TabChromeStack } from "../../../src/components/TabChromeStack"
 
 export const unstable_settings = {
-  initialRouteName: "index",
+  anchor: "index",
 }
 
 export default function NationalsStackLayout() {

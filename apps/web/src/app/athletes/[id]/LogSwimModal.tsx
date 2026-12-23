@@ -5,7 +5,6 @@ import Modal from "@/components/ui/Modal"
 import { DatePicker } from "@/components/ui/CustomDateTimePicker"
 import {
   COURSE_CHOICES,
-  ChoiceToggle,
   DialogActions,
   Field,
   FieldRow,
@@ -102,9 +101,9 @@ export default function LogSwimModal({
             options={INDIVIDUAL_SWIM_EVENTS}
           />
         </Field>
-        <Field label="Course">
-          <ChoiceToggle
-            ariaLabel="Course"
+        <Field label="Course" htmlFor="log-course">
+          <SelectField
+            id="log-course"
             value={form.course}
             onChange={(course) => setForm((f) => ({ ...f, course }))}
             options={COURSE_CHOICES}

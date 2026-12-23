@@ -155,7 +155,8 @@ export function HeatLaneSheet({
   return (
     <BottomSheet
       visible={visible}
-      onClose={saving ? () => {} : onClose}
+      dismissible={!saving}
+      onClose={onClose}
       title={roundEditable ? "Round, heat & lane" : "Heat & lane"}
     >
       <Body style={{ fontWeight: "700", marginBottom: spacing.sm }}>{title}</Body>

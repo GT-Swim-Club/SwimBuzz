@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
-import { ActivityIndicator, Alert, Platform, Pressable, Text, View, type ScrollView } from "react-native"
+import type { ViewInstance, ScrollViewInstance } from "react-native"
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react"
+import { Alert, Pressable, Text, View } from "react-native"
 import * as Clipboard from "expo-clipboard"
 import * as Sharing from "expo-sharing"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import {
   alternateLabel,
+  formatOrdinal,
   formatPoints,
   eventGenderWord,
   relayLegLabel,
@@ -20,6 +22,7 @@ import {
   rosterSummaryTitle,
   sessionIncludes,
   sessionRound,
+  rosterNameFirstLast,
   splitRosterName,
   SUMMARY_ROUNDS,
   HEAT_LANE_EDITS_OVERRIDE_IMPORTS,
@@ -38,28 +41,26 @@ import {
   teamPillTones,
 } from "@swimbuzz/shared"
 import {
-  ActionSheet,
-  BottomSheet,
-  Body,
   Chip,
   EmptyState,
-  ListRow,
   Muted,
   Section,
   SectionHeader,
-  TextField,
   usePalette,
-  type ActionSheetItem,
+  useToast,
 } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { api } from "../lib/api"
-import { rosterSummaryPdfFile, saveCaptureToPhotos } from "../lib/roster-summary-share"
+import { CAPTURE_LAYOUT_MS, rosterSummaryPdfFile, saveCaptureToPhotos } from "../lib/roster-summary-share"
 import { HeatLaneSheet, type HeatLaneSlot } from "./HeatLaneSheet"
-import { Icon } from "./Icon"
 import { RosterSummaryExportCapture } from "./RosterSummaryExportCapture"
-import { RosterSummaryJumpBar, rosterSummaryJumpLetter, type RosterSummaryJumpTarget } from "./RosterSummaryJumpBar"
-import { SegmentedOption, SegmentedToggle } from "./SegmentedToggle"
-import { TeamPill, teamPillColumnWidth } from "./TeamPill"
+import { HeaderMenu, type MenuSection } from "./HeaderMenu"
+import { type JumpRail, jumpLetter, letterRailItems, useRailPosition, type JumpRailItem } from "./JumpRail"
+import { scrollToView, type ScrollInset, useScrolledTo } from "../lib/scroll-to-view"
+import { Panel, PanelRow } from "./Panel"
+import { SearchField } from "./SearchField"
+import { TeamPill } from "./TeamPill"
+import { TextToggle } from "./TextToggle"
 
 /** Per meet: the list's view and filters, kept for a while (like the web's saved view), not for good. */
 const VIEW_KEY_PREFIX = "swimbuzz.summaryView:"
@@ -98,24 +99,34 @@ async function readSavedView(meetId: string): Promise<SavedSummaryView | null> {
 /** A filter that's on, as a removable chip under the search field. */
 type ActiveFilter = { key: string; label: string; clear: () => void }
 
-/** One labelled group of chips in the filters sheet. */
-function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
+const MODES = [
+  { value: "athlete", label: "By athlete" },
+  { value: "event", label: "By event" },
+] as const
+
+/** A row's time with its place and points under it. */
+function EntryTime({ time, isSeed, note }: { time: string | null; isSeed: boolean; note: string }) {
   const c = usePalette()
+  if (!time && !note) return null
   return (
-    <View style={{ marginBottom: spacing.md }}>
-      <Text
-        style={{
-          fontSize: 12,
-          fontWeight: "600",
-          letterSpacing: 0.4,
-          textTransform: "uppercase",
-          color: c.textTertiary,
-          marginBottom: spacing.xs,
-        }}
-      >
-        {label}
-      </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>{children}</View>
+    <View style={{ alignItems: "flex-end", alignSelf: "flex-start", flexShrink: 0 }}>
+      {time ? (
+        <Text
+          style={{
+            color: isSeed ? c.textSecondary : c.text,
+            fontSize: 16,
+            fontVariant: ["tabular-nums"],
+            fontWeight: isSeed ? "500" : "700",
+          }}
+        >
+          {time}
+        </Text>
+      ) : null}
+      {note ? (
+        <Text style={{ color: c.textTertiary, fontSize: 12, fontVariant: ["tabular-nums"], lineHeight: 18, marginTop: 2 }}>
+          {note}
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -462,6 +473,74 @@ function athleteLegLabel(entry: RosterSummaryEntry, athleteId: string | undefine
   return relayLegLabel(swimmer.leg, split && /\d/.test(split) ? split : null)
 }
 
+/**
+ * What a row on screen shows: the round's time large on the right with its place under it, and the
+ * rest (leg, heat & lane, seed, the other round) on the line below the title. With no swim yet, the
+ * seed takes the time's spot, lighter.
+ */
+function entryDisplay(
+  entry: RosterSummaryEntry,
+  mode: "athlete" | "event",
+  athleteId?: string,
+  round?: SessionRound | null
+) {
+  // A relay scratched from finals (finals NS) reads as unswum, as on the web.
+  const finalsNoSwim = entry.entryType === "relay_team" && entry.relayRound === "F" && entry.resultStatus === "NS"
+  const status = finalsNoSwim ? undefined : entry.resultStatus
+  const swum =
+    round === "P"
+      ? entry.prelimTime ?? entry.resultTime
+      : entry.finalTime ?? entry.resultTime ?? entry.prelimTime
+  const time = swum ?? status ?? entry.seedTime ?? null
+  const isSeed = !swum && !status && Boolean(entry.seedTime)
+
+  const place = placeFor(entry, round)
+  // Only a prelims place so far: say which round it's from.
+  const prelimOnly = round !== "P" && entry.finalPlace == null && entry.resultPlace == null && entry.prelimPlace != null
+  const points = round
+    ? round === "P"
+      ? entry.prelimPoints
+      : entry.finalPoints ?? entry.resultPoints
+    : entry.finalPlace != null
+      ? entry.finalPoints
+      : entry.resultPlace != null
+        ? entry.resultPoints
+        : entry.prelimPoints
+  const note = isSeed
+    ? "Seed"
+    : [
+        place != null ? `${formatOrdinal(place)}${prelimOnly ? " prelims" : ""}` : null,
+        points != null ? `${formatPoints(points)} pts` : null,
+        swum && status ? status : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+
+  // The athlete's own leg, worded so it can't be read as the relay's place beside it.
+  const swimmer =
+    mode === "athlete" && entry.entryType === "relay_team"
+      ? entry.relaySwimmers?.find((s) => s.athleteId === athleteId)
+      : undefined
+  const split = swimmer?.splitTime?.trim()
+  const detail = [
+    swimmer ? `Leg ${swimmer.leg}${split && /\d/.test(split) ? ` ${split}` : ""}` : null,
+    formatHeatLane(entry, round),
+    startTimeFor(entry, round)?.replace(/^0/, ""),
+    entry.isSwimOff ? "Swim-off" : null,
+    entry.seedTime && !isSeed ? `Seed ${entry.seedTime}` : null,
+    entry.prelimTime && entry.prelimTime !== swum ? `Prelims ${entry.prelimTime}` : null,
+    entry.finalTime && entry.finalTime !== swum ? `Finals ${entry.finalTime}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  // Under an athlete a relay is just the event, as on web; by event it lists who swam, in leg order.
+  const legs =
+    mode === "event" && entry.entryType === "relay_team"
+      ? relayLegNames(entry).map(rosterNameFirstLast).join(", ")
+      : ""
+  return { time, isSeed, note, subtitle: [detail, legs].filter(Boolean).join("\n") }
+}
+
 /** `athleteId` is the athlete whose group the row sits in, so a relay shows their leg and split. */
 function entrySubtitle(
   entry: RosterSummaryEntry,
@@ -545,6 +624,9 @@ function pdfRow(
   }
 }
 
+/** The rail's props, and `track` to call with each scroll offset so it knows where the page is. */
+export type SummaryRail = ComponentProps<typeof JumpRail> & { track: (offset: number) => void }
+
 export function RosterSummarySection({
   entries,
   viewerAthleteId,
@@ -557,6 +639,8 @@ export function RosterSummarySection({
   canEdit = false,
   onHeatLaneSaved,
   scrollRef,
+  scrollInset,
+  onJumpRail,
   athleteTeams = {},
 }: {
   entries: RosterSummaryEntry[]
@@ -575,7 +659,14 @@ export function RosterSummarySection({
   /** After a coach saves a heat & lane, to reload the meet. */
   onHeatLaneSaved?: () => void
   /** The screen's scroll view, for the jump bar to scroll to a group (no jump bar without it). */
-  scrollRef?: RefObject<Pick<ScrollView, "scrollTo"> | null>
+  scrollRef?: RefObject<Pick<ScrollViewInstance, "scrollTo"> | null>
+  /**
+   * The scroll view's floating-header inset: `top` is how far content starts below the screen top,
+   * `rest` the offset at the very top (iOS: -top). Jumps land a group just below that.
+   */
+  scrollInset?: ScrollInset
+  /** The letters or event numbers to jump between, for the screen's JumpRail. */
+  onJumpRail?: (rail: SummaryRail) => void
   /**
    * Each athlete's team ("Gold") at a meet whose results name several of ours — a pill after their
    * name by athlete, and after each athlete or relay by event, here and in the exports.
@@ -584,7 +675,6 @@ export function RosterSummarySection({
 }) {
   const c = usePalette()
   const teamTones = teamPillTones(Object.values(athleteTeams))
-  const teamColumnWidth = Object.keys(athleteTeams).length > 0 ? teamPillColumnWidth(Object.values(athleteTeams)) : 0
   const teamNames = Object.values(athleteTeams)
   /** The team a relay's letter names ("White A" is White's), swimmers listed or not. */
   const letterTeam = (entry: RosterSummaryEntry) =>
@@ -614,7 +704,6 @@ export function RosterSummarySection({
   /** A packet session's label, or null for every session. */
   const [sessionFilter, setSessionFilter] = useState<string | null>(null)
   const [hiddenRounds, setHiddenRounds] = useState<ReadonlySet<SummaryRoundKind>>(new Set())
-  const [filtersOpen, setFiltersOpen] = useState(false)
 
   // The view and filters come back for this meet (for 12 hours); saving waits for the restore so the
   // defaults don't overwrite the saved view first.
@@ -778,45 +867,56 @@ export function RosterSummarySection({
 
   // Jump bar: by athlete a letter per first letter of the names listed, by event a number per
   // numbered event, each keyed to the first group it names (whose View is kept in `groupViews`).
-  const groupViews = useRef(new Map<string, View>())
+  const groupViews = useRef(new Map<string, ViewInstance>())
   const jumpTargets = useMemo(() => {
-    const targets: (RosterSummaryJumpTarget & { groupKey: string })[] = []
-    const add = (groupKey: string, key: string, accessibilityLabel: string) => {
-      if (!targets.some((t) => t.key === key)) targets.push({ key, label: key, accessibilityLabel, groupKey })
-    }
+    /** Rail entry → the first group it names. */
+    const groupKeys = new Map<string, string>()
     if (mode === "athlete") {
       for (const group of athleteGroups) {
-        const letter = rosterSummaryJumpLetter(group.name)
-        add(group.athleteId, letter, `Athletes starting with ${letter}`)
+        if (group.athleteId === viewerAthleteId) continue
+        const letter = jumpLetter(group.name)
+        if (!groupKeys.has(letter)) groupKeys.set(letter, group.athleteId)
       }
-    } else {
-      for (const group of eventGroups) {
-        if (group.eventNumber) add(group.key, String(group.eventNumber), `Event ${group.eventNumber}, ${group.title}`)
-      }
+      return { groupKeys, items: letterRailItems(new Set(groupKeys.keys())) }
     }
-    return targets
-  }, [mode, athleteGroups, eventGroups])
+    const items: JumpRailItem[] = []
+    for (const group of eventGroups) {
+      const number = group.eventNumber ? String(group.eventNumber) : null
+      if (!number || groupKeys.has(number)) continue
+      groupKeys.set(number, group.key)
+      items.push({ key: number, label: number, dragLabel: group.title })
+    }
+    return { groupKeys, items }
+  }, [mode, athleteGroups, eventGroups, viewerAthleteId])
 
-  /**
-   * Scrolls the screen so the group starts just below its top. The meet screen has no sticky
-   * header inside its scroll view (the navigation header sits above it), so a small gap is all the
-   * offset needed.
-   */
-  function jumpTo(key: string) {
-    const scroll = scrollRef?.current
-    const groupKey = jumpTargets.find((t) => t.key === key)?.groupKey
-    const target = groupKey ? groupViews.current.get(groupKey) : undefined
-    // The scroll view's content view, which group offsets are measured against (getInnerViewRef is
-    // on ScrollView at runtime, though missing from its typings).
-    const content = (
-      scroll as unknown as { getInnerViewRef?: () => Parameters<View["measureLayout"]>[0] | null } | null
-    )?.getInnerViewRef?.()
-    if (!scroll || !target || content == null) return
-    target.measureLayout(content, (_x, y) => scroll.scrollTo({ y: Math.max(0, y - spacing.sm), animated: true }))
-  }
+  // The rail floats over the whole screen, so the screen draws it (see onJumpRail).
+  const jumpTo = useRef((_key: string, _animated: boolean) => {})
+  jumpTo.current = (key, animated) =>
+    scrollToView(
+      scrollRef?.current,
+      groupViews.current.get(jumpTargets.groupKeys.get(key) ?? ""),
+      scrollInset ?? { top: 0, rest: 0 },
+      animated
+    )
+  const railPosition = useRailPosition()
+  const track = useScrolledTo({
+    scrollRef,
+    top: scrollInset?.top ?? 0,
+    targets: () => [...jumpTargets.groupKeys].map(([key, group]) => [key, groupViews.current.get(group)] as const),
+    onChange: railPosition.set,
+  })
+  useEffect(() => {
+    onJumpRail?.({
+      track,
+      position: railPosition,
+      label: mode === "athlete" ? "Jump to athletes by letter" : "Jump to event",
+      items: jumpTargets.items,
+      onJump: (key, animated) => jumpTo.current(key, animated),
+    })
+  }, [jumpTargets, mode, onJumpRail, railPosition, track])
 
   /** The ref callback that registers a group's View for the jump bar. */
-  const groupViewRef = (groupKey: string) => (view: View | null) => {
+  const groupViewRef = (groupKey: string) => (view: ViewInstance | null) => {
     if (view) groupViews.current.set(groupKey, view)
     else groupViews.current.delete(groupKey)
   }
@@ -888,87 +988,47 @@ export function RosterSummarySection({
     onHeatLaneSaved?.()
   }
 
-  const [shareOpen, setShareOpen] = useState(false)
+  const { showToast } = useToast()
   const [shareBusy, setShareBusy] = useState<"photos" | "pdf" | null>(null)
-  const [done, setDone] = useState<"copy" | "photos" | null>(null)
-  // The list as of opening the share sheet, rendered off-screen for the PNG while it's open.
+  // The list as of tapping Save to Photos, laid out off-screen just long enough to capture it.
   const [shareRequest, setShareRequest] = useState<RosterSummaryPdfRequest | null>(null)
-  const exportCaptureRef = useRef<View>(null)
-  const shareSheetDismissRef = useRef<(() => void) | null>(null)
-  const doneTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (doneTimeoutRef.current) clearTimeout(doneTimeoutRef.current)
-    }
-  }, [])
-
-  function openShare() {
-    setShareRequest(buildPdfRequest())
-    setDone(null)
-    setShareOpen(true)
-  }
-
-  /** "Copied" / "Saved" on the item for a moment. */
-  function flashDone(which: "copy" | "photos") {
-    setDone(which)
-    if (doneTimeoutRef.current) clearTimeout(doneTimeoutRef.current)
-    doneTimeoutRef.current = setTimeout(() => setDone(null), 2000)
-  }
-
-  /**
-   * Closes the share sheet and waits for it to finish dismissing — iOS won't present
-   * another native sheet over a modal that's still animating closed (same as relays).
-   */
-  function closeShareSheetAndWait(): Promise<void> {
-    setShareOpen(false)
-    if (Platform.OS !== "ios") return Promise.resolve()
-    return new Promise((resolve) => {
-      const finish = () => {
-        shareSheetDismissRef.current = null
-        clearTimeout(fallback)
-        resolve()
-      }
-      const fallback = setTimeout(finish, 600)
-      shareSheetDismissRef.current = finish
-    })
-  }
+  const exportCaptureRef = useRef<ViewInstance>(null)
 
   async function copyText() {
     try {
-      const request = shareRequest ?? buildPdfRequest()
-      await Clipboard.setStringAsync(rosterSummaryText({ meetName, details, request }))
-      flashDone("copy")
+      await Clipboard.setStringAsync(rosterSummaryText({ meetName, details, request: buildPdfRequest() }))
+      showToast("Copied")
     } catch (err) {
       Alert.alert("Could not copy text", err instanceof Error ? err.message : "Something went wrong")
     }
   }
 
   async function saveToPhotos() {
-    if (!exportCaptureRef.current) return
+    setShareRequest(buildPdfRequest())
     setShareBusy("photos")
     try {
+      await new Promise((resolve) => setTimeout(resolve, CAPTURE_LAYOUT_MS))
       if (!(await saveCaptureToPhotos(exportCaptureRef))) {
         Alert.alert("Permission needed", "Allow photo access in Settings to save team summary images.")
         return
       }
-      flashDone("photos")
+      showToast("Saved to Photos")
     } catch (err) {
       Alert.alert("Could not save image", err instanceof Error ? err.message : "Something went wrong")
     } finally {
       setShareBusy(null)
+      setShareRequest(null)
     }
   }
 
   async function sharePdf() {
     setShareBusy("pdf")
     try {
-      const file = await rosterSummaryPdfFile(meetId, meetName, shareRequest ?? buildPdfRequest())
+      const file = await rosterSummaryPdfFile(meetId, meetName, buildPdfRequest())
       if (!(await Sharing.isAvailableAsync())) {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
       }
-      await closeShareSheetAndWait()
       await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" })
     } catch (err) {
       Alert.alert("Could not share PDF", err instanceof Error ? err.message : "Something went wrong")
@@ -1007,6 +1067,55 @@ export function RosterSummarySection({
     setHiddenRounds(new Set())
     setGenderFilter("all")
   }
+  // Every choice leaves the menu open, so several filters can be set in one go.
+  const filterSections: MenuSection[] = [
+    {
+      items: viewerAthleteId
+        ? [
+            { label: "Everyone", selected: !mineOnly, keepOpen: true, onPress: () => setMineOnly(false) },
+            { label: "My events", selected: mineOnly, keepOpen: true, onPress: () => setMineOnly(true) },
+          ]
+        : [],
+    },
+    {
+      items: (
+        [
+          ["all", "Women & men"],
+          ["F", "Women"],
+          ["M", "Men"],
+        ] as const
+      ).map(([value, label]) => ({
+        label,
+        selected: genderFilter === value,
+        keepOpen: true,
+        onPress: () => setGenderFilter(value),
+      })),
+    },
+    {
+      title: "Session",
+      submenu: { symbol: "calendar" },
+      items: sessions.length
+        ? [null, ...sessions].map((session) => ({
+            label: session ?? "All sessions",
+            selected: activeSession === session,
+            keepOpen: true,
+            onPress: () => setSessionFilter(session),
+          }))
+        : [],
+    },
+    {
+      title: "Rounds",
+      items: roundFilterOn
+        ? SUMMARY_ROUNDS.filter((r) => availableRounds.includes(r.kind)).map((r) => ({
+            label: r.label,
+            selected: !hiddenRounds.has(r.kind),
+            keepOpen: true,
+            onPress: () => toggleRound(r.kind),
+          }))
+        : [],
+    },
+    { items: activeFilters.length > 0 ? [{ label: "Clear filters", symbol: "xmark", onPress: clearFilters }] : [] },
+  ]
   const listEmpty = mode === "athlete" ? athleteGroups.length === 0 : eventGroups.length === 0
 
   if (entries.length === 0) return null
@@ -1016,89 +1125,42 @@ export function RosterSummarySection({
       <SectionHeader
         title={title}
         right={
-          <Pressable
-            onPress={openShare}
-            disabled={Boolean(shareBusy)}
-            accessibilityRole="button"
-            accessibilityLabel="Share team summary"
-            hitSlop={8}
-            style={{ paddingVertical: spacing.xxs, paddingHorizontal: spacing.xs }}
-          >
-            {shareBusy ? (
-              <ActivityIndicator size="small" color={c.text} />
-            ) : (
-              <Icon name="share" size={20} color={c.text} />
-            )}
-          </Pressable>
+          <HeaderMenu
+            icon="share"
+            label="Share team summary"
+            busy={shareBusy !== null}
+            sections={[
+              {
+                items: [
+                  { label: "Copy as text", symbol: "doc.on.doc", onPress: () => void copyText() },
+                  {
+                    label: "Save to Photos",
+                    symbol: "photo",
+                    disabled: shareBusy !== null,
+                    onPress: () => void saveToPhotos(),
+                  },
+                  {
+                    label: "Share PDF",
+                    symbol: "square.and.arrow.up",
+                    disabled: shareBusy !== null,
+                    onPress: () => void sharePdf(),
+                  },
+                ],
+              },
+            ]}
+          />
         }
       />
-      <SegmentedToggle fill selectedIndex={mode === "athlete" ? 0 : 1} style={{ marginBottom: spacing.sm }}>
-        {(
-          [
-            ["athlete", "By athlete"],
-            ["event", "By event"],
-          ] as const
-        ).map(([value, label]) => (
-          <SegmentedOption
-            key={value}
-            flex
-            accessibilityLabel={label}
-            selected={mode === value}
-            onPress={() => setMode(value)}
-          >
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: "600",
-                color: mode === value ? c.accent : c.textSecondary,
-              }}
-            >
-              {label}
-            </Text>
-          </SegmentedOption>
-        ))}
-      </SegmentedToggle>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: spacing.xs }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <TextField
-            accessibilityLabel="Search athletes or events"
-            placeholder={[
-              "Athlete or event",
-              rosterSummaryScopeLabel(
-                activeSession,
-                roundFilterOn ? roundFilterLabel(hiddenRounds, availableRounds) : null
-              ),
-            ]
-              .filter(Boolean)
-              .join(" in ")}
-            value={query}
-            onChangeText={setQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-          />
-        </View>
-        <Pressable
-          onPress={() => setFiltersOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={
-            activeFilters.length > 0 ? `Filters, ${activeFilters.length} on` : "Filters"
-          }
-          style={({ pressed }) => ({
-            height: 44,
-            paddingHorizontal: spacing.sm,
-            borderRadius: 10,
-            borderWidth: 1,
-            borderColor: activeFilters.length > 0 ? c.accent : c.border,
-            backgroundColor: pressed ? c.bgHover : c.bgContainer,
-            alignItems: "center",
-            justifyContent: "center",
-          })}
-        >
-          <Text style={{ fontSize: 14, fontWeight: "600", color: activeFilters.length > 0 ? c.accent : c.text }}>
-            {activeFilters.length > 0 ? `Filters · ${activeFilters.length}` : "Filters"}
-          </Text>
-        </Pressable>
+      <TextToggle options={MODES} value={mode} onChange={setMode} style={{ marginBottom: spacing.xs }} />
+      <View style={{ alignItems: "center", flexDirection: "row", marginBottom: spacing.xs }}>
+        <SearchField value={query} onChange={setQuery} placeholder="Search athletes or events" />
+        <HeaderMenu
+          icon="sliders"
+          variant="default"
+          label={activeFilters.length > 0 ? `Filters, ${activeFilters.length} on` : "Filters"}
+          active={activeFilters.length > 0}
+          sections={filterSections}
+        />
       </View>
       {activeFilters.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: spacing.xs }}>
@@ -1123,7 +1185,6 @@ export function RosterSummarySection({
           ) : null}
         </View>
       ) : null}
-      {scrollRef && !listEmpty ? <RosterSummaryJumpBar targets={jumpTargets} onJump={jumpTo} /> : null}
 
       {listEmpty ? (
         <EmptyState
@@ -1131,162 +1192,90 @@ export function RosterSummarySection({
           body={activeFilters.length > 0 || query.trim() ? "Change the search or clear the filters to see more." : undefined}
         />
       ) : mode === "athlete" ? (
-        athleteGroups.map((group) => (
-          <View key={group.athleteId} ref={groupViewRef(group.athleteId)} collapsable={false} style={{ marginBottom: spacing.md }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: spacing.xs }}>
-              <Body
-                style={{
-                  flexShrink: 1,
-                  fontWeight: "700",
-                  color: viewerAthleteId && group.athleteId === viewerAthleteId ? c.accent : undefined,
-                }}
-              >
-                <RosterNameText name={group.name} mutedColor={c.textSecondary} />
-              </Body>
-              {athleteTeams[group.athleteId] ? (
-                <TeamPill team={athleteTeams[group.athleteId]} tone={teamTones[athleteTeams[group.athleteId]]} />
-              ) : null}
+        athleteGroups.map((group) => {
+          const isMe = Boolean(viewerAthleteId) && group.athleteId === viewerAthleteId
+          if (group.entries.every((entry) => entry.rosterOnly)) {
+            // Nothing entered yet: their card is just their name.
+            return (
+              <View key={group.athleteId} ref={groupViewRef(group.athleteId)} collapsable={false} style={{ marginBottom: spacing.sm }}>
+                <Panel style={isMe ? { borderColor: c.primaryBorder } : undefined}>
+                  <PanelRow
+                    first
+                    title={group.name}
+                    highlighted={isMe}
+                    titleAdornment={
+                      athleteTeams[group.athleteId] ? (
+                        <TeamPill team={athleteTeams[group.athleteId]} tone={teamTones[athleteTeams[group.athleteId]]} />
+                      ) : undefined
+                    }
+                  />
+                </Panel>
+              </View>
+            )
+          }
+          return (
+            <View key={group.athleteId} ref={groupViewRef(group.athleteId)} collapsable={false} style={{ marginBottom: spacing.md }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6, paddingHorizontal: spacing.xxs }}>
+                <Text style={{ color: isMe ? c.accent : c.text, flexShrink: 1, fontSize: 16, fontWeight: "700" }}>
+                  <RosterNameText name={group.name} mutedColor={c.textSecondary} />
+                </Text>
+                {athleteTeams[group.athleteId] ? (
+                  <TeamPill team={athleteTeams[group.athleteId]} tone={teamTones[athleteTeams[group.athleteId]]} />
+                ) : null}
+              </View>
+              <Panel style={isMe ? { borderColor: c.primaryBorder } : undefined}>
+                {group.entries.map((entry, index) => {
+                  const shown = entryDisplay(entry, "athlete", group.athleteId, activeRound)
+                  return (
+                    <PanelRow
+                      key={`${entry.athleteId}-${entry.event}-${entry.relayLetter ?? ""}-${index}`}
+                      first={index === 0}
+                      title={entryTitle(entry)}
+                      titleLines={2}
+                      subtitle={shown.subtitle || undefined}
+                      right={<EntryTime {...shown} />}
+                      onPress={heatLanePress(entry)}
+                    />
+                  )
+                })}
+              </Panel>
             </View>
-            {group.entries.map((entry, index) => (
-              <ListRow
-                key={`${entry.athleteId}-${entry.event}-${entry.relayLetter ?? ""}-${index}`}
-                title={entryTitle(entry)}
-                subtitle={entrySubtitle(entry, "athlete", true, group.athleteId, true, activeRound)}
-                onPress={heatLanePress(entry)}
-              />
-            ))}
-          </View>
-        ))
+          )
+        })
       ) : (
         eventGroups.map((group) => (
           <View key={group.key} ref={groupViewRef(group.key)} collapsable={false} style={{ marginBottom: spacing.md }}>
-            <Body style={{ fontWeight: "700", marginBottom: spacing.xs }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: "700", marginBottom: 6, paddingHorizontal: spacing.xxs }}>
+              {group.eventNumber ? <Text style={{ color: c.accent }}>{`${group.eventNumber}  `}</Text> : null}
               {group.title}
-            </Body>
-            {group.entries.map((entry, index) => {
-              const preferred =
-                entry.entryType !== "relay_team" ? splitRosterName(entry.athleteName).preferred : null
-              const team = entryTeam(entry)
-              return (
-              <ListRow
-                key={`${group.key}-${entry.athleteId}-${index}`}
-                title={
-                  entry.entryType === "relay_team"
-                    ? entryTitle(entry)
-                    : splitRosterName(entry.athleteName).name
-                }
-                titleAdornment={
-                  preferred ? (
-                    <Text style={{ fontSize: 16, color: c.textSecondary }}>({preferred})</Text>
-                  ) : undefined
-                }
-                // The team pills in a column of their own at the row's right, lined up row to row.
-                accessory={
-                  teamColumnWidth ? (
-                    <View style={{ width: teamColumnWidth, alignItems: "flex-start", marginLeft: spacing.xs }}>
-                      {team ? <TeamPill team={team} tone={teamTones[team]} /> : null}
-                    </View>
-                  ) : undefined
-                }
-                subtitle={entrySubtitle(entry, "event", true, undefined, true, activeRound)}
-                onPress={heatLanePress(entry)}
-              />
-              )
-            })}
+            </Text>
+            <Panel>
+              {group.entries.map((entry, index) => {
+                const relay = entry.entryType === "relay_team"
+                const { name, preferred } = splitRosterName(entry.athleteName)
+                const team = entryTeam(entry)
+                const shown = entryDisplay(entry, "event", undefined, activeRound)
+                return (
+                  <PanelRow
+                    key={`${group.key}-${entry.athleteId}-${index}`}
+                    first={index === 0}
+                    title={relay ? entryTitle(entry) : preferred ? `${name} (${preferred})` : name}
+                    titleLines={2}
+                    titleAdornment={team ? <TeamPill team={team} tone={teamTones[team]} /> : undefined}
+                    highlighted={!relay && Boolean(viewerAthleteId) && entry.athleteId === viewerAthleteId}
+                    subtitle={shown.subtitle || undefined}
+                    right={<EntryTime {...shown} />}
+                    onPress={heatLanePress(entry)}
+                  />
+                )
+              })}
+            </Panel>
           </View>
         ))
       )}
       <Muted>
         {filtered.length} entr{filtered.length === 1 ? "y" : "ies"}
       </Muted>
-
-      <BottomSheet visible={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters">
-        {viewerAthleteId ? (
-          <FilterGroup label="Show">
-            <Chip label="Everyone" selected={!mineOnly} onPress={() => setMineOnly(false)} />
-            <Chip label="My events" selected={mineOnly} onPress={() => setMineOnly(true)} />
-          </FilterGroup>
-        ) : null}
-        <FilterGroup label="Gender">
-          {(
-            [
-              ["all", "All"],
-              ["F", "Women"],
-              ["M", "Men"],
-            ] as const
-          ).map(([value, label]) => (
-            <Chip key={value} label={label} selected={genderFilter === value} onPress={() => setGenderFilter(value)} />
-          ))}
-        </FilterGroup>
-        {sessions.length > 0 ? (
-          <FilterGroup label="Session">
-            {[null, ...sessions].map((session) => (
-              <Chip
-                key={session ?? "all"}
-                label={session ?? "All sessions"}
-                selected={activeSession === session}
-                onPress={() => setSessionFilter(session)}
-              />
-            ))}
-          </FilterGroup>
-        ) : null}
-        {roundFilterOn ? (
-          <FilterGroup label="Rounds">
-            {SUMMARY_ROUNDS.filter((r) => availableRounds.includes(r.kind)).map((r) => (
-              <Chip
-                key={r.kind}
-                label={r.label}
-                selected={!hiddenRounds.has(r.kind)}
-                onPress={() => toggleRound(r.kind)}
-              />
-            ))}
-          </FilterGroup>
-        ) : null}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Muted>
-            {filtered.length} entr{filtered.length === 1 ? "y" : "ies"}
-          </Muted>
-          {activeFilters.length > 0 ? (
-            <Pressable onPress={clearFilters} accessibilityRole="button" hitSlop={8}>
-              <Text style={{ fontSize: 15, fontWeight: "600", color: c.accent }}>Clear all</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      </BottomSheet>
-
-      <ActionSheet
-        visible={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onDismiss={() => shareSheetDismissRef.current?.()}
-        title="Share team summary"
-        groups={[
-          [
-            {
-              key: "copy",
-              label: done === "copy" ? "Copied" : "Copy as text",
-              icon: <Icon name={done === "copy" ? "check" : "copy"} size={20} color={c.text} />,
-              disabled: Boolean(shareBusy),
-              onPress: () => void copyText(),
-            },
-            {
-              key: "photos",
-              label: done === "photos" ? "Saved to Photos" : "Save to Photos",
-              icon: <Icon name={done === "photos" ? "check" : "image"} size={20} color={c.text} />,
-              busy: shareBusy === "photos",
-              disabled: Boolean(shareBusy) && shareBusy !== "photos",
-              onPress: () => void saveToPhotos(),
-            },
-            {
-              key: "pdf",
-              label: "Share PDF",
-              icon: <Icon name="fileText" size={20} color={c.text} />,
-              busy: shareBusy === "pdf",
-              disabled: Boolean(shareBusy) && shareBusy !== "pdf",
-              onPress: () => void sharePdf(),
-            },
-          ] satisfies ActionSheetItem[],
-        ]}
-      />
 
       {heatLaneEditing ? (
         <HeatLaneSheet
@@ -1303,8 +1292,8 @@ export function RosterSummarySection({
         />
       ) : null}
 
-      {/* Off-screen mirror captured to PNG while the share sheet is open — never shown in the layout. */}
-      {shareOpen && shareRequest ? (
+      {/* Off-screen mirror captured to PNG while it's being saved — never shown in the layout. */}
+      {shareRequest ? (
         <View pointerEvents="none" style={{ position: "absolute", top: 0, left: -10000 }}>
           <RosterSummaryExportCapture
             ref={exportCaptureRef}

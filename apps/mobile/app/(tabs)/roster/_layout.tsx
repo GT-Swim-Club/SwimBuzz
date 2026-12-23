@@ -1,7 +1,7 @@
 import { TabChromeStack } from "../../../src/components/TabChromeStack"
 
 export const unstable_settings = {
-  initialRouteName: "index",
+  anchor: "index",
 }
 
 export default function RosterStackLayout() {
@@ -9,8 +9,9 @@ export default function RosterStackLayout() {
     <TabChromeStack
       backScreens={[
         { name: "[id]", fallbackHref: "/roster" },
-        { name: "new", fallbackHref: "/roster" },
-        { name: "import-sheet", fallbackHref: "/roster" },
+        { name: "progression", fallbackHref: "/roster", edgeSwipeBack: true },
+        { name: "new", title: "New athlete", fallbackHref: "/roster", fixedHeader: true },
+        { name: "import-sheet", title: "Import roster", fallbackHref: "/roster", fixedHeader: true },
         { name: "clearance", fallbackHref: "/roster" },
       ]}
     />

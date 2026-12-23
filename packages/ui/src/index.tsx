@@ -1,11 +1,10 @@
+import type { ScrollViewInstance } from "react-native"
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Animated,
   FlatList as RNFlatList,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView as RNScrollView,
   StyleSheet,
@@ -21,6 +20,7 @@ import {
   type ViewProps,
 } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { TrueSheet } from "@lodev09/react-native-true-sheet"
 import {
   paletteFor,
   radii,
@@ -108,7 +108,9 @@ export function SectionHeader({
     <View style={styles.sectionHeader}>
       <View style={styles.sectionTitleRow}>
         {icon}
-        <Text style={styles.sectionTitle}>{title}</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {title}
+        </Text>
       </View>
       {right}
     </View>
@@ -594,43 +596,105 @@ export function ActionSheet({
   )
 }
 
-/** A bottom sheet for a small form, styled like ActionSheet; lifts above the keyboard. */
+const SheetPresenceContext = createContext<{ open: boolean; onGone: () => void } | null>(null)
+
+/**
+ * Mounts a sheet only while it's open, keeping it until it has slid away (a native sheet can't be
+ * taken off screen by unmounting it). Its state starts fresh each time it opens.
+ */
+export function SheetPresence({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  // What it last showed, for the slide out (its caller may have nothing to pass by then).
+  const shown = useRef(children)
+  if (open) shown.current = children
+  const value = useMemo(() => ({ open, onGone: () => setMounted(false) }), [open])
+  if (!open && !mounted) return null
+  return <SheetPresenceContext.Provider value={value}>{shown.current}</SheetPresenceContext.Provider>
+}
+
+/**
+ * The phone's own bottom sheet, for a small form or list: a grab handle, drag down (or tap outside)
+ * to close, and room made for the keyboard. It's as tall as its content, or with `scroll` opens part
+ * way and drags up to full height. Mount one that isn't always there inside SheetPresence.
+ */
 export function BottomSheet({
   visible,
   onClose,
   title,
+  dismissible = true,
+  onDismissAttempt,
+  scroll = false,
   children,
 }: {
   visible: boolean
   onClose: () => void
   title?: string
+  /** False while saving, or with changes to lose: dragging it down then only calls `onDismissAttempt`. */
+  dismissible?: boolean
+  onDismissAttempt?: () => void
+  /** Scrolls its content, for a long list. */
+  scroll?: boolean
   children: React.ReactNode
 }) {
+  const c = usePalette()
   const styles = useStyles()
-  const insets = useSafeAreaInsets()
+  const presence = useContext(SheetPresenceContext)
+  const open = visible && (presence?.open ?? true)
+  const sheetRef = useRef<TrueSheet>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const shown = useRef(false)
+  const latest = useRef({ open, onClose, onGone: presence?.onGone })
+  latest.current = { open, onClose, onGone: presence?.onGone }
+
+  useEffect(() => {
+    const sheet = sheetRef.current
+    if (!sheet || open === shown.current) return
+    shown.current = open
+    void (open ? sheet.present() : sheet.dismiss()).catch(() => {})
+  }, [open])
+
+  // Its page can go away with it still open.
+  useEffect(() => {
+    const sheet = sheetRef.current
+    return () => {
+      if (shown.current) void sheet?.dismiss().catch(() => {})
+    }
+  }, [])
+
+  const body = (
+    <View style={styles.sheetBody}>
+      {title ? (
+        <Text accessibilityRole="header" style={styles.sheetTitle}>
+          {title}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  )
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView
-        style={styles.actionSheetOverlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-        />
-        <View
-          style={[
-            styles.actionSheetPanel,
-            { paddingHorizontal: spacing.md, paddingBottom: insets.bottom + spacing.md },
-          ]}
-        >
-          {title ? <Text style={[styles.actionSheetTitle, { paddingHorizontal: 0 }]}>{title}</Text> : null}
-          {children}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <TrueSheet
+      ref={sheetRef}
+      detents={scroll ? [0.65, 1] : ["auto"]}
+      dismissible={dismissible}
+      backgroundColor={c.bgElevated}
+      scrollableRef={scroll ? scrollRef : undefined}
+      onDismissAttempt={onDismissAttempt}
+      onDidDismiss={() => {
+        shown.current = false
+        // Dragged down or tapped outside, rather than closed by its page.
+        if (latest.current.open) latest.current.onClose()
+        latest.current.onGone?.()
+      }}
+    >
+      {scroll ? (
+        <RNScrollView ref={scrollRef as never} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {body}
+        </RNScrollView>
+      ) : (
+        body
+      )}
+    </TrueSheet>
   )
 }
 
@@ -706,7 +770,8 @@ function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
     screen: {
       flex: 1,
-      backgroundColor: c.bgLayout,
+      // Web's page color (body/nav use --brand-color-bg-container); cards stand out by border.
+      backgroundColor: c.bgContainer,
       padding: spacing.md,
     },
     title: {
@@ -731,7 +796,8 @@ function makeStyles(c: ColorPalette) {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: spacing.sm,
+      marginBottom: spacing.xs,
+      paddingHorizontal: spacing.xxs,
     },
     sectionTitleRow: {
       alignItems: "center",
@@ -739,10 +805,13 @@ function makeStyles(c: ColorPalette) {
       flexDirection: "row",
       gap: spacing.xs,
     },
+    // Small gold caps, like the practice page's headings.
     sectionTitle: {
-      fontSize: 18,
+      fontSize: 12,
       fontWeight: "700",
-      color: c.text,
+      letterSpacing: 0.4,
+      textTransform: "uppercase",
+      color: c.accent,
     },
     metaRow: {
       flexDirection: "row",
@@ -971,6 +1040,8 @@ function makeStyles(c: ColorPalette) {
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
     },
+    sheetBody: { paddingBottom: spacing.md, paddingHorizontal: spacing.md, paddingTop: spacing.lg },
+    sheetTitle: { color: c.text, fontSize: 18, fontWeight: "700", marginBottom: spacing.sm },
     actionSheetGroupDivider: {
       marginTop: spacing.xs,
       paddingTop: spacing.xs,
@@ -1045,7 +1116,7 @@ function makeStyles(c: ColorPalette) {
   })
 }
 
-export const ScrollView = React.forwardRef<RNScrollView, ScrollViewProps>(
+export const ScrollView = React.forwardRef<ScrollViewInstance, ScrollViewProps>(
   function ScrollView(props, ref) {
     return (
       <RNScrollView

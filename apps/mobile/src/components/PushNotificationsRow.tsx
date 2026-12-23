@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react"
 import { Alert, AppState, Linking, Platform } from "react-native"
 import { useFocusEffect } from "expo-router"
 import * as Notifications from "expo-notifications"
-import { ListRow, Muted } from "@swimbuzz/ui"
+import { Muted } from "@swimbuzz/ui"
+import { PanelRow } from "./Panel"
 import { registerForPushNotifications } from "../lib/push"
 
 type PushPermission = "on" | "off" | "never-asked"
@@ -66,7 +67,8 @@ export function PushNotificationsRow() {
   }
 
   return (
-    <ListRow
+    <PanelRow
+      first
       title="Push Notifications"
       subtitle={
         permission === "never-asked"
@@ -74,7 +76,8 @@ export function PushNotificationsRow() {
           : "Change this in your device's settings"
       }
       onPress={busy ? undefined : () => void onPress()}
-      accessory={
+      chevron
+      right={
         <Muted>{permission == null ? "" : permission === "on" ? "On" : "Off"}</Muted>
       }
     />

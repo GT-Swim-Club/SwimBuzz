@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import type { ViewInstance } from "react-native"
+import { useMemo, useRef, useState, type RefObject } from "react"
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import * as Clipboard from "expo-clipboard"
@@ -20,24 +21,23 @@ import {
   type RelayLineup,
 } from "@swimbuzz/shared"
 import {
-  ActionSheet,
-  Body,
   Button,
   EmptyState,
   ErrorBlock,
-  LoadingBlock,
   Muted,
   Screen,
-  ScrollView,
-  Title,
   usePalette,
-  type ActionSheetItem,
+  useToast,
 } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api, API_URL, getAccessToken } from "../../../../src/lib/api"
+import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../../src/lib/tab-bar"
 import { isExternalUrl } from "../../../../src/lib/href"
-import { Icon } from "../../../../src/components/Icon"
+import { HeaderMenu } from "../../../../src/components/HeaderMenu"
+import { PageSkeleton } from "../../../../src/components/ListSkeletons"
+import { PageTitle } from "../../../../src/components/PageHeader"
+import { GroupLabel } from "../../../../src/components/Panel"
 import { RelaysExportCapture } from "../../../../src/components/RelaysExportCapture"
 import { RelayPngPickerSheet } from "../../../../src/components/RelayPngPickerSheet"
 
@@ -51,6 +51,8 @@ export default function MeetRelaysScreen() {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const tabBarPad = useTabBarScrollPadding()
+  const collapse = useCollapsingHeader()
+  const pageHeader = <CollapsingTabHeader title="Relays" header={collapse.header} back={{ fallbackHref: "/meets" }} />
   const [removingKey, setRemovingKey] = useState<string | null>(null)
 
   // Same query key as the meet screen, so opening Relays from there is instant.
@@ -91,54 +93,22 @@ export default function MeetRelaysScreen() {
     [meet]
   )
 
-  const [shareOpen, setShareOpen] = useState(false)
+  const { showToast } = useToast()
   const [shareBusy, setShareBusy] = useState<"photos" | "pdf" | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [savedToastVisible, setSavedToastVisible] = useState(false)
-  const exportCaptureRef = useRef<View>(null)
-  const pickedCaptureRef = useRef<View>(null)
-  const shareSheetDismissRef = useRef<(() => void) | null>(null)
-  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const savedToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current)
-      if (savedToastTimeoutRef.current) clearTimeout(savedToastTimeoutRef.current)
-    }
-  }, [])
-
-  /**
-   * Closes the share sheet and waits for it to finish dismissing — iOS won't present
-   * another native sheet over a modal that's still animating closed (same as practices).
-   */
-  function closeShareSheetAndWait(): Promise<void> {
-    setShareOpen(false)
-    if (Platform.OS !== "ios") return Promise.resolve()
-    return new Promise((resolve) => {
-      const finish = () => {
-        shareSheetDismissRef.current = null
-        clearTimeout(fallback)
-        resolve()
-      }
-      const fallback = setTimeout(finish, 600)
-      shareSheetDismissRef.current = finish
-    })
-  }
+  const exportCaptureRef = useRef<ViewInstance>(null)
+  const pickedCaptureRef = useRef<ViewInstance>(null)
 
   async function copyText() {
     try {
       await Clipboard.setStringAsync(relayShareText({ meetName, details: headerDetails, events: shareEvents }))
-      setCopied(true)
-      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current)
-      copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2000)
+      showToast("Copied")
     } catch (err) {
       Alert.alert("Could not copy text", err instanceof Error ? err.message : "Something went wrong")
     }
   }
 
-  /** Capture `target` to Photos, then `close` the sheet it was saved from. */
-  async function saveToPhotos(target: RefObject<View | null>, close: () => Promise<void> | void) {
+  /** Capture `target` to Photos, then `close` the sheet it was saved from, if any. */
+  async function saveToPhotos(target: RefObject<ViewInstance | null>, close?: () => void) {
     if (!target.current) return
     setShareBusy("photos")
     try {
@@ -149,10 +119,8 @@ export default function MeetRelaysScreen() {
       }
       const uri = await captureRef(target, { format: "png", quality: 1, result: "tmpfile" })
       await MediaLibrary.saveToLibraryAsync(uri)
-      await close()
-      setSavedToastVisible(true)
-      if (savedToastTimeoutRef.current) clearTimeout(savedToastTimeoutRef.current)
-      savedToastTimeoutRef.current = setTimeout(() => setSavedToastVisible(false), 2000)
+      close?.()
+      showToast("Saved to Photos")
     } catch (err) {
       Alert.alert("Could not save image", err instanceof Error ? err.message : "Something went wrong")
     } finally {
@@ -172,12 +140,11 @@ export default function MeetRelaysScreen() {
       const bytes = new Uint8Array(await res.arrayBuffer())
       const file = new File(Paths.cache, relayShareFilename(meetName, "pdf"))
       if (file.exists) file.delete()
-      file.write(bytes)
+      await file.write(bytes)
       if (!(await Sharing.isAvailableAsync())) {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
       }
-      await closeShareSheetAndWait()
       await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" })
     } catch (err) {
       Alert.alert("Could not share PDF", err instanceof Error ? err.message : "Something went wrong")
@@ -216,30 +183,21 @@ export default function MeetRelaysScreen() {
 
   if (isPending) {
     return (
-      <Screen>
-        <LoadingBlock />
+      <Screen style={{ paddingTop: spacing.md + collapse.progressViewOffset }}>
+        <PageSkeleton label="Loading relays" />
+        {pageHeader}
       </Screen>
     )
   }
 
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarPad }}>
+    <Screen style={{ paddingTop: 0 }}>
+      <AnimatedScrollView {...collapse.scrollProps} contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}>
         <View style={styles.titleRow}>
-          <Title style={{ flex: 1 }}>{meetName}</Title>
-          {shareEvents.length > 0 ? (
-            <Pressable
-              onPress={() => setShareOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Share relays"
-              hitSlop={8}
-              style={{ paddingVertical: spacing.xxs, paddingHorizontal: spacing.xs }}
-            >
-              <Icon name="share" size={22} color={c.text} />
-            </Pressable>
-          ) : null}
+          <View style={{ flex: 1 }}>
+            <PageTitle>{meetName}</PageTitle>
+          </View>
         </View>
-        <Text style={styles.eyebrow}>RELAYS</Text>
 
         {error ? (
           <ErrorBlock message={error instanceof Error ? error.message : "Failed to load relays"} />
@@ -250,7 +208,7 @@ export default function MeetRelaysScreen() {
         ) : (
           groups.map((group) => (
             <View key={group.gender || "other"} style={styles.genderGroup}>
-              <Text style={styles.genderLabel}>{group.label.toUpperCase()}</Text>
+              <GroupLabel>{group.label}</GroupLabel>
               {group.events.map((eventGroup) => (
                 <View key={`${eventGroup.eventNumber}-${eventGroup.event}`} style={styles.eventGroup}>
                   <Text style={styles.eventTitle}>
@@ -335,54 +293,49 @@ export default function MeetRelaysScreen() {
             </View>
           ))
         )}
-      </ScrollView>
-
-      <ActionSheet
-        visible={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onDismiss={() => shareSheetDismissRef.current?.()}
-        title="Share relays"
-        groups={[
-          [
-            {
-              key: "copy",
-              label: copied ? "Copied" : "Copy as text",
-              icon: <Icon name={copied ? "check" : "copy"} size={20} color={c.text} />,
-              disabled: Boolean(shareBusy),
-              onPress: () => void copyText(),
-            },
-            {
-              key: "photos",
-              label: "Save to Photos",
-              icon: <Icon name="image" size={20} color={c.text} />,
-              busy: shareBusy === "photos",
-              disabled: Boolean(shareBusy) && shareBusy !== "photos",
-              onPress: () => void saveToPhotos(exportCaptureRef, closeShareSheetAndWait),
-            },
-            ...(shareEvents.length > 1
-              ? [
-                  {
-                    key: "photos-picked",
-                    label: "Save PNG of…",
-                    icon: <Icon name="list" size={20} color={c.text} />,
-                    disabled: Boolean(shareBusy),
-                    onPress: () =>
-                      void closeShareSheetAndWait().then(() =>
-                        setPngPicks(new Set(shareEvents.map(relayShareEventKey)))
-                      ),
-                  },
-                ]
-              : []),
-            {
-              key: "pdf",
-              label: "Share PDF",
-              icon: <Icon name="fileText" size={20} color={c.text} />,
-              busy: shareBusy === "pdf",
-              disabled: Boolean(shareBusy) && shareBusy !== "pdf",
-              onPress: () => void sharePdf(),
-            },
-          ] satisfies ActionSheetItem[],
-        ]}
+      </AnimatedScrollView>
+      <CollapsingTabHeader
+        title="Relays"
+        header={collapse.header}
+        back={{ fallbackHref: "/meets" }}
+        rightAction={
+          shareEvents.length > 0 ? (
+            <HeaderMenu
+              icon="share"
+              label="Share relays"
+              busy={shareBusy !== null}
+              sections={[
+                {
+                  items: [
+                    { label: "Copy as text", symbol: "doc.on.doc", onPress: () => void copyText() },
+                    {
+                      label: "Save to Photos",
+                      symbol: "photo",
+                      disabled: shareBusy !== null,
+                      onPress: () => void saveToPhotos(exportCaptureRef),
+                    },
+                    ...(shareEvents.length > 1
+                      ? [
+                          {
+                            label: "Save PNG of…",
+                            symbol: "checklist",
+                            disabled: shareBusy !== null,
+                            onPress: () => setPngPicks(new Set(shareEvents.map(relayShareEventKey))),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: "Share PDF",
+                      symbol: "square.and.arrow.up",
+                      disabled: shareBusy !== null,
+                      onPress: () => void sharePdf(),
+                    },
+                  ],
+                },
+              ]}
+            />
+          ) : undefined
+        }
       />
 
       {/* Off-screen mirror captured to PNG — never shown in the layout. */}
@@ -417,65 +370,28 @@ export default function MeetRelaysScreen() {
         onSave={() => void saveToPhotos(pickedCaptureRef, () => setPngPicks(null))}
       />
 
-      {savedToastVisible ? (
-        <View
-          pointerEvents="none"
-          style={{ position: "absolute", left: 0, right: 0, bottom: tabBarPad, alignItems: "center" }}
-        >
-          <View style={styles.toast}>
-            <Icon name="check" size={16} color={c.accent} />
-            <Body style={{ fontWeight: "600" }}>Saved to Photos</Body>
-          </View>
-        </View>
-      ) : null}
     </Screen>
   )
 }
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    titleRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.sm },
-    toast: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: spacing.xs,
-      borderRadius: 999,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      backgroundColor: c.bgElevated,
-      borderColor: c.border,
-      borderWidth: 1,
-    },
-    eyebrow: {
-      color: c.accent,
-      fontSize: 12,
-      fontWeight: "800",
-      letterSpacing: 1,
-      marginBottom: spacing.md,
-      marginTop: spacing.xxs,
-    },
+    titleRow: { alignItems: "center", flexDirection: "row", gap: spacing.sm, marginBottom: spacing.lg, marginTop: spacing.xs },
     genderGroup: { marginBottom: spacing.lg },
-    genderLabel: {
-      color: c.accent,
-      fontSize: 12,
-      fontWeight: "800",
-      letterSpacing: 1,
-      marginBottom: spacing.sm,
-    },
     eventGroup: { marginBottom: spacing.md, gap: spacing.xs },
     eventTitle: { color: c.text, fontSize: 15, fontWeight: "600" },
     eventNumber: { color: c.textSecondary, fontWeight: "500" },
     card: {
       backgroundColor: c.bgContainer,
-      borderColor: c.border,
-      borderRadius: radii.lg,
+      borderColor: c.borderSecondary,
+      borderRadius: 14,
       borderWidth: 1,
       overflow: "hidden",
     },
-    cardMine: { borderColor: c.primary, borderWidth: 2 },
+    cardMine: { borderColor: c.primary },
     cardHeader: {
       alignItems: "center",
-      borderBottomColor: c.border,
+      borderBottomColor: c.borderSecondary,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
       justifyContent: "space-between",
@@ -524,7 +440,7 @@ function makeStyles(c: ColorPalette) {
     legStroke: { color: c.textSecondary, fontSize: 12 },
     noLineup: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
     cardFooter: {
-      borderTopColor: c.border,
+      borderTopColor: c.borderSecondary,
       borderTopWidth: StyleSheet.hairlineWidth,
       padding: spacing.sm,
     },

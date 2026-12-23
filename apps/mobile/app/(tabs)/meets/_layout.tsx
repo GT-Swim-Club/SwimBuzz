@@ -1,7 +1,7 @@
 import { TabChromeStack } from "../../../src/components/TabChromeStack"
 
 export const unstable_settings = {
-  initialRouteName: "index",
+  anchor: "index",
 }
 
 export default function MeetsStackLayout() {
@@ -9,7 +9,8 @@ export default function MeetsStackLayout() {
     <TabChromeStack
       backScreens={[
         { name: "[id]", fallbackHref: "/meets" },
-        { name: "new", fallbackHref: "/meets" },
+        { name: "new", title: "New meet", fallbackHref: "/meets", fixedHeader: true },
+        { name: "edit", title: "Edit meet", fallbackHref: "/meets", fixedHeader: true },
         { name: "relays/[id]", fallbackHref: "/meets" },
       ]}
     />

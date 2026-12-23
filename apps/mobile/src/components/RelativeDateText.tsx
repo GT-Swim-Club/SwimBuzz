@@ -29,6 +29,9 @@ import { formatZoneDescriptionMessage } from "./ZonedTimeText"
  *
  * `endValue` is optional and only used to extend the tap detail into a range (e.g.
  * a practice's end time) — omit it for a single point in time.
+ *
+ * `plain` drops the tap detail: use it inside a row or card that opens something,
+ * so a tap on the date opens it too.
  */
 export function RelativeDateText({
   value,
@@ -37,6 +40,7 @@ export function RelativeDateText({
   endValue,
   absolute,
   style,
+  plain = false,
 }: {
   value: Date | string
   kind: "event" | "instant"
@@ -44,6 +48,7 @@ export function RelativeDateText({
   endValue?: Date | string | null
   absolute: string
   style?: TextStyle
+  plain?: boolean
 }) {
   const { showToast } = useToast()
   const todayKey = localDayKey(new Date())
@@ -57,6 +62,9 @@ export function RelativeDateText({
   const label =
     relativeDay && kind === "instant" ? `${relativeDay} at ${formatClockTime(instant)}` : relativeDay
 
+  const text = <Text style={style}>{label ?? absolute}</Text>
+  if (plain) return text
+
   const description =
     kind === "event"
       ? describeZones(value, endValue, sourceTimeZone)
@@ -67,7 +75,7 @@ export function RelativeDateText({
       onPress={() => showToast(formatZoneDescriptionMessage(description))}
       hitSlop={8}
     >
-      <Text style={style}>{label ?? absolute}</Text>
+      {text}
     </Pressable>
   )
 }

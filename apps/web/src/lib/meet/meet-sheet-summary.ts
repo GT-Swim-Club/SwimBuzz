@@ -1585,6 +1585,9 @@ export function expandIndividualResultRows(entries: SheetEntry[]): SheetEntry[] 
             ""
           )
         )
+      } else if (entry.manual && (isPrelimsRound(entry.round) || isFinalsRound(entry.round))) {
+        // A coach's entry in a round they picked, before any heats or results.
+        out.push({ ...entry, resultRound: isFinalsRound(entry.round) ? "F" : "P" })
       } else {
         out.push(entry)
       }

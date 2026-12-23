@@ -12,7 +12,7 @@ export default function Index() {
       <View
         style={{
           alignItems: "center",
-          backgroundColor: c.bgLayout,
+          backgroundColor: c.bgContainer,
           flex: 1,
           justifyContent: "center",
         }}

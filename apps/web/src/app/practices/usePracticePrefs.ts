@@ -11,7 +11,6 @@ export type PracticeScopeFilter = "all" | "team" | "mine"
 const KEYS = {
   scope: "swimbuzz-practice-scope",
   view: "swimbuzz-detail-view",
-  monThuOnly: "swimbuzz-monThuOnly",
   sidebarOpen: "swimbuzz-detail-sidebar",
   sidebarWidth: "swimbuzz-detail-sidebar-width",
   sort: "swimbuzz-list-sort",
@@ -75,8 +74,6 @@ export type PracticePrefs = {
   ready: boolean
   view: PracticeRailView
   setView: (view: PracticeRailView) => void
-  monThuOnly: boolean
-  setMonThuOnly: (value: boolean) => void
   sidebarOpen: boolean
   setSidebarOpen: (value: boolean) => void
   sidebarWidth: number
@@ -92,7 +89,6 @@ export type PracticePrefs = {
 export function usePracticePrefs(): PracticePrefs {
   const [ready, setReady] = useState(false)
   const [view, setViewState] = useState<PracticeRailView>("week")
-  const [monThuOnly, setMonThuOnlyState] = useState(false)
   const [sidebarOpen, setSidebarOpenState] = useState(true)
   const [sidebarWidth, setSidebarWidthState] = useState(DEFAULT_SIDEBAR_WIDTH)
   const [sort, setSortState] = useState<PracticeListSort>("date-desc")
@@ -110,7 +106,6 @@ export function usePracticePrefs(): PracticePrefs {
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setViewState(readString(KEYS.view, ["week", "list", "deleted"] as const, "week"))
-    setMonThuOnlyState(readBool(KEYS.monThuOnly, false))
     setSidebarOpenState(readBool(KEYS.sidebarOpen, true))
     setSidebarWidthState(readNumber(KEYS.sidebarWidth, DEFAULT_SIDEBAR_WIDTH))
     setSortState(
@@ -133,11 +128,6 @@ export function usePracticePrefs(): PracticePrefs {
     setView: (value) => {
       setViewState(value)
       write(KEYS.view, value)
-    },
-    monThuOnly,
-    setMonThuOnly: (value) => {
-      setMonThuOnlyState(value)
-      write(KEYS.monThuOnly, value ? "1" : "0")
     },
     sidebarOpen,
     setSidebarOpen: (value) => {

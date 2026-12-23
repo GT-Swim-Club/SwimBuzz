@@ -17,7 +17,7 @@ function hrefOf(response: Notifications.NotificationResponse | null | undefined)
  * Push plumbing for the signed-in app, rendered once in the root layout:
  * - registers this device on sign-in / app start (asks for permission once, with an explanation);
  * - opens the notification's link when one is tapped, including the tap that launched the app;
- * - refreshes the notifications list (and the bell badge) when one arrives in the foreground.
+ * - refreshes the notifications list (and the You tab's dot) when one arrives in the foreground.
  */
 export function PushNotificationsBridge() {
   const { user, loading } = useAuth()

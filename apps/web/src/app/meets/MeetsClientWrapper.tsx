@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, type ReactNode } from "react"
 import { UnofficialMeetBadge } from "@/components/meet/MeetUnofficialContext"
 import { currentSeason, formatMeetDateRange, formatSeasonLabel } from "@swimbuzz/shared"
 import { RelativeDateRange, eventDaysAhead, useTodayKey, wholeWeeks } from "@/components/ui/RelativeDate"
@@ -57,6 +58,12 @@ export type MeetListItem = {
   mine: boolean
   /** Has swims or relay results — the delete dialog then asks what to remove. */
   hasSwims: boolean
+}
+
+/** Whether a meet's name, location or school contains the search, ignoring case. */
+function matchesSearch(m: MeetListItem, query: string): boolean {
+  const q = query.toLowerCase()
+  return [m.name, m.location, m.school].some((text) => text?.toLowerCase().includes(q))
 }
 
 function meetFormInitial(m: MeetListItem): MeetFormState {
@@ -128,6 +135,33 @@ type CardKind = "upcoming" | "past" | "last"
 
 const sectionHeadingClass = "text-sm font-medium uppercase tracking-wide text-foreground-secondary"
 
+/** Past seasons dropdown beside the heading, newest first; reads like the heading's text with a chevron. */
+function PastSeasonSelect({
+  seasons,
+  value,
+  onChange,
+}: {
+  seasons: string[]
+  value: string
+  onChange: (season: string) => void
+}) {
+  return (
+    // globals.css draws every native select's chevron (and its right padding).
+    <select
+      aria-label="Past season"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-7 cursor-pointer rounded-md bg-transparent pl-2 text-sm tabular-nums text-foreground-secondary transition-colors hover:bg-background-hover hover:text-foreground pointer-coarse:h-9"
+    >
+      {seasons.map((season) => (
+        <option key={season} value={season}>
+          {formatSeasonLabel(season)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 /**
  * The hover wash is a gradient layer, not a background color, so it lands on
  * top of the glass fill a card gives its actions when it pins them top right.
@@ -141,26 +175,27 @@ export default function MeetsClientWrapper({
   meets,
   seasonOptions,
   isCoach,
-  query,
   canScope,
 }: {
   meets: MeetListItem[]
   seasonOptions: string[]
   isCoach: boolean
-  query: string
   /** Whether the viewer has a linked athlete, i.e. "My meets" means something. */
   canScope: boolean
 }) {
   const filters = useMeetsFilters()
+  const { query } = filters
   const { layout } = useListLayout()
+  const [pastSeason, setPastSeason] = useState<string | null>(null)
   const scope =
     (filters.scope === "mine" && canScope) || (filters.scope === "no-results" && isCoach) ? filters.scope : "all"
+  const found = query ? meets.filter((m) => matchesSearch(m, query)) : meets
   const pool =
     scope === "mine"
-      ? meets.filter((m) => m.mine)
+      ? found.filter((m) => m.mine)
       : scope === "no-results"
-        ? meets.filter((m) => !m.upcoming && !m.hasSwims)
-        : meets
+        ? found.filter((m) => !m.upcoming && !m.hasSwims)
+        : found
   const upcoming = pool.filter((m) => m.upcoming).sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
   const past = pool.filter((m) => !m.upcoming).sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt))
 
@@ -175,12 +210,17 @@ export default function MeetsClientWrapper({
   const headlineSeason = currentSeason()
   const seasonPast = pastInView.filter((m) => m.season === headlineSeason)
   const olderPast = pastInView.filter((m) => m.season !== headlineSeason)
-  // Every past season gets its own section, newest first — no season filter, so a search finds
-  // meets from any season, grouped under the season they're in.
+  // By default past seasons show one at a time, picked from the section heading's dropdown. While
+  // searching or filtering, every season with a match gets its own section instead, newest first,
+  // so no match hides behind the dropdown.
   const pastSeasons = [...new Set(olderPast.map((m) => m.season))].sort().reverse()
+  const groupBySeason = query !== "" || scope !== "all"
+  const pageSeason = pastSeason && pastSeasons.includes(pastSeason) ? pastSeason : pastSeasons[0]
+  const shownPastSeasons = groupBySeason ? pastSeasons : pastSeasons.filter((season) => season === pageSeason)
   const sections: {
     key: string
     label: string
+    aside?: ReactNode
     groups: { kind: CardKind; items: MeetListItem[] }[]
   }[] = [
     { key: "last", label: "Last meet", groups: [{ kind: "last" as const, items: lastMeet ? [lastMeet] : [] }] },
@@ -192,9 +232,18 @@ export default function MeetsClientWrapper({
         { kind: "past" as const, items: seasonPast },
       ],
     },
-    ...pastSeasons.map((season) => ({
-      key: `past-${season}`,
-      label: formatSeasonLabel(season),
+    ...shownPastSeasons.map((season) => ({
+      key: groupBySeason ? `past-${season}` : "past",
+      // With one past season the heading names it; with more, the dropdown beside it does.
+      label: groupBySeason
+        ? formatSeasonLabel(season)
+        : pastSeasons.length > 1
+          ? "Past seasons"
+          : `Past seasons · ${formatSeasonLabel(season)}`,
+      aside:
+        !groupBySeason && pastSeasons.length > 1 ? (
+          <PastSeasonSelect seasons={pastSeasons} value={season} onChange={setPastSeason} />
+        ) : undefined,
       groups: [{ kind: "past" as const, items: olderPast.filter((m) => m.season === season) }],
     })),
   ]
@@ -278,7 +327,15 @@ export default function MeetsClientWrapper({
     <div className="flex flex-col gap-8">
       {sections.map((s) => (
         <section key={s.key} className="flex flex-col gap-3">
-          <h2 className={sectionHeadingClass}>{s.label}</h2>
+          {s.aside ? (
+            // The dropdown is taller than the heading; -my keeps the gap to the list the same.
+            <div className="-my-1 flex items-center gap-3">
+              <h2 className={sectionHeadingClass}>{s.label}</h2>
+              {s.aside}
+            </div>
+          ) : (
+            <h2 className={sectionHeadingClass}>{s.label}</h2>
+          )}
           {layout === "list" ? (
             <MeetListTable
               rows={s.groups.flatMap((g) => g.items.map(listRow))}

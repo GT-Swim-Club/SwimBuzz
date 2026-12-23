@@ -1,5 +1,6 @@
+import type { ViewInstance } from "react-native"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native"
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
 import { useQuery } from "@tanstack/react-query"
 import * as Sharing from "expo-sharing"
 import { File, Paths } from "expo-file-system"
@@ -17,12 +18,13 @@ import {
   type TeamRecordRow,
   type TopTimesMode,
 } from "@swimbuzz/shared"
-import { ActionSheet, EmptyState, ErrorBlock, LoadingBlock, usePalette, type ActionSheetItem } from "@swimbuzz/ui"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { EmptyState, ErrorBlock, usePalette, useToast } from "@swimbuzz/ui"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api, API_URL, getAccessToken } from "../lib/api"
-import { saveCaptureToPhotos } from "../lib/roster-summary-share"
-import { Icon } from "./Icon"
-import { SegmentedOption, SegmentedToggle } from "./SegmentedToggle"
+import { CAPTURE_LAYOUT_MS, saveCaptureToPhotos } from "../lib/roster-summary-share"
+import { PanelSkeleton } from "./ListSkeletons"
+import { FilterPill } from "./SheetOptions"
+import { TextToggle } from "./TextToggle"
 import { RecordsExportCapture } from "./RecordsExportCapture"
 import { recordsErrorMessage, recordTitle, type RecordTarget } from "./RecordSheets"
 import { RecordHistoryBoard, recordHistoryCardKey } from "./RecordHistoryBoard"
@@ -46,6 +48,13 @@ const HIGHLIGHT_MS = 1600
 
 /** What a PDF export covers: the records sheet, a gender's top 10 in a mode, or a gender's record history. */
 type PdfExport = { kind: "records" } | { kind: "top"; gender: "F" | "M"; mode: TopTimesMode } | { kind: "history"; gender: "F" | "M" }
+
+export type RecordsShare = {
+  busy: boolean
+  /** Null where there's no image to save (Top 10, History). */
+  saveToPhotos: (() => void) | null
+  sharePdf: () => void
+}
 
 const MODES: Array<{ value: TopTimesMode; label: string }> = [
   { value: "performers", label: "Performers" },
@@ -74,19 +83,27 @@ async function recordsPdfFile(pdf: PdfExport): Promise<File> {
   const bytes = new Uint8Array(await res.arrayBuffer())
   const file = new File(Paths.cache, filename)
   if (file.exists) file.delete()
-  file.write(bytes)
+  await file.write(bytes)
   return file
 }
 
 /**
  * Team records (SCY) in the Nationals tab: one gender at a time, an event per row, grouped by stroke.
  * Read-only: records come from imported meet results and the records sheet. Tapping a record jumps to
- * its card in History (scrolled to through `onScrollTo`, given a y within this section). Share saves
- * the whole sheet (both genders) to Photos or shares it as a PDF.
+ * its card in History (scrolled to through `onScrollTo`, given a y within this section). The tab's
+ * top bar menu saves the whole sheet (both genders) to Photos or shares it as a PDF.
  * Top 10 shows every event's top 10 for the gender (performers or performances), shared as a PDF;
  * History shows every event's records newest first, shared as a PDF.
  */
-export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => void }) {
+export function RecordsSection({
+  onScrollTo,
+  onShareChange,
+}: {
+  onScrollTo?: (y: number) => void
+  /** What the view showing can share, for the top bar's menu; null until it has loaded. */
+  onShareChange?: (share: RecordsShare | null) => void
+}) {
+  const { showToast } = useToast()
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const { data, isPending, error } = useQuery({ queryKey: ["records"], queryFn: () => api.getRecords() })
@@ -99,16 +116,11 @@ export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => voi
   const boardYRef = useRef<number | null>(null)
   const cardYsRef = useRef(new Map<string, number>())
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [shareOpen, setShareOpen] = useState(false)
   const [shareBusy, setShareBusy] = useState<"photos" | "pdf" | null>(null)
-  const [saved, setSaved] = useState(false)
-  const captureRef = useRef<View>(null)
-  const shareSheetDismissRef = useRef<(() => void) | null>(null)
-  const savedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const captureRef = useRef<ViewInstance>(null)
 
   useEffect(() => {
     return () => {
-      if (savedTimeoutRef.current) clearTimeout(savedTimeoutRef.current)
       if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current)
     }
   }, [])
@@ -139,34 +151,15 @@ export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => voi
     setView(next)
   }
 
-  /**
-   * Closes the share sheet and waits for it to finish dismissing — iOS won't present
-   * another native sheet over a modal that's still animating closed (same as relays).
-   */
-  function closeShareSheetAndWait(): Promise<void> {
-    setShareOpen(false)
-    if (Platform.OS !== "ios") return Promise.resolve()
-    return new Promise((resolve) => {
-      const finish = () => {
-        shareSheetDismissRef.current = null
-        clearTimeout(fallback)
-        resolve()
-      }
-      const fallback = setTimeout(finish, 600)
-      shareSheetDismissRef.current = finish
-    })
-  }
-
   async function saveToPhotos() {
     setShareBusy("photos")
     try {
+      await new Promise((resolve) => setTimeout(resolve, CAPTURE_LAYOUT_MS))
       if (!(await saveCaptureToPhotos(captureRef))) {
         Alert.alert("Permission needed", "Allow photo access in Settings to save the records image.")
         return
       }
-      setSaved(true)
-      if (savedTimeoutRef.current) clearTimeout(savedTimeoutRef.current)
-      savedTimeoutRef.current = setTimeout(() => setSaved(false), 2000)
+      showToast("Saved to Photos")
     } catch (err) {
       Alert.alert("Could not save image", err instanceof Error ? err.message : "Something went wrong")
     } finally {
@@ -184,7 +177,6 @@ export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => voi
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return
       }
-      await closeShareSheetAndWait()
       await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" })
     } catch (err) {
       Alert.alert("Could not share PDF", err instanceof Error ? err.message : "Something went wrong")
@@ -204,80 +196,47 @@ export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => voi
     }, [])
   }, [data, gender])
 
-  const shareTitle = view === "top" ? "Share top 10" : view === "history" ? "Share record history" : "Share records"
-  const pdfItem: ActionSheetItem = {
-    key: "pdf",
-    label: "Share PDF",
-    icon: <Icon name="fileText" size={20} color={c.text} />,
-    busy: shareBusy === "pdf",
-    disabled: Boolean(shareBusy) && shareBusy !== "pdf",
-    onPress: () => void sharePdf(),
-  }
+  // The Share items live in the tab's top bar menu, so tell it what can be shared right now.
+  const share = useRef({ saveToPhotos, sharePdf })
+  share.current = { saveToPhotos, sharePdf }
+  const loaded = Boolean(data)
+  useEffect(() => {
+    onShareChange?.(
+      loaded
+        ? {
+            busy: shareBusy !== null,
+            saveToPhotos: view === "records" ? () => void share.current.saveToPhotos() : null,
+            sharePdf: () => void share.current.sharePdf(),
+          }
+        : null
+    )
+  }, [loaded, shareBusy, view, onShareChange])
 
   return (
     <View>
-      <SegmentedToggle selectedIndex={VIEWS.findIndex((v) => v.value === view)} fill style={styles.viewToggle}>
-        {VIEWS.map((v) => (
-          <SegmentedOption
-            key={v.value}
-            flex
-            selected={v.value === view}
-            accessibilityLabel={v.label}
-            onPress={() => changeView(v.value)}
-          >
-            <Text style={[styles.toggleText, v.value === view && styles.toggleTextOn]}>{v.label}</Text>
-          </SegmentedOption>
-        ))}
-      </SegmentedToggle>
+      <TextToggle options={VIEWS} value={view} onChange={changeView} style={styles.viewToggle} />
       <View style={styles.header}>
-        <View style={styles.toggleWrap}>
-          <SegmentedToggle selectedIndex={GENDERS.findIndex((g) => g.value === gender)} fill style={styles.toggle}>
-            {GENDERS.map((g) => (
-              <SegmentedOption
-                key={g.value}
-                flex
-                selected={g.value === gender}
-                accessibilityLabel={`${g.label}'s records`}
-                onPress={() => {
-                  jumpKeyRef.current = null
-                  setGender(g.value)
-                }}
-              >
-                <Text style={[styles.toggleText, g.value === gender && styles.toggleTextOn]}>{g.label}</Text>
-              </SegmentedOption>
-            ))}
-          </SegmentedToggle>
-        </View>
-        {data ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={shareTitle}
-            hitSlop={6}
-            onPress={() => {
-              setShareOpen(true)
-            }}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Icon name="share" size={18} color={c.textSecondary} />
-          </Pressable>
+        <TextToggle
+          options={GENDERS}
+          value={gender}
+          onChange={(value) => {
+            jumpKeyRef.current = null
+            setGender(value)
+          }}
+          style={styles.toggle}
+        />
+        {view === "top" ? (
+          <FilterPill
+            label={MODES.find((m) => m.value === mode)?.label ?? ""}
+            accessibilityLabel="Rank by performers or performances"
+            options={MODES}
+            value={mode}
+            onPick={setMode}
+          />
         ) : null}
       </View>
-
       {view === "top" ? (
         <>
-          <SegmentedToggle selectedIndex={MODES.findIndex((m) => m.value === mode)} fill style={styles.modeToggle}>
-            {MODES.map((m) => (
-              <SegmentedOption
-                key={m.value}
-                flex
-                selected={m.value === mode}
-                accessibilityLabel={m.label}
-                onPress={() => setMode(m.value)}
-              >
-                <Text style={[styles.toggleText, m.value === mode && styles.toggleTextOn]}>{m.label}</Text>
-              </SegmentedOption>
-            ))}
-          </SegmentedToggle>
           <RecordTopTimesBoard gender={gender} mode={mode} />
         </>
       ) : null}
@@ -302,9 +261,7 @@ export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => voi
 
       {view === "records" && error ? <ErrorBlock message={recordsErrorMessage(error, "Couldn't load records")} /> : null}
       {view === "records" && isPending ? (
-        <View style={styles.card}>
-          <LoadingBlock />
-        </View>
+        <PanelSkeleton rows={9} avatar={false} trailing />
       ) : null}
       {view === "records" && data && groups.length === 0 ? <EmptyState title="No records yet" /> : null}
 
@@ -357,30 +314,8 @@ export function RecordsSection({ onScrollTo }: { onScrollTo?: (y: number) => voi
         </Text>
       ) : null}
 
-      <ActionSheet
-        visible={shareOpen}
-        onClose={() => setShareOpen(false)}
-        onDismiss={() => shareSheetDismissRef.current?.()}
-        title={shareTitle}
-        groups={[
-          view !== "records"
-            ? [pdfItem]
-            : [
-                {
-                  key: "photos",
-                  label: saved ? "Saved to Photos" : "Save to Photos",
-                  icon: <Icon name={saved ? "check" : "image"} size={20} color={c.text} />,
-                  busy: shareBusy === "photos",
-                  disabled: Boolean(shareBusy) && shareBusy !== "photos",
-                  onPress: () => void saveToPhotos(),
-                },
-                pdfItem,
-              ],
-        ]}
-      />
-
       {/* Off-screen sheet captured to PNG — never shown in the layout. */}
-      {data && shareOpen && view === "records" ? (
+      {data && shareBusy === "photos" ? (
         <View pointerEvents="none" style={styles.offscreen}>
           <RecordsExportCapture ref={captureRef} rows={data.rows} asOf={recordsAsOfLabel(data.lastSwimDate)} />
         </View>
@@ -394,36 +329,24 @@ function makeStyles(c: ColorPalette) {
     header: {
       alignItems: "center",
       flexDirection: "row",
-      gap: spacing.sm,
+      gap: spacing.xs,
       marginBottom: spacing.md,
     },
-    toggleWrap: { flex: 1, minWidth: 0 },
     viewToggle: { alignSelf: "stretch", marginBottom: spacing.sm },
-    modeToggle: { alignSelf: "stretch", marginBottom: spacing.md },
-    toggle: { alignSelf: "stretch" },
-    iconButton: {
-      alignItems: "center",
-      borderRadius: radii.md,
-      height: 36,
-      justifyContent: "center",
-      width: 36,
-    },
-    pressed: { opacity: 0.72 },
-    toggleText: { color: c.textSecondary, fontSize: 14, fontWeight: "700" },
-    toggleTextOn: { color: c.accent },
+    toggle: { flex: 1, minWidth: 0 },
     group: { marginBottom: spacing.md },
     groupTitle: {
       color: c.accent,
-      fontSize: 11,
-      fontWeight: "800",
-      letterSpacing: 1,
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 0.4,
       marginBottom: spacing.xs,
-      paddingHorizontal: spacing.xs,
+      paddingHorizontal: spacing.xxs,
     },
     card: {
       backgroundColor: c.bgContainer,
-      borderColor: c.border,
-      borderRadius: radii.lg,
+      borderColor: c.borderSecondary,
+      borderRadius: 14,
       borderWidth: 1,
       overflow: "hidden",
     },
@@ -435,7 +358,7 @@ function makeStyles(c: ColorPalette) {
       paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xs,
     },
-    rowDivider: { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth },
+    rowDivider: { borderTopColor: c.borderSecondary, borderTopWidth: StyleSheet.hairlineWidth },
     rowPressed: { backgroundColor: c.bgHover },
     rowMain: { flex: 1, gap: 1, minWidth: 0 },
     event: { color: c.text, fontSize: 15, fontWeight: "700", marginBottom: 1 },

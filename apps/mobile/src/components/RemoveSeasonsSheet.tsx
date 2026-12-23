@@ -45,7 +45,7 @@ export function RemoveSeasonsSheet({
   }
 
   return (
-    <BottomSheet visible={visible} onClose={removing ? () => {} : onClose} title="Remove from season">
+    <BottomSheet visible={visible} dismissible={!removing} onClose={onClose} title="Remove from season">
       <Muted>Take {name} off these seasons&apos; rosters. Their swims and team history stay.</Muted>
       <ScrollView style={styles.list}>
         {ordered.map((season) => {

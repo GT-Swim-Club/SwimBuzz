@@ -3,7 +3,18 @@
 import { useState, useTransition } from "react"
 import Modal from "@/components/ui/Modal"
 import ActionIcon from "@/components/ui/ActionIcon"
-import { DialogActions, Field, FormError, SelectField, TimeInput } from "@/components/ui/FormFields"
+import {
+  DialogActions,
+  Field,
+  FieldRow,
+  FormError,
+  ROUND_CHOICES,
+  SelectField,
+  TimeInput,
+  entryRowClass,
+  entryRowEventClass,
+  type RoundChoice,
+} from "@/components/ui/FormFields"
 import { deleteSheetSeed, editSheetSeed } from "./meet-entries.actions"
 import { INDIVIDUAL_SWIM_EVENTS } from "@swimbuzz/shared"
 
@@ -16,6 +27,8 @@ type EditSheetSeedButtonProps = {
   event: string
   seedTime?: string
   timeStatus?: string
+  /** The entry's round: prelims, finals or a timed final. */
+  round?: RoundChoice
   eventOptions?: string[]
   className?: string
   /** Controlled open state, so the editor can also be opened from elsewhere (e.g. a detail modal). */
@@ -32,6 +45,7 @@ export default function EditSheetSeedButton({
   event,
   seedTime,
   timeStatus,
+  round = "",
   eventOptions,
   className,
   open: openProp,
@@ -44,7 +58,7 @@ export default function EditSheetSeedButton({
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const initialTime = seedTime?.trim() || (timeStatus?.toUpperCase() === "NT" ? "NT" : "")
-  const [form, setForm] = useState({ event, time: initialTime })
+  const [form, setForm] = useState({ event, round, time: initialTime })
   const loading = isPending
 
   const events =
@@ -59,7 +73,7 @@ export default function EditSheetSeedButton({
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setForm({ event, time: initialTime })
+      setForm({ event, round, time: initialTime })
       setError(null)
     }
   }
@@ -75,6 +89,7 @@ export default function EditSheetSeedButton({
           athleteId,
           event,
           newEvent: form.event,
+          round: form.round,
           seedTime: form.time.trim() || "NT",
         })
         setOpen(false)
@@ -131,23 +146,33 @@ export default function EditSheetSeedButton({
           />
         }
       >
-        <Field label="Event" htmlFor="edit-seed-event">
-          <SelectField
-            id="edit-seed-event"
-            value={form.event}
-            onChange={(next) => setForm((f) => ({ ...f, event: next }))}
-            options={events.includes(form.event) ? events : [form.event, ...events]}
-          />
-        </Field>
-
-        <Field label="Seed time" htmlFor="edit-seed-time" hint="Leave blank for NT.">
-          <TimeInput
-            id="edit-seed-time"
-            placeholder="NT"
-            value={form.time}
-            onChange={(time) => setForm((f) => ({ ...f, time }))}
-          />
-        </Field>
+        <FieldRow className={entryRowClass}>
+          <Field label="Event" htmlFor="edit-seed-event" className={entryRowEventClass}>
+            <SelectField
+              id="edit-seed-event"
+              value={form.event}
+              onChange={(next) => setForm((f) => ({ ...f, event: next }))}
+              options={events.includes(form.event) ? events : [form.event, ...events]}
+            />
+          </Field>
+          <Field label="Round" htmlFor="edit-seed-round">
+            <SelectField
+              id="edit-seed-round"
+              value={form.round}
+              onChange={(next) => setForm((f) => ({ ...f, round: next as RoundChoice }))}
+              options={ROUND_CHOICES}
+            />
+          </Field>
+          <Field label="Seed time" htmlFor="edit-seed-time">
+            <TimeInput
+              id="edit-seed-time"
+              placeholder="NT"
+              allowNT
+              value={form.time}
+              onChange={(time) => setForm((f) => ({ ...f, time }))}
+            />
+          </Field>
+        </FieldRow>
 
         <FormError>{error}</FormError>
       </Modal>

@@ -500,6 +500,8 @@ export type RelayTeamInput = {
   resultTime?: string
   resultPlace?: number
   seedTime?: string
+  /** A finals relay's own seed, which finals rows show in place of seedTime. */
+  finalsSheetSeedTime?: string
   manual?: boolean
 }
 
@@ -558,6 +560,7 @@ export function buildRelaySheetEntries(
       resultTime: relay.resultTime,
       resultPlace: relay.resultPlace,
       ...(relay.seedTime ? { seedTime: relay.seedTime } : {}),
+      ...(relay.finalsSheetSeedTime ? { finalsSheetSeedTime: relay.finalsSheetSeedTime } : {}),
       manual: relay.manual ?? true,
     },
   ]
@@ -585,6 +588,7 @@ export function preserveRelayEntryFields(
     ...updated,
     eventNumber: existing.eventNumber || updated.eventNumber,
     seedTime: updated.seedTime ?? existing.seedTime,
+    finalsSheetSeedTime: updated.finalsSheetSeedTime ?? existing.finalsSheetSeedTime,
     timeStatus: existing.timeStatus ?? updated.timeStatus,
     seedRank: existing.seedRank ?? updated.seedRank,
     heat: updated.heat ?? existingGenericHeat,

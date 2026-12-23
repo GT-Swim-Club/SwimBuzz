@@ -44,7 +44,7 @@ export function RelayPngPickerSheet({
   }
 
   return (
-    <BottomSheet visible={visible} onClose={saving ? () => {} : onClose} title="Save PNG of…">
+    <BottomSheet visible={visible} dismissible={!saving} onClose={onClose} title="Save PNG of…">
       <View style={styles.header}>
         <Muted>
           {pickedCount} of {events.length} events

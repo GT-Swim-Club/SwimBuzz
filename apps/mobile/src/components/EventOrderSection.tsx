@@ -1,6 +1,8 @@
-import { View } from "react-native"
-import { Body, Muted, Section, usePalette } from "@swimbuzz/ui"
-import { spacing } from "@swimbuzz/tokens"
+import { useMemo } from "react"
+import { StyleSheet, Text, View } from "react-native"
+import { BottomSheet, usePalette } from "@swimbuzz/ui"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { GroupLabel, Panel } from "./Panel"
 
 export type EventOrderRow = {
   women: number | null
@@ -42,61 +44,53 @@ function showSessionLabel(label: string): boolean {
   return label.trim().toLowerCase() !== "order of events"
 }
 
-export function EventOrderSection({ order }: { order: EventOrder }) {
+/** The meet's order of events in a sheet: women's number, event, men's number, by session. */
+export function EventOrderSheet({
+  order,
+  visible,
+  onClose,
+}: {
+  order: EventOrder
+  visible: boolean
+  onClose: () => void
+}) {
   const c = usePalette()
-  if (!order.sessions.length) return null
-
+  const styles = useMemo(() => makeStyles(c), [c])
   return (
-    <Section title="Order of events">
-      {order.sessions.map((session, sessionIndex) => (
-        <View
-          key={`${session.label}-${sessionIndex}`}
-          style={{ marginBottom: spacing.md }}
-        >
-          {showSessionLabel(session.label) ? (
-            <Body style={{ fontWeight: "700", marginBottom: spacing.xs }}>
-              {session.label}
-            </Body>
-          ) : null}
-          <View
-            style={{
-              flexDirection: "row",
-              paddingVertical: spacing.xxs,
-              borderBottomWidth: 1,
-              borderBottomColor: c.border,
-              marginBottom: spacing.xxs,
-            }}
-          >
-            <Muted style={{ width: 48, fontWeight: "700" }}>W</Muted>
-            <Muted style={{ flex: 1, textAlign: "center", fontWeight: "700" }}>
-              Event
-            </Muted>
-            <Muted style={{ width: 48, textAlign: "right", fontWeight: "700" }}>
-              M
-            </Muted>
+    <BottomSheet visible={visible} scroll onClose={onClose} title="Order of Events">
+        {order.sessions.map((session, sessionIndex) => (
+          <View key={`${session.label}-${sessionIndex}`} style={styles.session}>
+            {showSessionLabel(session.label) ? <GroupLabel>{session.label}</GroupLabel> : null}
+            <Panel>
+              <View style={[styles.row, styles.head]}>
+                <Text style={[styles.headText, styles.number]}>Women</Text>
+                <Text style={[styles.headText, styles.event]}>Event</Text>
+                <Text style={[styles.headText, styles.number]}>Men</Text>
+              </View>
+              {session.rows.map((row, i) => (
+                <View key={i} style={[styles.row, styles.divided]}>
+                  <Text style={[styles.numberText, styles.number]}>{row.women ?? ""}</Text>
+                  <Text style={[styles.eventText, styles.event]}>{cleanEventName(row.event)}</Text>
+                  <Text style={[styles.numberText, styles.number]}>{row.men ?? ""}</Text>
+                </View>
+              ))}
+            </Panel>
           </View>
-          {session.rows.map((row, i) => (
-            <View
-              key={`${session.label}-${i}`}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                paddingVertical: 4,
-              }}
-            >
-              <Muted style={{ width: 48 }}>
-                {row.women != null ? String(row.women) : ""}
-              </Muted>
-              <Body style={{ flex: 1, textAlign: "center", fontSize: 14 }}>
-                {cleanEventName(row.event)}
-              </Body>
-              <Muted style={{ width: 48, textAlign: "right" }}>
-                {row.men != null ? String(row.men) : ""}
-              </Muted>
-            </View>
-          ))}
-        </View>
-      ))}
-    </Section>
+        ))}
+    </BottomSheet>
   )
+}
+
+function makeStyles(c: ColorPalette) {
+  return StyleSheet.create({
+    session: { marginBottom: spacing.md },
+    row: { alignItems: "center", flexDirection: "row", minHeight: 38, paddingHorizontal: spacing.xs },
+    head: { backgroundColor: c.fillSecondary, minHeight: 30 },
+    headText: { color: c.textTertiary, fontSize: 12, fontWeight: "600" },
+    divided: { borderTopColor: c.borderSecondary, borderTopWidth: StyleSheet.hairlineWidth },
+    number: { textAlign: "center", width: 56 },
+    event: { flex: 1, textAlign: "center" },
+    numberText: { color: c.accent, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "600" },
+    eventText: { color: c.text, fontSize: 15 },
+  })
 }

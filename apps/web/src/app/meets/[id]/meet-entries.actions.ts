@@ -13,6 +13,7 @@ import {
   deleteManualIndividualSheetEntry,
   createRosterOnlySheetEntry,
   deleteRosterOnlySheetEntry,
+  type ManualEntryRound,
 } from "@/lib/meet/meet-signup"
 import {
   isSheetSummary,
@@ -56,6 +57,8 @@ export type AddIndividualSheetEntryInput = {
   athleteId: string
   event: string
   seedTime: string
+  /** Prelims ("P") or finals ("F"); "" or absent for a timed final. */
+  round?: ManualEntryRound
 }
 
 /** Same logic as the non-rosterOnly branch of POST /api/meets/[id]/sheet-entry. */
@@ -99,6 +102,7 @@ export async function addIndividualSheetEntry(meetId: string, input: AddIndividu
     event,
     gender: athlete.gender === "F" ? "F" : athlete.gender === "M" ? "M" : null,
     seedTime: seedNormalized,
+    round: entryRound(input.round),
     eventOptions})
 
   if (conflict) throw new Error("Athlete already has that event on the team summary.")
@@ -157,6 +161,8 @@ function parseRelayInput(input: UpsertRelayEntryInput): RelayTeamInput | null {
       ? input.resultPlace
       : undefined
 
+  const seedTime = normalizeSignupEntryTime(String(input.seedTime ?? "")) || undefined
+
   return {
     event,
     relayLetter: relayLetterRaw || null,
@@ -165,7 +171,7 @@ function parseRelayInput(input: UpsertRelayEntryInput): RelayTeamInput | null {
     legs,
     resultTime: String(input.resultTime ?? "").trim() || undefined,
     resultPlace,
-    seedTime: String(input.seedTime ?? "").trim() || undefined}
+    ...(relayRound === "F" ? { finalsSheetSeedTime: seedTime } : { seedTime })}
 }
 
 /** Same logic as POST /api/meets/[id]/relays. */
@@ -359,6 +365,13 @@ export type EditSheetSeedInput = {
   event: string
   newEvent: string
   seedTime: string
+  /** Absent keeps the entry's round. */
+  round?: ManualEntryRound
+}
+
+/** The round as sent by the client; anything unexpected counts as not given. */
+function entryRound(raw: unknown): ManualEntryRound | undefined {
+  return raw === "P" || raw === "F" || raw === "" ? raw : undefined
 }
 
 /** Same logic as PATCH /api/meets/[id]/sheet-entry (manual individual branch). */
@@ -403,6 +416,7 @@ export async function editSheetSeed(meetId: string, input: EditSheetSeedInput) {
     event: input.event,
     newEvent: nextEvent,
     seedTime: seedNormalized,
+    round: entryRound(input.round),
     athleteName: `${athlete.lastName}, ${athlete.firstName}`,
     gender: athlete.gender === "F" ? "F" : athlete.gender === "M" ? "M" : null,
     eventOptions})

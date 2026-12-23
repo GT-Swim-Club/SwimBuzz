@@ -46,8 +46,10 @@ export default async function PracticesIndexPage() {
     : PRIVATE_PRACTICES_ENABLED
       ? "No practices posted yet. Create your own private practice to get started."
       : "No practices posted yet."
+  // Fills the page down to its bottom padding: beside the sidebar the grid row sets the height;
+  // on narrow screens it takes the window's height less the header (73px there) and the page's padding.
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <div className="flex min-h-[calc(100dvh-73px-2*var(--page-gutter-y))] flex-1 flex-col gap-4 md:min-h-0">
       <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-border-secondary bg-background px-4 py-14 text-center text-sm text-foreground-secondary">
         {message}
         {/* With nothing to list there's no practices list to open on narrow screens, so a coach gets

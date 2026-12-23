@@ -4,8 +4,6 @@ import { DatePicker } from "@/components/ui/CustomDateTimePicker"
 import AthletePairingSelect from "@/components/meet/AthletePairingSelect"
 import type { RosterPairingOption } from "@/components/meet/AthletePairingProvider"
 import {
-  COURSE_CHOICES,
-  ChoiceToggle,
   Field,
   FieldRow,
   ROUND_CHOICES,
@@ -19,6 +17,7 @@ import { INDIVIDUAL_SWIM_EVENTS } from "@swimbuzz/shared"
 export type IndividualResultForm = {
   athleteId: string
   event: string
+  /** Not a field: a new swim takes the meet's course, an edited one keeps its own. */
   course: string
   time: string
   date: string
@@ -26,6 +25,10 @@ export type IndividualResultForm = {
   place: string
   splits: string[]
 }
+
+/** Round, time and place share one row; on phones the round sits on its own above the other two. */
+export const resultRowClass = "grid-cols-[minmax(0,1fr)_72px] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_72px]"
+export const resultRoundClass = "col-span-2 sm:col-span-1"
 
 /** One box per 50 for races of 100 and up ("200 Free" → 4); none for a 50. */
 export function splitCount(event: string): number {
@@ -98,7 +101,8 @@ export function SplitsInput({
 
 /**
  * An individual meet result's fields, shared by the Add swim result and Edit swim dialogs:
- * swimmer, event and course, time and date, round and place, then a split per 50.
+ * swimmer, event and date, round, time and place, then a split per 50. The course isn't asked for,
+ * since the meet already has one.
  */
 export default function IndividualResultFields({
   form,
@@ -125,31 +129,13 @@ export default function IndividualResultFields({
           placeholder="Search swimmers…"
         />
       </Field>
-      <FieldRow className="grid-cols-1 sm:grid-cols-2">
+      <FieldRow>
         <Field label="Event" htmlFor={`${idPrefix}-event`}>
           <SelectField
             id={`${idPrefix}-event`}
             value={form.event}
             onChange={(event) => setForm((f) => ({ ...f, event }))}
             options={events}
-          />
-        </Field>
-        <Field label="Course">
-          <ChoiceToggle
-            ariaLabel="Course"
-            value={form.course}
-            onChange={(course) => setForm((f) => ({ ...f, course }))}
-            options={COURSE_CHOICES}
-          />
-        </Field>
-      </FieldRow>
-      <FieldRow>
-        <Field label="Time" htmlFor={`${idPrefix}-time`} required>
-          <TimeInput
-            id={`${idPrefix}-time`}
-            required
-            value={form.time}
-            onChange={(time) => setForm((f) => ({ ...f, time }))}
           />
         </Field>
         <Field label="Date" required>
@@ -162,13 +148,21 @@ export default function IndividualResultFields({
           />
         </Field>
       </FieldRow>
-      <FieldRow className="grid-cols-[minmax(0,1fr)_88px]">
-        <Field label="Round">
-          <ChoiceToggle
-            ariaLabel="Round"
+      <FieldRow className={resultRowClass}>
+        <Field label="Round" htmlFor={`${idPrefix}-round`} className={resultRoundClass}>
+          <SelectField
+            id={`${idPrefix}-round`}
             value={form.round}
-            onChange={(round) => setForm((f) => ({ ...f, round }))}
+            onChange={(round) => setForm((f) => ({ ...f, round: round as RoundChoice }))}
             options={ROUND_CHOICES}
+          />
+        </Field>
+        <Field label="Time" htmlFor={`${idPrefix}-time`} required>
+          <TimeInput
+            id={`${idPrefix}-time`}
+            required
+            value={form.time}
+            onChange={(time) => setForm((f) => ({ ...f, time }))}
           />
         </Field>
         <Field label="Place" htmlFor={`${idPrefix}-place`}>

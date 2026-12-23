@@ -394,14 +394,13 @@ export default function PracticesSidebar({
   )
 
   // "Select all" covers whatever the active rail is showing: every listed practice in list view,
-  // or the displayed week's practices (minus Fri–Sun when Mon–Thu only is on) in week view.
+  // or the displayed week's practices in week view.
   const visibleIds = useMemo(() => {
     if (prefs.view === "list") return filteredPractices.map((p) => p.id)
     const weekStart = parseWeekStart(week) ?? startOfUtcWeek(new Date())
     return Array.from({ length: 7 }, (_, i) => addUtcDays(weekStart, i))
-      .filter((date) => !prefs.monThuOnly || (date.getUTCDay() >= 1 && date.getUTCDay() <= 4))
       .flatMap((date) => (practicesByDay[formatDayParam(date)] ?? []).map((p) => p.id))
-  }, [prefs.view, prefs.monThuOnly, filteredPractices, practicesByDay, week])
+  }, [prefs.view, filteredPractices, practicesByDay, week])
 
   const allVisibleSelected = visibleIds.every((id) => selectedIds.has(id))
 
@@ -558,7 +557,6 @@ export default function PracticesSidebar({
             selectedSlug={selectedSlug}
             selectedDayKey={selectedDayKey}
             tags={tags}
-            monThuOnly={prefs.monThuOnly}
             cardLabel={prefs.cardLabel}
             sidebarWidth={width}
             onWeekChange={setWeek}

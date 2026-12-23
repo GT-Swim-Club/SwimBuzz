@@ -17,7 +17,14 @@ import {
   TimeInput,
   type RoundChoice,
 } from "@/components/ui/FormFields"
-import IndividualResultFields, { PlaceInput, parsePlace, splitCount, type IndividualResultForm } from "./SwimResultFields"
+import IndividualResultFields, {
+  PlaceInput,
+  parsePlace,
+  resultRoundClass,
+  resultRowClass,
+  splitCount,
+  type IndividualResultForm,
+} from "./SwimResultFields"
 import { addMeetSwim } from "./meet-swims.actions"
 import { upsertRelayEntry } from "./meet-entries.actions"
 import { RELAY_SWIM_EVENTS } from "@swimbuzz/shared"
@@ -216,7 +223,7 @@ export default function AddResultButton({
           <IndividualResultFields form={form} setForm={updateForm} roster={roster} idPrefix="add-result" />
         ) : (
           <>
-            <FieldRow className="grid-cols-1 sm:grid-cols-2">
+            <FieldRow className="grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
               <Field label="Relay" htmlFor="add-relay-event">
                 <SelectField
                   id="add-relay-event"
@@ -225,24 +232,42 @@ export default function AddResultButton({
                   options={RELAY_SWIM_EVENTS}
                 />
               </Field>
-              <Field label="Team">
-                <ChoiceToggle
-                  ariaLabel="Team"
+              <Field label="Team" htmlFor="add-relay-team">
+                <SelectField
+                  id="add-relay-team"
                   value={relay.gender}
-                  onChange={(gender) => updateRelay((f) => ({ ...f, gender }))}
+                  onChange={(gender) => updateRelay((f) => ({ ...f, gender: gender as RelayForm["gender"] }))}
                   options={RELAY_GENDER_CHOICES}
                 />
               </Field>
             </FieldRow>
-            <Field label="Round">
-              <ChoiceToggle
-                ariaLabel="Round"
-                value={relay.round}
-                onChange={(round) => updateRelay((f) => ({ ...f, round }))}
-                options={ROUND_CHOICES}
-              />
-            </Field>
-            <Field label="Swimmers" required hint="Splits are optional.">
+            <FieldRow className={resultRowClass}>
+              <Field label="Round" htmlFor="add-relay-round" className={resultRoundClass}>
+                <SelectField
+                  id="add-relay-round"
+                  value={relay.round}
+                  onChange={(round) => updateRelay((f) => ({ ...f, round: round as RoundChoice }))}
+                  options={ROUND_CHOICES}
+                />
+              </Field>
+              <Field label="Time" htmlFor="add-relay-time" required>
+                <TimeInput
+                  id="add-relay-time"
+                  required
+                  placeholder="3:21.45"
+                  value={relay.time}
+                  onChange={(time) => updateRelay((f) => ({ ...f, time }))}
+                />
+              </Field>
+              <Field label="Place" htmlFor="add-relay-place">
+                <PlaceInput
+                  id="add-relay-place"
+                  value={relay.place}
+                  onChange={(place) => updateRelay((f) => ({ ...f, place }))}
+                />
+              </Field>
+            </FieldRow>
+            <Field label="Swimmers" required>
               <div className="space-y-2">
                 {[0, 1, 2, 3].map((i) => (
                   <div key={i} className="flex items-center gap-2">
@@ -281,24 +306,6 @@ export default function AddResultButton({
                 ))}
               </div>
             </Field>
-            <FieldRow className="grid-cols-[minmax(0,1fr)_88px]">
-              <Field label="Time" htmlFor="add-relay-time" required>
-                <TimeInput
-                  id="add-relay-time"
-                  required
-                  placeholder="3:21.45"
-                  value={relay.time}
-                  onChange={(time) => updateRelay((f) => ({ ...f, time }))}
-                />
-              </Field>
-              <Field label="Place" htmlFor="add-relay-place">
-                <PlaceInput
-                  id="add-relay-place"
-                  value={relay.place}
-                  onChange={(place) => updateRelay((f) => ({ ...f, place }))}
-                />
-              </Field>
-            </FieldRow>
           </>
         )}
         <FormError>{error}</FormError>

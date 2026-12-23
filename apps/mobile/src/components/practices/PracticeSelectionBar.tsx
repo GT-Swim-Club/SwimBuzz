@@ -3,7 +3,7 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native
 import * as Sharing from "expo-sharing"
 import { File, Paths } from "expo-file-system"
 import type { PracticeSummary } from "@swimbuzz/shared"
-import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { Button, usePalette } from "@swimbuzz/ui"
 import { api, API_URL, getAccessToken } from "../../lib/api"
 
@@ -71,7 +71,7 @@ export function PracticeSelectionBar({
       const bytes = new Uint8Array(await res.arrayBuffer())
       const file = new File(Paths.cache, filenameFromDisposition(res.headers.get("content-disposition")))
       if (file.exists) file.delete()
-      file.write(bytes)
+      await file.write(bytes)
       if (!(await Sharing.isAvailableAsync())) {
         Alert.alert("Sharing unavailable", "This device can't open the share sheet.")
         return

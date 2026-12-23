@@ -1,43 +1,47 @@
-import { useEffect, useRef, useState, type ElementRef } from "react"
-import { Alert, Image, Text, View } from "react-native"
+import type { ScrollViewInstance } from "react-native"
+import { useCallback, useRef, useState } from "react"
+import { Linking, Alert, Dimensions, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { coerceMeetHighlights, coerceScoringTable, DEFAULT_INDIVIDUAL_POINTS, DEFAULT_RELAY_POINTS, DEFAULT_TIME_ZONE, doubledScoringValues, formatScoringValues, parseScoringValues, scoringTextMatches, formatFullDate, formatMeetDateRange, formatTime, isHtmlEmpty, HEAT_LANE_LOCKS_AFTER_MEET, meetHasEnded, meetHeaderDetails, zonedDayKey, type IconName } from "@swimbuzz/shared"
+import { useQuery } from "@tanstack/react-query"
 import {
-  Body,
-  Button,
-  Chip,
-  ErrorBlock,
-  ListRow,
-  LoadingBlock,
-  MetaRow,
-  Muted,
-  Screen,
-  ScrollView,
-  Section,
-  SubtitleSegments,
-  TextField,
-  Title,
-  usePalette,
-} from "@swimbuzz/ui"
+  coerceMeetHighlights,
+  DEFAULT_TIME_ZONE,
+  formatFullDate,
+  formatMeetDateRange,
+  HEAT_LANE_LOCKS_AFTER_MEET,
+  isHtmlEmpty,
+  meetHasEnded,
+  meetHeaderDetails,
+  zonedDayKey,
+  type IconName,
+} from "@swimbuzz/shared"
+import { BottomSheet, ErrorBlock, Screen, SheetPresence, usePalette } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
-import {
-  EventOrderSection,
-  isEventOrder,
-} from "../../../src/components/EventOrderSection"
-import {
-  RosterSummarySection,
-  type RosterSummaryEntry,
-} from "../../../src/components/RosterSummarySection"
+import { EventOrderSheet, isEventOrder } from "../../../src/components/EventOrderSection"
+import { RosterSummarySection, type RosterSummaryEntry, type SummaryRail } from "../../../src/components/RosterSummarySection"
 import { FilePreviewModal } from "../../../src/components/FilePreviewModal"
 import { MeetHighlightsCarousel } from "../../../src/components/MeetHighlightsCarousel"
 import { api } from "../../../src/lib/api"
-import { UnofficialMeetSwitch } from "../../../src/components/UnofficialMeetSwitch"
+import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
+import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
+import { htmlPreview } from "../../../src/lib/html-preview"
 import { FormattedText } from "../../../src/components/FormattedText"
+import { useMeetActions } from "../../../src/lib/item-actions"
+import { TextToggle } from "../../../src/components/TextToggle"
+import { HeaderMenu } from "../../../src/components/HeaderMenu"
 import { Icon } from "../../../src/components/Icon"
+import { ToolbarButton } from "../../../src/components/TabToolbar"
+import { JumpRail } from "../../../src/components/JumpRail"
+import { PageSkeleton } from "../../../src/components/ListSkeletons"
+import { MeetIcon } from "../../../src/components/MeetIcon"
+import { MetaLine, PageTitle } from "../../../src/components/PageHeader"
+import { EmptyPanel, GroupLabel, Panel, PanelRow } from "../../../src/components/Panel"
 import { RelativeDateText } from "../../../src/components/RelativeDateText"
 import { ZonedTimeText } from "../../../src/components/ZonedTimeText"
+import { MeetSettingsSheet } from "../../../src/components/meet/MeetSettingsSheet"
+import { MeetTravelSheet } from "../../../src/components/meet/MeetTravelSheet"
+import { RelayBuilderSheet } from "../../../src/components/meet/RelayBuilderSheet"
 import { isExternalUrl } from "../../../src/lib/href"
 
 type ResourceLink = { label: string; url: string }
@@ -112,74 +116,52 @@ function photoLinksFromMeet(meet: Record<string, unknown>): ResourceLink[] {
   return links
 }
 
-function resourceLinksFromMeet(meet: Record<string, unknown>): ResourceLink[] {
-  const links: ResourceLink[] = []
-  const singles: Array<[string, string]> = [
-    ["Meet packet", "packetUrl"],
-    ["Psych sheet", "psychSheetUrl"],
-    ["Entries sheet", "entriesSheetUrl"],
-    ["Results", "resultsUrl"],
-    ["Live stream", "liveStreamUrl"],
-  ]
-  for (const [label, key] of singles) {
-    const url = meet[key]
-    if (typeof url === "string" && isExternalUrl(url)) {
-      links.push({ label, url: url.trim() })
-    }
-  }
-
-  const heatSheets = meet.heatSheetUrls
-  if (Array.isArray(heatSheets)) {
-    heatSheets.forEach((item, index) => {
-      if (typeof item === "string" && isExternalUrl(item)) {
-        links.push({ label: `Heat sheet ${index + 1}`, url: item.trim() })
-        return
-      }
-      const row = asRecord(item)
-      if (!row) return
-      const url = typeof row.url === "string" ? row.url.trim() : ""
-      if (!isExternalUrl(url)) return
-      const name =
-        typeof row.name === "string" && row.name.trim()
-          ? row.name.trim()
-          : `Heat sheet ${index + 1}`
-      links.push({ label: name, url })
-    })
-  } else {
-    const url = meet.heatSheetUrl
-    if (typeof url === "string" && isExternalUrl(url)) {
-      links.push({ label: "Heat sheet", url: url.trim() })
-    }
-  }
-
-  const finals = meet.finalsHeatSheetUrls
-  if (Array.isArray(finals)) {
-    finals.forEach((item, index) => {
-      if (typeof item === "string" && isExternalUrl(item)) {
-        links.push({ label: `Finals heat sheet ${index + 1}`, url: item.trim() })
-        return
-      }
-      const row = asRecord(item)
-      if (!row) return
-      const url = typeof row.url === "string" ? row.url.trim() : ""
-      if (!isExternalUrl(url)) return
-      const name =
-        typeof row.name === "string" && row.name.trim()
-          ? row.name.trim()
-          : `Finals heat sheet ${index + 1}`
-      links.push({ label: name, url })
-    })
-  }
-
-  return links
+/** A list of heat sheet links, plain URLs or `{ url, name }`, named "Heat Sheet 1" where they have no name. */
+function heatSheetLinks(value: unknown, base: string): ResourceLink[] {
+  if (!Array.isArray(value)) return []
+  const links = value.flatMap((item) => {
+    const row = typeof item === "string" ? { url: item } : asRecord(item)
+    const url = typeof row?.url === "string" ? row.url.trim() : ""
+    const name = row && "name" in row && typeof row.name === "string" ? row.name.trim() : ""
+    return isExternalUrl(url) ? [{ url, name }] : []
+  })
+  return links.map(({ url, name }, index) => ({
+    label: name || (links.length > 1 ? `${base} ${index + 1}` : base),
+    url,
+  }))
 }
+
+/** The web's Competition card links, with its names and order: Order of Events goes between the two. */
+function competitionLinks(meet: Record<string, unknown>) {
+  const single = (label: string, key: string): ResourceLink[] => {
+    const url = meet[key]
+    return typeof url === "string" && isExternalUrl(url) ? [{ label, url: url.trim() }] : []
+  }
+  return {
+    beforeOrder: single("Meet Packet", "packetUrl"),
+    afterOrder: [
+      ...single("Entries", "entriesSheetUrl"),
+      ...single("Psych Sheet", "psychSheetUrl"),
+      ...(Array.isArray(meet.heatSheetUrls)
+        ? heatSheetLinks(meet.heatSheetUrls, "Heat Sheet")
+        : single("Heat Sheet", "heatSheetUrl")),
+      ...heatSheetLinks(meet.finalsHeatSheetUrls, "Finals Heat Sheet"),
+      ...single("Results", "resultsUrl"),
+      ...single(SWIMPHONE, "swimphoneUrl"),
+      ...single("Live Stream", "liveStreamUrl"),
+    ],
+  }
+}
+
+/** Opens in the browser, as on web; the others are shown in the app. */
+const SWIMPHONE = "SwimPhone"
 
 function resourceIconName(label: string): IconName {
   const value = label.toLowerCase()
   if (value.includes("packet")) return "packet"
   if (value.includes("psych")) return "psych"
   if (value.includes("entries")) return "entries"
-  if (value.includes("result")) return "trophy"
+  if (value.includes("result") || value.includes("swimphone")) return "trophy"
   if (value.includes("live")) return "liveStream"
   if (value.includes("heat")) return "heat"
   if (value.includes("photo")) return "photos"
@@ -196,130 +178,102 @@ function travelIconName(label: string): IconName {
   return "fileText"
 }
 
+/** Roughly the floating header's height: where the page rests before it's first scrolled. */
+const HEADER_ESTIMATE = 100
+
+/** The page's two halves: the meet itself (competition, travel, photos), and how the team is entered or did. */
+type MeetView = "info" | "team"
+
+const VIEWS = [
+  { value: "info", label: "Info" },
+  { value: "team", label: "Team summary" },
+] as const
+
+type StaffSheet = "relays" | "travel" | "settings"
+
 export default function MeetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const c = usePalette()
   const tabBarPad = useTabBarScrollPadding()
+  /** Null until one is picked: the team summary once there are results, else the info. */
+  const [viewChoice, setViewChoice] = useState<MeetView | null>(null)
+  // The team summary's jump rail, shown while its list (the last thing in that view) is on screen.
+  const [jumpRail, setJumpRail] = useState<SummaryRail | null>(null)
+  const [summaryInView, setSummaryInView] = useState(false)
+  const summaryTop = useRef({ sections: 0, team: 0, summary: Number.POSITIVE_INFINITY })
+  const lastScroll = useRef({ y: -HEADER_ESTIMATE, height: Dimensions.get("window").height })
+  const checkSummaryInView = () => {
+    const { y, height } = lastScroll.current
+    const { sections, team, summary } = summaryTop.current
+    const top = sections + team + summary
+    setSummaryInView(y + height * 0.55 > top)
+  }
+  const collapse = useCollapsingHeader({
+    largeTitle: true,
+    onScroll: ({ nativeEvent }) => {
+      lastScroll.current = { y: nativeEvent.contentOffset.y, height: nativeEvent.layoutMeasurement.height }
+      checkSummaryInView()
+      jumpRail?.track(nativeEvent.contentOffset.y)
+    },
+  })
   /** The screen's scroll view, which the roster summary's jump bar scrolls to a section. */
-  const scrollRef = useRef<ElementRef<typeof ScrollView>>(null)
-  const [hotel, setHotel] = useState("")
-  const [packingList, setPackingList] = useState("")
-  const [itinerary, setItinerary] = useState("")
-  const [savingTravel, setSavingTravel] = useState(false)
-  // Points by place, as written ("20, 17, 16"), for individual events and relays.
-  const [scoringIndividual, setScoringIndividual] = useState("")
-  const [scoringRelay, setScoringRelay] = useState("")
-  const [savingScoring, setSavingScoring] = useState(false)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   const [deleting, setDeleting] = useState(false)
-  const [relayEvent, setRelayEvent] = useState("200 Free Relay")
-  const [relayGender, setRelayGender] = useState<"M" | "F" | "X">("M")
-  const [relayTeams, setRelayTeams] = useState<Array<Record<string, unknown>>>(
-    []
-  )
-  const [relayLoading, setRelayLoading] = useState(false)
-  const [savingRelayKey, setSavingRelayKey] = useState<string | null>(null)
+  const [savingSetting, setSavingSetting] = useState(false)
   const [previewLink, setPreviewLink] = useState<ResourceLink | null>(null)
-  // Staff-only forms stay folded until opened, so the roster summary isn't buried under them.
-  const [travelOpen, setTravelOpen] = useState(false)
-  // Rarely used meet settings (unofficial, scoring by gender, points by place) under "More Settings",
-  // folded until opened even when some are set.
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [staffSheet, setStaffSheet] = useState<StaffSheet | null>(null)
+  const [eventOrderOpen, setEventOrderOpen] = useState(false)
+  /** The travel note being read. */
+  const [travelNote, setTravelNote] = useState<{ label: string; html: string } | null>(null)
 
-  const queryClient = useQueryClient()
-  const meetQueryKey = ["meet", id] as const
-
+  const meetActions = useMeetActions()
   const {
     data: meet,
     isPending,
     error,
     refetch,
   } = useQuery({
-    queryKey: meetQueryKey,
+    queryKey: ["meet", id] as const,
     queryFn: () => api.getMeet(id as string),
     enabled: Boolean(id),
   })
-  const load = refetch
-  const [savingUnofficial, setSavingUnofficial] = useState(false)
+  const load = useCallback(() => refetch(), [refetch])
+  const pull = usePullRefresh(load)
+  const pageHeader = <CollapsingTabHeader title={meet?.name ?? ""} header={collapse.header} back={{ fallbackHref: "/meets" }} />
 
-  const viewer = asRecord(meet?.viewer)
+  if (!id || !meet) {
+    return (
+      <Screen style={{ paddingTop: spacing.xs + collapse.progressViewOffset }}>
+        {id && isPending ? (
+          <PageSkeleton icon toggle label="Loading meet" />
+        ) : (
+          <ErrorBlock message={!id ? "Not found" : error instanceof Error ? error.message : "Failed to load meet"} />
+        )}
+        {pageHeader}
+      </Screen>
+    )
+  }
+
+  const viewer = asRecord(meet.viewer)
   const isStaff = Boolean(viewer?.isStaff)
-
-  useEffect(() => {
-    if (!meet) return
-    setHotel(typeof meet.hotel === "string" ? meet.hotel : "")
-    setPackingList(typeof meet.packingList === "string" ? meet.packingList : "")
-    setItinerary(typeof meet.itinerary === "string" ? meet.itinerary : "")
-    const scoring = coerceScoringTable(meet.scoringTable)
-    setScoringIndividual(formatScoringValues(scoring?.individual))
-    setScoringRelay(formatScoringValues(scoring?.relay))
-  }, [meet])
-
-  if (!id) {
-    return (
-      <Screen>
-        <ErrorBlock message="Not found" />
-      </Screen>
-    )
-  }
-
-  if (isPending) {
-    return (
-      <Screen>
-        <LoadingBlock />
-      </Screen>
-    )
-  }
-
-  if (!meet) {
-    return (
-      <Screen>
-        <ErrorBlock
-          message={error instanceof Error ? error.message : "Failed to load meet"}
-        />
-      </Screen>
-    )
-  }
-
   const name = String(meet.name ?? "Meet")
   const startsAt = String(meet.startsAt ?? "")
   const endsAt = meet.endsAt ? String(meet.endsAt) : null
   const timeZone = typeof meet.timeZone === "string" && meet.timeZone ? meet.timeZone : DEFAULT_TIME_ZONE
-  const hasStartTime = Boolean(meet.hasStartTime)
   const location = meet.location ? String(meet.location) : null
   const course = meet.course ? String(meet.course) : null
   const school = meet.school ? String(meet.school) : null
   const unofficial = meet.unofficial === true
-  // Points-by-place buttons: each fills (or, once filled, clears) only its own row.
-  const parsedIndividual = parseScoringValues(scoringIndividual)
-  const doubledIndividual = parsedIndividual?.length ? doubledScoringValues(parsedIndividual) : null
-  const individualIsDefault = scoringTextMatches(scoringIndividual, DEFAULT_INDIVIDUAL_POINTS)
-  const relayIsDoubled = scoringTextMatches(scoringRelay, doubledIndividual)
-  const dateRangeAbsolute = formatMeetDateRange(startsAt, endsAt, timeZone)
-  // Only a single-day meet collapses to "Today" — a multi-day range always stays
+  // Only a single-day meet collapses to "Today": a multi-day range always stays
   // absolute, since a relative label would silently drop the end date.
-  const dateRangeSingleDay = !endsAt || zonedDayKey(startsAt, timeZone) === zonedDayKey(endsAt, timeZone)
-  const dateRangeSegment = (style: { fontSize: number; color: string }) =>
-    dateRangeSingleDay ? (
-      <RelativeDateText
-        value={startsAt}
-        kind="event"
-        timeZone={timeZone}
-        absolute={formatFullDate(startsAt, timeZone)}
-        style={style}
-      />
-    ) : (
-      dateRangeAbsolute
-    )
-  const startTimeSegment = (style: { fontSize: number; color: string }) =>
-    hasStartTime ? <ZonedTimeText startsAt={startsAt} timeZone={timeZone} style={style} /> : null
-  const iconUrl =
-    typeof meet.iconUrl === "string" && isExternalUrl(meet.iconUrl)
-      ? meet.iconUrl.trim()
-      : null
-  const resources = resourceLinksFromMeet(meet)
-  const photoLinks = photoLinksFromMeet(meet)
+  const singleDay = !endsAt || zonedDayKey(startsAt, timeZone) === zonedDayKey(endsAt, timeZone)
+  const metaStyle = { color: c.textSecondary, fontSize: 14 }
+  const iconUrl = typeof meet.iconUrl === "string" && isExternalUrl(meet.iconUrl) ? meet.iconUrl.trim() : null
+  const competition = competitionLinks(meet)
+  const photos = photoLinksFromMeet(meet)
   const highlights = coerceMeetHighlights(meet.highlights)
+  const details = meetHeaderDetails({ location, school, startsAt, endsAt, timeZone, unofficial })
   const rosterSummary = asRecord(meet.rosterSummary)
   const rawRosterEntries: Array<Record<string, unknown>> = Array.isArray(rosterSummary?.entries)
     ? rosterSummary.entries
@@ -334,570 +288,387 @@ export default function MeetDetailScreen() {
         finalTime: markTime(entry.finalTime),
       }))
     : rawRosterEntries
-  const rideSignUpsUrl =
-    typeof meet.rideSignUpsUrl === "string" ? meet.rideSignUpsUrl.trim() : ""
-  const roomsUrl = typeof meet.roomsUrl === "string" ? meet.roomsUrl.trim() : ""
+  const eventOrder = isEventOrder(meet.eventOrder) && meet.eventOrder.sessions.length > 0 ? meet.eventOrder : null
+  const relayCount = Array.isArray(meet.relayLineups) ? meet.relayLineups.length : 0
 
-  const travelFields: Array<[string, unknown]> = [
-    ["Hotel", meet.hotel],
-    ["Packing list", meet.packingList],
-    ["Travel notes", meet.travelNotes],
-    ["Itinerary", meet.itinerary],
-  ]
-  const travelPresent = travelFields.filter(
-    ([, value]) => typeof value === "string" && !isHtmlEmpty(value)
-  )
-  const travelLinks: ResourceLink[] = []
-  if (isExternalUrl(rideSignUpsUrl)) {
-    travelLinks.push({ label: "Ride sign-ups", url: rideSignUpsUrl })
-  }
-  if (isExternalUrl(roomsUrl)) {
-    travelLinks.push({ label: "Rooms", url: roomsUrl })
+  const travelNotes = (
+    [
+      ["Hotel", meet.hotel],
+      ["Packing List", meet.packingList],
+      ["Travel Notes", meet.travelNotes],
+      ["Itinerary", meet.itinerary],
+    ] as Array<[string, unknown]>
+  ).flatMap(([label, html]) => (typeof html === "string" && !isHtmlEmpty(html) ? [{ label, html }] : []))
+  const travelLinks = (
+    [
+      ["Ride Sign-Ups", meet.rideSignUpsUrl],
+      ["Rooms", meet.roomsUrl],
+    ] as Array<[string, unknown]>
+  ).flatMap(([label, url]) => (typeof url === "string" && isExternalUrl(url) ? [{ label, url: url.trim() }] : []))
+
+  function confirmDeleteMeet() {
+    meetActions.confirmDelete(id, {
+      onStart: () => setDeleting(true),
+      onDone: () => router.replace("/meets"),
+      onError: () => setDeleting(false),
+    })
   }
 
-  async function saveTravel() {
+  async function saveSetting(next: { unofficial?: boolean; scoreByGender?: boolean }) {
     if (!id) return
-    setSavingTravel(true)
-    try {
-      await api.updateMeet(id, {
-        hotel: hotel.trim() || null,
-        packingList: packingList.trim() || null,
-        itinerary: itinerary.trim() || null,
-      })
-      await load()
-      Alert.alert("Saved", "Travel info updated.")
-    } catch (err) {
-      Alert.alert(
-        "Could not save travel",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setSavingTravel(false)
-    }
-  }
-
-  async function saveUnofficial(next: { unofficial?: boolean; scoreByGender?: boolean }) {
-    if (!id) return
-    setSavingUnofficial(true)
+    setSavingSetting(true)
     try {
       await api.updateMeet(id, next)
       await load()
     } catch (err) {
-      Alert.alert(
-        "Could not update meet",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
+      Alert.alert("Could not update meet", err instanceof Error ? err.message : "Something went wrong")
     } finally {
-      setSavingUnofficial(false)
+      setSavingSetting(false)
     }
   }
 
-  async function saveScoring() {
-    if (!id) return
-    setSavingScoring(true)
-    try {
-      await api.updateMeet(id, { scoringIndividual, scoringRelay })
-      await load()
-      Alert.alert("Saved", "Points by place updated.")
-    } catch (err) {
-      Alert.alert(
-        "Could not save scoring",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setSavingScoring(false)
-    }
-  }
-
-  async function suggestRelays() {
-    if (!meet) return
-    setRelayLoading(true)
-    try {
-      const data = await api.optimalRelays({
-        meetId: id,
-        relayEvent,
-        course: String(meet.course ?? "SCY"),
-        gender: relayGender === "X" ? "M" : relayGender,
-        relayCount: 3,
-      })
-      const teams = Array.isArray(data.teams)
-        ? (data.teams as Array<Record<string, unknown>>)
-        : Array.isArray(data)
-          ? (data as Array<Record<string, unknown>>)
-          : []
-      setRelayTeams(teams)
-      if (teams.length === 0) {
-        Alert.alert("No relays", "Not enough athletes for this event.")
+  const staffHeader = (
+    <CollapsingTabHeader
+      title={name}
+      header={collapse.header}
+      back={{ fallbackHref: "/meets" }}
+      rightAction={
+        <HeaderMenu
+          label="Meet options"
+          busy={deleting || savingSetting}
+          sections={[
+            {
+              items: [
+                {
+                  label: "Edit details",
+                  symbol: "pencil",
+                  onPress: () => router.push({ pathname: "/meets/edit", params: { id: meet.id } }),
+                },
+                { label: "Edit travel info", symbol: "bed.double", onPress: () => setStaffSheet("travel") },
+                { label: "Points by place", symbol: "list.number", onPress: () => setStaffSheet("settings") },
+              ],
+            },
+            {
+              items: [
+                {
+                  label: "Unofficial meet",
+                  hint: "Times get a *; only 25s can be records",
+                  selected: unofficial,
+                  disabled: savingSetting,
+                  onPress: () => void saveSetting({ unofficial: !unofficial }),
+                },
+                {
+                  label: "Score mixed events by gender",
+                  selected: meet.scoreByGender === true,
+                  disabled: savingSetting,
+                  onPress: () => void saveSetting({ scoreByGender: meet.scoreByGender !== true }),
+                },
+              ],
+            },
+            {
+              items: [
+                {
+                  label: "Move to Trash",
+                  symbol: "trash",
+                  destructive: true,
+                  disabled: deleting,
+                  onPress: confirmDeleteMeet,
+                },
+              ],
+            },
+          ]}
+        />
       }
-    } catch (err) {
-      Alert.alert(
-        "Could not build relays",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setRelayLoading(false)
-    }
-  }
+      rightPrimary={
+        <ToolbarButton
+          icon="stopwatch"
+          label="Relay builder"
+          variant="headerPrimary"
+          onPress={() => setStaffSheet("relays")}
+        />
+      }
+    />
+  )
 
-  async function saveSuggestedRelay(team: Record<string, unknown>, index: number) {
-    if (!id) return
-    const relayKey = String(team.letter ?? String.fromCharCode(65 + index))
-    const legs = Array.isArray(team.legs)
-      ? (team.legs as Array<Record<string, unknown>>)
-      : []
-    const relayLegs = legs
-      .map((leg, legIndex) => ({
-        leg: legIndex + 1,
-        athleteId: String(leg.athleteId ?? "").trim(),
-      }))
-      .filter((leg) => leg.athleteId)
-    if (relayLegs.length !== 4) {
-      Alert.alert("Cannot save relay", "A relay must contain four athletes.")
-      return
-    }
-    setSavingRelayKey(relayKey)
-    try {
-      const totalMs = typeof team.totalMs === "number" ? team.totalMs : null
-      await api.saveRelayTeam(id, {
-        event: relayEvent.trim(),
-        gender: relayGender,
-        relayLetter: relayKey,
-        relayRound: "",
-        ...(totalMs != null ? { seedTime: formatTime(totalMs) } : {}),
-        legs: relayLegs,
-      })
-      await load()
-      Alert.alert("Relay published", `${relayKey} relay was published to the meet roster.`)
-    } catch (err) {
-      Alert.alert(
-        "Could not save relay",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setSavingRelayKey(null)
-    }
-  }
+  const linkRow = (link: ResourceLink) => ({
+    label: link.label,
+    icon: resourceIconName(link.label),
+    count: null as number | null,
+    onPress: () => (link.label === SWIMPHONE ? void Linking.openURL(link.url) : setPreviewLink(link)),
+  })
+  // The web's Competition card, row for row.
+  const competitionRows = [
+    ...competition.beforeOrder.map(linkRow),
+    ...(eventOrder
+      ? [
+          {
+            label: "Order of Events",
+            icon: "eventOrder" as IconName,
+            count: null,
+            onPress: () => setEventOrderOpen(true),
+          },
+        ]
+      : []),
+    ...competition.afterOrder.map(linkRow),
+    ...(relayCount > 0
+      ? [
+          {
+            label: "Relays",
+            icon: "stopwatch" as IconName,
+            count: relayCount,
+            onPress: () => router.push(`/meets/relays/${id}`),
+          },
+        ]
+      : []),
+  ]
+  const hasInfo =
+    competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0
+  const view = viewChoice ?? (highlights || !hasInfo ? "team" : "info")
 
-  function confirmDeleteMeet() {
-    if (!id) return
-    Alert.alert(
-      "Move meet to Trash?",
-      "You can restore it from Trash later.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Meet only (keep swims)",
-          style: "destructive",
-          onPress: () => void deleteMeet(false),
-        },
-        {
-          text: "Meet and swims",
-          style: "destructive",
-          onPress: () => void deleteMeet(true),
-        },
-      ]
-    )
-  }
-
-  async function deleteMeet(deleteSwims: boolean) {
-    if (!id) return
-    setDeleting(true)
-    try {
-      await api.deleteMeet(id, deleteSwims)
-      await queryClient.invalidateQueries()
-      router.replace("/meets")
-    } catch (err) {
-      Alert.alert(
-        "Could not delete meet",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-      setDeleting(false)
-    }
-  }
-
-  const relayLineupCount = Array.isArray(meet?.relayLineups) ? meet.relayLineups.length : 0
+  const rowIcon = (icon: IconName) => <Icon name={icon} size={19} color={c.textSecondary} />
 
   return (
-    <Screen>
-      <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: tabBarPad }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.md,
-            marginBottom: spacing.sm,
-          }}
-        >
-          {iconUrl ? (
-            <Image
-              source={{ uri: iconUrl }}
-              resizeMode="contain"
-              style={{ width: 56, height: 56 }}
-              accessibilityLabel={`${name} icon`}
-            />
-          ) : null}
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Title>{name}</Title>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-              <SubtitleSegments
-                textStyle={{ fontSize: 14, color: c.textSecondary }}
-                segments={[
-                  dateRangeSegment({ fontSize: 14, color: c.textSecondary }),
-                  startTimeSegment({ fontSize: 14, color: c.textSecondary }),
-                  location,
-                  course,
-                  school,
-                  unofficial ? (
-                    <Text style={{ fontSize: 14, color: c.accent, fontWeight: "600" }}>Unofficial</Text>
-                  ) : null,
-                ]}
-              />
-            </View>
+    <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <AnimatedScrollView
+        {...collapse.scrollProps}
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+        refreshControl={<RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />}
+      >
+        <View style={styles.titleRow}>
+          {iconUrl ? <MeetIcon url={iconUrl} size={60} /> : null}
+          <View style={styles.titleCopy}>
+            <PageTitle>{name}</PageTitle>
           </View>
+        </View>
+        <View style={styles.meta}>
+          <MetaLine icon="calendar">
+            {singleDay ? (
+              <RelativeDateText
+                value={startsAt}
+                kind="event"
+                timeZone={timeZone}
+                absolute={formatFullDate(startsAt, timeZone)}
+                style={metaStyle}
+              />
+            ) : (
+              <Text style={metaStyle}>{formatMeetDateRange(startsAt, endsAt, timeZone)}</Text>
+            )}
+            {meet.hasStartTime ? (
+              <>
+                <Text style={metaStyle}> · </Text>
+                <ZonedTimeText startsAt={startsAt} timeZone={timeZone} style={metaStyle} />
+              </>
+            ) : null}
+          </MetaLine>
+          {location || school ? (
+            <MetaLine icon="mapPin">{[location, school].filter(Boolean).join(" · ")}</MetaLine>
+          ) : null}
+          {course || unofficial ? (
+            <MetaLine icon="waves">
+              <Text style={metaStyle}>
+                {course}
+                {course && unofficial ? " · " : null}
+                {unofficial ? <Text style={{ color: c.accent, fontWeight: "600" }}>Unofficial</Text> : null}
+              </Text>
+            </MetaLine>
+          ) : null}
         </View>
 
         {error ? (
           <ErrorBlock message={error instanceof Error ? error.message : "Failed to load meet"} />
         ) : null}
 
-        {highlights ? (
-          <MeetHighlightsCarousel
-            highlights={highlights}
-            meetId={id}
-            meetName={name}
-            details={meetHeaderDetails({ location, school, startsAt, endsAt, timeZone, unofficial })}
-            iconUrl={iconUrl}
-          />
-        ) : null}
+        <View
+          style={styles.sections}
+          onLayout={(e) => {
+            summaryTop.current.sections = e.nativeEvent.layout.y
+            checkSummaryInView()
+          }}
+        >
+          <TextToggle options={VIEWS} value={view} onChange={setViewChoice} />
 
-        <Section title="Details">
-          <MetaRow label="Dates" value={dateRangeSegment({ fontSize: 14, color: c.text })} />
-          {hasStartTime ? (
-            <MetaRow
-              label="Start time"
-              value={startTimeSegment({ fontSize: 14, color: c.text })}
-            />
+          {view === "info" ? (
+            <View style={styles.view}>
+              {competitionRows.length > 0 ? (
+                <View>
+                  <GroupLabel>Competition</GroupLabel>
+                  <Panel>
+                    {competitionRows.map((row, index) => (
+                      <PanelRow
+                        key={`${row.label}-${index}`}
+                        first={index === 0}
+                        left={rowIcon(row.icon)}
+                        title={row.label}
+                        right={row.count != null ? <Text style={metaStyle}>{row.count}</Text> : undefined}
+                        chevron
+                        onPress={row.onPress}
+                      />
+                    ))}
+                  </Panel>
+                </View>
+              ) : null}
+
+              {travelNotes.length > 0 || travelLinks.length > 0 ? (
+                <View>
+                  <GroupLabel>Travel</GroupLabel>
+                  <Panel>
+                    {travelNotes.map((note, index) => (
+                      <PanelRow
+                        key={note.label}
+                        first={index === 0}
+                        left={rowIcon(travelIconName(note.label))}
+                        title={note.label}
+                        subtitle={htmlPreview(note.html)}
+                        subtitleLines={1}
+                        onPress={() => setTravelNote(note)}
+                      />
+                    ))}
+                    {travelLinks.map((link, index) => (
+                      <PanelRow
+                        key={link.label}
+                        first={travelNotes.length === 0 && index === 0}
+                        left={rowIcon(travelIconName(link.label))}
+                        title={link.label}
+                        onPress={() => setPreviewLink(link)}
+                      />
+                    ))}
+                  </Panel>
+                </View>
+              ) : null}
+
+              {photos.length > 0 ? (
+                <View>
+                  <GroupLabel>Photos</GroupLabel>
+                  <Panel>
+                    {photos.map((link, index) => (
+                      <PanelRow
+                        key={link.url}
+                        first={index === 0}
+                        left={rowIcon("photos")}
+                        title={link.label}
+                        onPress={() => setPreviewLink(link)}
+                      />
+                    ))}
+                  </Panel>
+                </View>
+              ) : null}
+              {hasInfo ? null : <EmptyPanel>No resources yet.</EmptyPanel>}
+            </View>
           ) : null}
-          {location ? <MetaRow label="Location" value={location} /> : null}
-          {course ? <MetaRow label="Course" value={course} /> : null}
-          {school ? <MetaRow label="School" value={school} /> : null}
-        </Section>
 
-        {rosterEntries.length > 0 ? (
-          <RosterSummarySection
-            meetId={id}
-            meetName={name}
-            entries={rosterEntries as RosterSummaryEntry[]}
-            eventOrder={isEventOrder(meet.eventOrder) ? meet.eventOrder : null}
-            details={meetHeaderDetails({ location, school, startsAt, endsAt, timeZone, unofficial })}
-            iconUrl={iconUrl}
-            hasHeatSheet={Boolean(
-              asRecord(meet.heatSheetSummary) || asRecord(meet.finalsHeatSheetSummary)
+          {/* Only hidden while the info shows, so its search, filters and place are still there after. */}
+          <View
+            onLayout={(e) => {
+              summaryTop.current.team = e.nativeEvent.layout.y
+              checkSummaryInView()
+            }}
+            style={[styles.view, view !== "team" && styles.hidden]}
+          >
+            {highlights && view === "team" ? (
+              <MeetHighlightsCarousel
+                highlights={highlights}
+                meetId={id}
+                meetName={name}
+                details={details}
+                iconUrl={iconUrl}
+              />
+            ) : null}
+
+            {rosterEntries.length > 0 ? (
+              <View
+                onLayout={(e) => {
+                  summaryTop.current.summary = e.nativeEvent.layout.y
+                  checkSummaryInView()
+                }}
+              >
+                <RosterSummarySection
+                  onJumpRail={setJumpRail}
+                  meetId={id}
+                  meetName={name}
+                  entries={rosterEntries as RosterSummaryEntry[]}
+                  eventOrder={eventOrder}
+                  details={details}
+                  iconUrl={iconUrl}
+                  hasHeatSheet={Boolean(asRecord(meet.heatSheetSummary) || asRecord(meet.finalsHeatSheetSummary))}
+                  viewerAthleteId={viewer?.athleteId ? String(viewer.athleteId) : null}
+                  // Heat & lane can be filled in until the meet is over.
+                  canEdit={
+                    isStaff && !(HEAT_LANE_LOCKS_AFTER_MEET && startsAt && meetHasEnded({ startsAt, endsAt, timeZone }))
+                  }
+                  onHeatLaneSaved={() => void load()}
+                  scrollRef={scrollRef}
+                  scrollInset={{ top: collapse.progressViewOffset, rest: collapse.restOffset }}
+                  athleteTeams={asStringRecord(meet.athleteTeams)}
+                />
+              </View>
+            ) : (
+              <View>
+                <GroupLabel>Entries</GroupLabel>
+                <EmptyPanel>{"No entries yet. They show up here once the meet's entries or heat sheet are in."}</EmptyPanel>
+              </View>
             )}
-            viewerAthleteId={
-              viewer?.athleteId ? String(viewer.athleteId) : null
-            }
-            // Heat & lane can be filled in until the meet is over.
-            canEdit={isStaff && !(HEAT_LANE_LOCKS_AFTER_MEET && startsAt && meetHasEnded({ startsAt, endsAt, timeZone }))}
-            onHeatLaneSaved={() => void load()}
-            scrollRef={scrollRef}
-            athleteTeams={asStringRecord(meet.athleteTeams)}
-          />
-        ) : null}
-
-        {relayLineupCount > 0 ? (
-          <Section title="Relays">
-            <ListRow
-              title={`${relayLineupCount} relay${relayLineupCount === 1 ? "" : "s"}`}
-              subtitle="See every relay lineup for this meet"
-              onPress={() => router.push(`/meets/relays/${id}`)}
-            />
-          </Section>
-        ) : null}
-
-        {resources.length > 0 ? (
-          <Section title="Resources">
-            <View style={{ gap: spacing.sm }}>
-              {resources.map((link) => (
-                <Button
-                  key={`${link.label}-${link.url}`}
-                  icon={<Icon color={c.text} name={resourceIconName(link.label)} size={16} />}
-                  label={link.label}
-                  variant="secondary"
-                  onPress={() => setPreviewLink(link)}
-                />
-              ))}
-            </View>
-          </Section>
-        ) : null}
-
-        {isEventOrder(meet.eventOrder) ? (
-          <EventOrderSection order={meet.eventOrder} />
-        ) : null}
-
-        {photoLinks.length > 0 ? (
-          <Section title="Photos">
-            {photoLinks.map((link) => (
-              <ListRow
-                key={`${link.label}-${link.url}`}
-                left={<Icon color={c.textTertiary} name="photos" size={16} />}
-                title={link.label}
-                subtitle="Open album"
-                onPress={() => setPreviewLink(link)}
-              />
-            ))}
-          </Section>
-        ) : null}
-
-        {isStaff ? (
-          <Section title="Travel (staff)">
-            <ListRow
-              title={travelOpen ? "Hide travel info" : "Edit travel info"}
-              subtitle={
-                travelPresent.length + travelLinks.length > 0
-                  ? [...travelPresent.map(([label]) => label), ...travelLinks.map((link) => link.label)].join(" · ")
-                  : "Nothing added yet"
-              }
-              accessory={<Icon color={c.textTertiary} name={travelOpen ? "chevronDown" : "chevronRight"} size={16} />}
-              onPress={() => setTravelOpen((open) => !open)}
-            />
-            {travelOpen ? (
-            <>
-            <TextField
-              label="Hotel"
-              value={hotel}
-              onChangeText={setHotel}
-              multiline
-              style={{ minHeight: 64, textAlignVertical: "top" }}
-            />
-            <TextField
-              label="Packing list"
-              value={packingList}
-              onChangeText={setPackingList}
-              multiline
-              style={{ minHeight: 64, textAlignVertical: "top" }}
-            />
-            <TextField
-              label="Itinerary"
-              value={itinerary}
-              onChangeText={setItinerary}
-              multiline
-              style={{ minHeight: 64, textAlignVertical: "top" }}
-            />
-            {travelLinks.length > 0 ? (
-              <View style={{ gap: spacing.sm, marginBottom: spacing.sm }}>
-                {travelLinks.map((link) => (
-                  <Button
-                    key={`${link.label}-${link.url}`}
-                    label={link.label}
-                    variant="secondary"
-                    onPress={() => setPreviewLink(link)}
-                  />
-                ))}
-              </View>
-            ) : null}
-            <Button
-              label="Save travel"
-              loading={savingTravel}
-              onPress={() => void saveTravel()}
-            />
-            </>
-            ) : null}
-          </Section>
-        ) : travelPresent.length > 0 || travelLinks.length > 0 ? (
-          <Section title="Travel">
-            {travelPresent.map(([label, value]) => (
-              <View key={label} style={{ marginBottom: spacing.sm }}>
-                <View style={{ alignItems: "center", flexDirection: "row", gap: 6 }}>
-                  <Icon color={c.textTertiary} name={travelIconName(label)} size={16} />
-                  <Body style={{ fontWeight: "700" }}>{label}</Body>
-                </View>
-                <FormattedText html={String(value)} />
-              </View>
-            ))}
-            {travelLinks.length > 0 ? (
-              <View style={{ gap: spacing.sm }}>
-                {travelLinks.map((link) => (
-                  <Button
-                    key={`${link.label}-${link.url}`}
-                    label={link.label}
-                    variant="secondary"
-                    onPress={() => setPreviewLink(link)}
-                  />
-                ))}
-              </View>
-            ) : null}
-          </Section>
-        ) : null}
-
-        {isStaff ? (
-          <Section title="Meet settings (staff)">
-            <ListRow
-              title="More Settings"
-              subtitle={
-                [
-                  unofficial ? "Unofficial" : null,
-                  meet.scoreByGender === true ? "Scored by gender" : null,
-                  coerceScoringTable(meet.scoringTable) ? "Points by place set" : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "Unofficial meet, scoring by gender, points by place"
-              }
-              accessory={<Icon color={c.textTertiary} name={moreOpen ? "chevronDown" : "chevronRight"} size={16} />}
-              onPress={() => setMoreOpen((open) => !open)}
-            />
-            {moreOpen ? (
-            <>
-            <UnofficialMeetSwitch
-              value={unofficial}
-              disabled={savingUnofficial}
-              onChange={(next) => void saveUnofficial({ unofficial: next })}
-            />
-            <UnofficialMeetSwitch
-              label="Score Mixed Events Separately by Gender"
-              info={null}
-              value={meet.scoreByGender === true}
-              disabled={savingUnofficial}
-              onChange={(next) => void saveUnofficial({ scoreByGender: next })}
-            />
-            <Muted style={{ marginBottom: spacing.sm, marginTop: spacing.sm }}>
-              Points by place score finals and timed finals when the results don&apos;t list points.
-            </Muted>
-            <TextField
-              label="Individual points by place"
-              value={scoringIndividual}
-              onChangeText={setScoringIndividual}
-              placeholder={formatScoringValues(DEFAULT_INDIVIDUAL_POINTS)}
-              keyboardType="numbers-and-punctuation"
-            />
-            <TextField
-              label="Relay points by place"
-              value={scoringRelay}
-              onChangeText={setScoringRelay}
-              placeholder={formatScoringValues(doubledIndividual ?? DEFAULT_RELAY_POINTS)}
-              keyboardType="numbers-and-punctuation"
-            />
-            <View style={{ gap: spacing.sm }}>
-              {/* Each button fills only its own row and turns into Clear (for that row) once the
-                  row holds what it fills: the default individual points; double the individual. */}
-              <Button
-                label={individualIsDefault ? "Clear individual points" : "Use default individual points"}
-                variant="secondary"
-                onPress={() =>
-                  setScoringIndividual(individualIsDefault ? "" : formatScoringValues(DEFAULT_INDIVIDUAL_POINTS))
-                }
-              />
-              <Button
-                label={relayIsDoubled ? "Clear relay points" : "Double individual for relays"}
-                variant="secondary"
-                disabled={!relayIsDoubled && !doubledIndividual}
-                onPress={() =>
-                  setScoringRelay(relayIsDoubled || !doubledIndividual ? "" : formatScoringValues(doubledIndividual))
-                }
-              />
-              <Button
-                label="Save scoring"
-                loading={savingScoring}
-                onPress={() => void saveScoring()}
-              />
-            </View>
-            </>
-            ) : null}
-          </Section>
-        ) : null}
-
-        {isStaff ? (
-          <Section title="Relay builder">
-            <Muted style={{ marginBottom: spacing.sm }}>
-              Build optimal lineups from SwimCloud times.
-            </Muted>
-            <TextField
-              label="Relay event"
-              value={relayEvent}
-              onChangeText={setRelayEvent}
-              placeholder="200 Free Relay"
-            />
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                marginBottom: spacing.sm,
-              }}
-            >
-              {(["M", "F", "X"] as const).map((g) => (
-                <Chip
-                  key={g}
-                  label={g === "X" ? "Mixed" : g}
-                  selected={relayGender === g}
-                  onPress={() => setRelayGender(g)}
-                />
-              ))}
-            </View>
-            <Button
-              label="Suggest optimal relays"
-              loading={relayLoading}
-              variant="secondary"
-              onPress={() => void suggestRelays()}
-            />
-            {relayTeams.map((team, index) => {
-              const legs = Array.isArray(team.legs)
-                ? (team.legs as Array<Record<string, unknown>>)
-                : []
-              const totalMs =
-                typeof team.totalMs === "number" ? team.totalMs : null
-              const relayKey = String(
-                team.letter ?? String.fromCharCode(65 + index)
-              )
-              return (
-                <View key={relayKey} style={{ marginBottom: spacing.sm }}>
-                  <ListRow
-                    title={`${relayKey} relay`}
-                    subtitle={[
-                      totalMs != null ? formatTime(totalMs) : null,
-                      legs
-                        .map((leg) => {
-                          const legName = String(leg.name ?? leg.athleteId ?? "")
-                          // An unofficial (intrasquad) leg time is marked "*", before it.
-                          return legName && leg.unofficial === true ? `*${legName}` : legName
-                        })
-                        .filter(Boolean)
-                        .join(" · "),
-                    ]
-                      .filter(Boolean)
-                      .join(" — ")}
-                  />
-                  <Button
-                    disabled={
-                      savingRelayKey !== null && savingRelayKey !== relayKey
-                    }
-                    label={`Publish ${relayKey} relay`}
-                    loading={savingRelayKey === relayKey}
-                    variant="secondary"
-                    onPress={() => void saveSuggestedRelay(team, index)}
-                  />
-                </View>
-              )
-            })}
-          </Section>
-        ) : null}
-
-        {isStaff ? (
-          <View style={{ marginTop: spacing.lg }}>
-            <Button
-              label="Move to Trash"
-              variant="danger"
-              loading={deleting}
-              onPress={confirmDeleteMeet}
-            />
           </View>
-        ) : null}
-      </ScrollView>
+        </View>
+      </AnimatedScrollView>
+      {jumpRail && view === "team" && summaryInView && rosterEntries.length > 0 ? (
+        <JumpRail
+          label={jumpRail.label}
+          items={jumpRail.items}
+          position={jumpRail.position}
+          onJump={jumpRail.onJump}
+        />
+      ) : null}
+      {isStaff ? staffHeader : pageHeader}
+
       <FilePreviewModal
         open={previewLink !== null}
         title={previewLink?.label ?? "File preview"}
         url={previewLink?.url ?? ""}
         onClose={() => setPreviewLink(null)}
       />
+      {eventOrder ? (
+        <EventOrderSheet order={eventOrder} visible={eventOrderOpen} onClose={() => setEventOrderOpen(false)} />
+      ) : null}
+      <SheetPresence open={travelNote !== null}>
+        <BottomSheet visible scroll onClose={() => setTravelNote(null)} title={travelNote?.label}>
+          {travelNote ? <FormattedText html={travelNote.html} /> : null}
+        </BottomSheet>
+      </SheetPresence>
+      <SheetPresence open={isStaff && staffSheet === "relays"}>
+        <RelayBuilderSheet meetId={id} course={course ?? "SCY"} onClose={() => setStaffSheet(null)} onSaved={load} />
+      </SheetPresence>
+      <SheetPresence open={isStaff && staffSheet === "travel"}>
+        <MeetTravelSheet
+          meetId={id}
+          initial={{
+            hotel: typeof meet.hotel === "string" ? meet.hotel : "",
+            packingList: typeof meet.packingList === "string" ? meet.packingList : "",
+            itinerary: typeof meet.itinerary === "string" ? meet.itinerary : "",
+          }}
+          onClose={() => setStaffSheet(null)}
+          onSaved={load}
+        />
+      </SheetPresence>
+      <SheetPresence open={isStaff && staffSheet === "settings"}>
+        <MeetSettingsSheet
+          meetId={id}
+          scoringTable={meet.scoringTable}
+          onClose={() => setStaffSheet(null)}
+          onSaved={load}
+        />
+      </SheetPresence>
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  titleRow: { alignItems: "center", flexDirection: "row", gap: spacing.sm, marginTop: spacing.xs },
+  titleCopy: { flex: 1, minWidth: 0 },
+  meta: { gap: 6, marginTop: spacing.sm },
+  sections: { gap: spacing.lg, marginTop: spacing.lg },
+  view: { gap: spacing.lg },
+  hidden: { display: "none" },
+})

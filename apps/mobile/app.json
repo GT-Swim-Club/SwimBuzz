@@ -7,12 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "swimbuzz",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f2efe4"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.gtswimclub.swimbuzz",
@@ -33,8 +27,6 @@
         "backgroundColor": "#f2efe4"
       },
       "package": "com.gtswimclub.swimbuzz",
-      "edgeToEdgeEnabled": true,
-      "usesCleartextTraffic": true,
       "permissions": [
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE"
@@ -68,6 +60,26 @@
           "photosPermission": "Allow SwimBuzz to choose a photo from your library for your profile picture.",
           "cameraPermission": false,
           "microphonePermission": false
+        }
+      ],
+      "expo-sharing",
+      "expo-web-browser",
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#f2efe4",
+          "imageWidth": 300
         }
       ]
     ],

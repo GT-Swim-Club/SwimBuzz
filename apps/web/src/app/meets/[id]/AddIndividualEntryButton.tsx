@@ -12,8 +12,12 @@ import {
   FieldRow,
   FormError,
   RELAY_GENDER_CHOICES,
+  ROUND_CHOICES,
   SelectField,
   TimeInput,
+  entryRowClass,
+  entryRowEventClass,
+  type RoundChoice,
 } from "@/components/ui/FormFields"
 import { addIndividualSheetEntry, upsertRelayEntry } from "./meet-entries.actions"
 import { INDIVIDUAL_SWIM_EVENTS, RELAY_SWIM_EVENTS } from "@swimbuzz/shared"
@@ -26,8 +30,6 @@ const TYPE_CHOICES = [
   { value: "individual", label: "Individual" },
   { value: "relay", label: "Relay" },
 ] as const
-
-const SEED_HINT = "Leave blank for NT."
 
 export default function AddIndividualEntryButton({
   meetId,
@@ -50,6 +52,7 @@ export default function AddIndividualEntryButton({
   const blank = () => ({
     athleteId: "",
     event: "",
+    round: "" as RoundChoice,
     seedTime: "",
     relayEvent: RELAY_SWIM_EVENTS[0] as string,
     gender: "F" as "F" | "M" | "X",
@@ -78,7 +81,7 @@ export default function AddIndividualEntryButton({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!seedValid) return setError("Enter a seed like 58.32 or 1:02.34, or leave it blank for NT")
+    if (!seedValid) return setError("Enter a seed like 58.32 or 1:02.34, or NT")
 
     if (type === "individual") {
       if (!form.athleteId || !form.event) return setError("Pick a swimmer and an event")
@@ -87,6 +90,7 @@ export default function AddIndividualEntryButton({
           await addIndividualSheetEntry(meetId, {
             athleteId: form.athleteId,
             event: form.event,
+            round: form.round,
             seedTime: seed,
           })
           setOpen(false)
@@ -105,10 +109,10 @@ export default function AddIndividualEntryButton({
         const saved = await upsertRelayEntry(meetId, {
           event: form.relayEvent,
           relayLetter: "A",
-          relayRound: "",
+          relayRound: form.round,
           gender: form.gender,
           legs: form.legs.map((athleteId, i) => ({ leg: i + 1, athleteId })),
-          resultTime: seed === "NT" ? undefined : seed,
+          seedTime: seed,
         })
         // A relay being edited in the relay builder comes back as an error, not a throw.
         if (!saved.ok) {
@@ -176,8 +180,8 @@ export default function AddIndividualEntryButton({
                 placeholder="Search swimmers…"
               />
             </Field>
-            <FieldRow>
-              <Field label="Event" htmlFor="add-entry-event" required>
+            <FieldRow className={entryRowClass}>
+              <Field label="Event" htmlFor="add-entry-event" required className={entryRowEventClass}>
                 <SelectField
                   id="add-entry-event"
                   value={form.event}
@@ -186,10 +190,19 @@ export default function AddIndividualEntryButton({
                   placeholder="Choose…"
                 />
               </Field>
-              <Field label="Seed time" htmlFor="add-entry-seed" hint={SEED_HINT}>
+              <Field label="Round" htmlFor="add-entry-round">
+                <SelectField
+                  id="add-entry-round"
+                  value={form.round}
+                  onChange={(round) => update({ round: round as RoundChoice })}
+                  options={ROUND_CHOICES}
+                />
+              </Field>
+              <Field label="Seed time" htmlFor="add-entry-seed">
                 <TimeInput
                   id="add-entry-seed"
                   placeholder="NT"
+                  allowNT
                   value={form.seedTime}
                   onChange={(seedTime) => update({ seedTime })}
                 />
@@ -198,7 +211,7 @@ export default function AddIndividualEntryButton({
           </>
         ) : (
           <>
-            <FieldRow className="grid-cols-1 sm:grid-cols-2">
+            <FieldRow className="grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
               <Field label="Relay" htmlFor="add-entry-relay">
                 <SelectField
                   id="add-entry-relay"
@@ -207,12 +220,31 @@ export default function AddIndividualEntryButton({
                   options={RELAY_SWIM_EVENTS}
                 />
               </Field>
-              <Field label="Team">
-                <ChoiceToggle
-                  ariaLabel="Team"
+              <Field label="Team" htmlFor="add-entry-team">
+                <SelectField
+                  id="add-entry-team"
                   value={form.gender}
-                  onChange={(gender) => update({ gender })}
+                  onChange={(gender) => update({ gender: gender as "F" | "M" | "X" })}
                   options={RELAY_GENDER_CHOICES}
+                />
+              </Field>
+            </FieldRow>
+            <FieldRow>
+              <Field label="Round" htmlFor="add-entry-relay-round">
+                <SelectField
+                  id="add-entry-relay-round"
+                  value={form.round}
+                  onChange={(round) => update({ round: round as RoundChoice })}
+                  options={ROUND_CHOICES}
+                />
+              </Field>
+              <Field label="Seed time" htmlFor="add-entry-relay-seed">
+                <TimeInput
+                  id="add-entry-relay-seed"
+                  placeholder="NT"
+                  allowNT
+                  value={form.seedTime}
+                  onChange={(seedTime) => update({ seedTime })}
                 />
               </Field>
             </FieldRow>
@@ -239,15 +271,6 @@ export default function AddIndividualEntryButton({
                   </div>
                 ))}
               </div>
-            </Field>
-            <Field label="Seed time" htmlFor="add-entry-relay-seed" hint={SEED_HINT}>
-              <TimeInput
-                id="add-entry-relay-seed"
-                placeholder="NT"
-                value={form.seedTime}
-                onChange={(seedTime) => update({ seedTime })}
-                className="sm:!w-1/2"
-              />
             </Field>
           </>
         )}

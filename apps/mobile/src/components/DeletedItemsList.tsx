@@ -1,28 +1,29 @@
-import { useState } from "react"
+import { useCallback, type ReactNode } from "react"
 import { Alert, RefreshControl, Text, View } from "react-native"
 import { formatFullDate, recoveryCountdown } from "@swimbuzz/shared"
 import type { DeletedItem } from "@swimbuzz/api"
 import {
-  ActionSheet,
   EmptyState,
-  FlatList,
-  IconButton,
-  ListRow,
-  ListRowSkeleton,
   usePalette,
   useToast,
-  type ActionSheetItem,
 } from "@swimbuzz/ui"
-import { spacing } from "@swimbuzz/tokens"
+import { HeaderMenu } from "./HeaderMenu"
 import { Icon } from "./Icon"
+import { PanelSkeleton } from "./ListSkeletons"
+import { PanelRow } from "./Panel"
 import { RelativeDateText } from "./RelativeDateText"
+import { SwipeRow } from "./SwipeRow"
+import { usePullRefresh } from "../lib/use-pull-refresh"
 import { useDeletedItems } from "../lib/use-deleted-items"
+import { AnimatedFlatList, type CollapsingHeader } from "./CollapsingTabHeader"
 
 export function DeletedItemsList({
   kind,
   tabBarPad,
   query = "",
   sort,
+  collapse,
+  header,
 }: {
   kind: "practice" | "meet"
   tabBarPad: number
@@ -30,11 +31,17 @@ export function DeletedItemsList({
   query?: string
   /** By the item's date; omitted keeps the server's order (most recently deleted first). */
   sort?: "date-desc" | "date-asc"
+  /** On a tab home screen: scroll under (and hide/show) its floating header. */
+  collapse?: CollapsingHeader
+  /** Rows above the list that scroll with it (e.g. the meets Trash's back row). */
+  header?: ReactNode
 }) {
   const c = usePalette()
   const { showToast } = useToast()
-  const { items: allItems, error, isPending, isFetching, busyId, restore, purge, refetch } =
+  const { items: allItems, error, isPending, busyId, restore, purge, refetch } =
     useDeletedItems(kind, true)
+  const load = useCallback(async () => refetch(), [refetch])
+  const pull = usePullRefresh(load)
   const qLower = query.trim().toLowerCase()
   const filtered = qLower ? allItems.filter((item) => item.name.toLowerCase().includes(qLower)) : allItems
   const items = sort
@@ -42,7 +49,6 @@ export function DeletedItemsList({
         sort === "date-asc" ? a.startsAt.localeCompare(b.startsAt) : b.startsAt.localeCompare(a.startsAt)
       )
     : filtered
-  const [sheetItem, setSheetItem] = useState<DeletedItem | null>(null)
 
   async function handleRestore(item: DeletedItem) {
     try {
@@ -75,56 +81,31 @@ export function DeletedItemsList({
     )
   }
 
-  const sheetGroups: ActionSheetItem[][] = sheetItem
-    ? [
-        [
-          {
-            key: "restore",
-            label: "Restore",
-            icon: <Icon name="rotateCcw" size={18} color={c.text} />,
-            disabled: !sheetItem.canRestore,
-            busy: busyId === sheetItem.id,
-            onPress: () => {
-              const item = sheetItem
-              setSheetItem(null)
-              void handleRestore(item)
-            },
-          },
-        ],
-        [
-          {
-            key: "delete",
-            label: "Delete Permanently",
-            icon: <Icon name="trash" size={18} color={c.error} />,
-            destructive: true,
-            busy: busyId === sheetItem.id,
-            onPress: () => {
-              const item = sheetItem
-              setSheetItem(null)
-              confirmPermanentDelete(item)
-            },
-          },
-        ],
-      ]
-    : []
-
   if (isPending) {
     return (
-      <View style={{ gap: spacing.sm }}>
-        {[...Array(5)].map((_, i) => (
-          <ListRowSkeleton key={i} />
-        ))}
+      <View style={{ paddingTop: collapse?.progressViewOffset ?? 0 }}>
+        {header}
+        <PanelSkeleton rows={5} trailing />
       </View>
     )
   }
 
   return (
     <>
-      <FlatList
+      <AnimatedFlatList
+        {...collapse?.scrollProps}
         data={items}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ paddingBottom: tabBarPad }}
-        refreshControl={<RefreshControl refreshing={isFetching} onRefresh={refetch} />}
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
+        ListHeaderComponent={header ? <>{header}</> : undefined}
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse?.paddingTop ?? 0 }}
+        refreshControl={
+          <RefreshControl
+            {...pull}
+            progressViewOffset={collapse?.progressViewOffset}
+          />
+        }
         ListEmptyComponent={
           <EmptyState
             title={
@@ -137,48 +118,83 @@ export function DeletedItemsList({
             body={error instanceof Error ? error.message : undefined}
           />
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const countdown = recoveryCountdown(item.purgeAfter)
           const toneColor =
             countdown.tone === "expired" ? c.error : countdown.tone === "warning" ? c.warningText : c.textSecondary
           return (
-            <ListRow
-              title={item.name}
-              left={
-                <Icon
-                  color={c.textTertiary}
-                  name={item.kind === "practice" ? "fileText" : "trophy"}
-                  size={20}
-                />
+            <SwipeRow
+              actions={
+                busyId === item.id
+                  ? []
+                  : [
+                      ...(item.canRestore
+                        ? [{ label: "Restore", icon: "rotateCcw" as const, onPress: () => void handleRestore(item) }]
+                        : []),
+                      {
+                        label: "Delete",
+                        icon: "trash" as const,
+                        destructive: true,
+                        onPress: () => confirmPermanentDelete(item),
+                      },
+                    ]
               }
-              subtitleSegments={[
-                <RelativeDateText
-                  value={item.startsAt}
-                  kind="event"
-                  timeZone={item.timeZone}
-                  absolute={formatFullDate(item.startsAt, item.timeZone)}
-                  style={{ fontSize: 13, color: c.textSecondary }}
-                />,
-                <Text style={{ fontSize: 13, fontWeight: "600", color: toneColor }}>{countdown.label}</Text>,
-              ]}
-              right={
-                <IconButton
-                  label={item.canRestore ? "Restore" : "Expired"}
-                  accessibilityLabel={`Restore ${item.name}`}
-                  disabled={busyId === item.id || !item.canRestore}
-                  onPress={() => void handleRestore(item)}
-                />
-              }
-              onPress={() => setSheetItem(item)}
-            />
+            >
+              <PanelRow
+                edge={{ first: index === 0, last: index === items.length - 1 }}
+                title={item.name}
+                titleLines={2}
+                left={
+                  <Icon
+                    color={c.textTertiary}
+                    name={item.kind === "practice" ? "fileText" : "trophy"}
+                    size={20}
+                  />
+                }
+                subtitleSegments={[
+                  <RelativeDateText
+                    value={item.startsAt}
+                    kind="event"
+                    timeZone={item.timeZone}
+                    absolute={formatFullDate(item.startsAt, item.timeZone)}
+                    style={{ fontSize: 13, color: c.textSecondary }}
+                  />,
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: toneColor }}>{countdown.label}</Text>,
+                ]}
+                right={
+                  <HeaderMenu
+                    variant="default"
+                    label={`${item.name} options`}
+                    busy={busyId === item.id}
+                    sections={[
+                      {
+                        items: [
+                          {
+                            label: item.canRestore ? "Restore" : "Expired",
+                            symbol: "arrow.uturn.backward",
+                            disabled: busyId === item.id || !item.canRestore,
+                            onPress: () => void handleRestore(item),
+                          },
+                        ],
+                      },
+                      {
+                        items: [
+                          {
+                            label: "Delete permanently",
+                            symbol: "trash",
+                            destructive: true,
+                            disabled: busyId === item.id,
+                            onPress: () => confirmPermanentDelete(item),
+                          },
+                        ],
+                      },
+                    ]}
+                  />
+                }
+              />
+            </SwipeRow>
           )
         }}
-      />
-      <ActionSheet
-        visible={!!sheetItem}
-        onClose={() => setSheetItem(null)}
-        title={sheetItem?.name}
-        groups={sheetGroups}
       />
     </>
   )

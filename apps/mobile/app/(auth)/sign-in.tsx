@@ -15,7 +15,8 @@ import Constants from "expo-constants"
 import { Redirect, useRouter } from "expo-router"
 import * as Google from "expo-auth-session/providers/google"
 import * as WebBrowser from "expo-web-browser"
-import Svg, { Path } from "react-native-svg"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from "react-native-svg"
 import { Button, Screen, ScrollView, usePalette } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { useAuth } from "../../src/lib/auth"
@@ -54,7 +55,10 @@ export default function SignInScreen() {
   const router = useRouter()
   const c = usePalette()
   const { colorScheme } = useThemePreference()
+  const insets = useSafeAreaInsets()
   const styles = useMemo(() => makeStyles(c), [c])
+  // Same gold as the header's SwimBuzz wordmark.
+  const brandColor = colorScheme === "dark" ? c.primaryHover : c.primaryActive
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   // Athletes: email -> code (signs in directly). Coaches & Exec: email -> code -> google
@@ -128,19 +132,33 @@ export default function SignInScreen() {
 
   return (
     <Screen style={styles.screen}>
+      <SignInGlows color={c.primary} glowColor={c.primaryHover} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingTop: insets.top + spacing.lg,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.header}>
-            <Text style={styles.title}>Sign in</Text>
-            <Text style={styles.subtitle}>
-              to access GTSC's team management
+          {/* Hero and form centered together. The spacers take the slack and shrink away when
+              the keyboard takes the room. */}
+          <View style={styles.spacerTop} />
+          <View style={styles.hero}>
+            <Image
+              accessibilityIgnoresInvertColors
+              source={require("../../assets/swimbuzz-logo.png")}
+              style={styles.heroLogo}
+            />
+            <Text accessibilityRole="header" style={[styles.brandName, { color: brandColor }]}>
+              SwimBuzz
             </Text>
           </View>
 
@@ -189,6 +207,8 @@ export default function SignInScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="email"
+                // Keyboard up as soon as the screen opens, so there's nothing to tap first.
+                autoFocus
                 keyboardType="email-address"
                 keyboardAppearance={colorScheme}
                 placeholder="gburdell3@gatech.edu"
@@ -218,6 +238,7 @@ export default function SignInScreen() {
               <TextInput
                 keyboardType="number-pad"
                 keyboardAppearance={colorScheme}
+                autoFocus
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
                 placeholder="000000"
@@ -258,7 +279,7 @@ export default function SignInScreen() {
               </View>
             </View>
           ) : (
-            <>
+            <View style={styles.form}>
               <Text style={styles.hint}>
                 Email verified as <Text style={styles.hintEmphasis}>{email}</Text>.
                 Now continue with your @gtswimclub.com Google account.
@@ -288,6 +309,7 @@ export default function SignInScreen() {
                 </Text>
               ) : null}
               <Pressable
+                style={styles.startOver}
                 onPress={() => {
                   setStep("email")
                   setCode("")
@@ -296,13 +318,47 @@ export default function SignInScreen() {
               >
                 <Text style={styles.link}>← Start over</Text>
               </Pressable>
-            </>
+            </View>
           )}
+          <View style={styles.spacerBottom} />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
   )
 }
+
+/** Soft gold glows behind the form, like web's sign-in: a wide one off the top, a small one in the bottom right. */
+function SignInGlows({ color, glowColor }: { color: string; glowColor: string }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width={560} height={320} style={glowStyles.top}>
+        <Defs>
+          <RadialGradient id="signInGlowTop" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor={color} stopOpacity={0.2} />
+            <Stop offset="0.55" stopColor={color} stopOpacity={0.08} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#signInGlowTop)" />
+      </Svg>
+      <Svg width={340} height={340} style={glowStyles.bottom}>
+        <Defs>
+          <RadialGradient id="signInGlowBottom" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor={glowColor} stopOpacity={0.18} />
+            <Stop offset="0.55" stopColor={glowColor} stopOpacity={0.07} />
+            <Stop offset="1" stopColor={glowColor} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#signInGlowBottom)" />
+      </Svg>
+    </View>
+  )
+}
+
+const glowStyles = StyleSheet.create({
+  top: { left: "50%", marginLeft: -280, position: "absolute", top: -150 },
+  bottom: { bottom: -110, position: "absolute", right: -110 },
+})
 
 function GoogleMark() {
   return (
@@ -443,22 +499,18 @@ function withAlpha(hex: string, alpha: number) {
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    screen: { paddingHorizontal: spacing.md, paddingTop: spacing.lg },
+    screen: { overflow: "hidden", paddingHorizontal: spacing.md },
     flex: { flex: 1 },
-    content: { flexGrow: 1, paddingBottom: spacing.xl },
-    header: { alignItems: "center", marginBottom: spacing.md },
-    title: {
-      color: c.text,
-      fontSize: 24,
-      fontWeight: "600",
-      letterSpacing: -0.3,
-      textAlign: "center",
-    },
-    subtitle: {
-      color: c.textSecondary,
-      fontSize: 14,
-      lineHeight: 20,
-      marginTop: spacing.sm,
+    content: { flexGrow: 1 },
+    spacerTop: { flexGrow: 1 },
+    spacerBottom: { flexGrow: 1 },
+    hero: { alignItems: "center", marginBottom: spacing.xl },
+    heroLogo: { borderRadius: 16, height: 72, width: 72 },
+    brandName: {
+      fontSize: 28,
+      fontWeight: "700",
+      letterSpacing: -0.4,
+      marginTop: spacing.md,
       textAlign: "center",
     },
     toggleLabel: {
@@ -505,6 +557,8 @@ function makeStyles(c: ColorPalette) {
       marginTop: spacing.xs,
     },
     link: { color: c.textTertiary, fontSize: 12 },
+    // Same space under the Google button as the code step leaves above its links.
+    startOver: { alignSelf: "flex-start", marginTop: spacing.xs },
     footnote: {
       color: c.textTertiary,
       fontSize: 12,

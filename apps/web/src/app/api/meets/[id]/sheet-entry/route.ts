@@ -8,7 +8,8 @@ import {
   isValidSignupEntryTime,
   normalizeSignupEntryTime,
   resolveSignupEventOptions,
-  updateManualIndividualSheetEntry } from "@/lib/meet/meet-signup"
+  updateManualIndividualSheetEntry,
+  type ManualEntryRound } from "@/lib/meet/meet-signup"
 import { isSheetSummary } from "@/lib/meet/meet-sheet-summary"
 import { normalizeEventName } from "@/lib/swim/swim-parse"
 import { Prisma } from "@prisma/client"
@@ -22,6 +23,7 @@ function parseBody(body: unknown): {
   event: string
   newEvent?: string
   seedTime?: string
+  round?: ManualEntryRound
 } | null {
   if (!body || typeof body !== "object") return null
   const raw = body as Record<string, unknown>
@@ -32,7 +34,8 @@ function parseBody(body: unknown): {
     raw.newEvent != null ? String(raw.newEvent).trim() || undefined : undefined
   const seedTime =
     raw.seedTime != null ? String(raw.seedTime).trim() || undefined : undefined
-  return { athleteId, event, newEvent, seedTime }
+  const round = raw.round === "P" || raw.round === "F" || raw.round === "" ? raw.round : undefined
+  return { athleteId, event, newEvent, seedTime, round }
 }
 
 export async function POST(
@@ -142,6 +145,7 @@ export async function POST(
       event: body.event,
       gender: athlete.gender === "F" ? "F" : athlete.gender === "M" ? "M" : null,
       seedTime: seedNormalized,
+      round: body.round,
       eventOptions}
   )
 
@@ -219,6 +223,7 @@ export async function PATCH(
       event: body.event,
       newEvent: nextEvent,
       seedTime: seedNormalized,
+      round: body.round,
       athleteName: `${athlete.lastName}, ${athlete.firstName}`,
       gender: athlete.gender === "F" ? "F" : athlete.gender === "M" ? "M" : null,
       eventOptions}

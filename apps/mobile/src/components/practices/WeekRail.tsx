@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native"
+import type { ViewInstance } from "react-native"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native"
 import type { PracticeSummary } from "@swimbuzz/shared"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { usePalette } from "@swimbuzz/ui"
 import type { PracticeCardLabel } from "../../lib/view-preferences"
 import { addUtcDays, todayUtcKey, utcDayKey } from "../../lib/practice-calendar"
+import type { MenuSection } from "../HeaderMenu"
 import { Icon } from "../Icon"
 import { EmptyDayRow, PracticeRailRow, RailPanel, type RowSelection } from "./PracticeRail"
 
@@ -33,10 +35,53 @@ export function monthTitle(monthStart: Date) {
   return { primary: MONTH_NAMES[monthStart.getUTCMonth()], secondary: String(monthStart.getUTCFullYear()) }
 }
 
-/** Days shown in the week rail: all seven, or Mon–Thu only. */
-export function weekDays(weekStart: Date, monThuOnly: boolean) {
-  return Array.from({ length: 7 }, (_, i) => addUtcDays(weekStart, i)).filter(
-    (date) => !monThuOnly || (date.getUTCDay() >= 1 && date.getUTCDay() <= 4)
+/** The seven days shown in the week rail. */
+export function weekDays(weekStart: Date) {
+  return Array.from({ length: 7 }, (_, i) => addUtcDays(weekStart, i))
+}
+
+/**
+ * Horizontal swipes on the week rail or month grid: left goes forward, right goes back. Only a
+ * clearly sideways drag counts, so vertical scrolling and row taps are left alone.
+ */
+export function SwipeArea({
+  onPrev,
+  onNext,
+  onSwipeEnd,
+  children,
+  style,
+}: {
+  onPrev: () => void
+  onNext: () => void
+  /** After every captured swipe: taking the touch cancels the page's own scroll mid-drag,
+   * which can leave it pulled past its end, so the page uses this to settle it back. */
+  onSwipeEnd?: () => void
+  children: ReactNode
+  style?: StyleProp<ViewStyle>
+}) {
+  const handlers = useRef({ onPrev, onNext, onSwipeEnd })
+  handlers.current = { onPrev, onNext, onSwipeEnd }
+  const responder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: (_, g) => {
+        // Distance decides; speed only counts for a short flick the same way, so a long swipe
+        // that wobbles back at the end doesn't go the wrong way.
+        const left = g.dx <= -50 || (g.dx < 0 && g.vx <= -0.5)
+        const right = g.dx >= 50 || (g.dx > 0 && g.vx >= 0.5)
+        if (left) handlers.current.onNext()
+        else if (right) handlers.current.onPrev()
+        handlers.current.onSwipeEnd?.()
+      },
+      onPanResponderTerminate: () => handlers.current.onSwipeEnd?.(),
+    })
+  ).current
+  return (
+    <View style={style} {...responder.panHandlers}>
+      {children}
+    </View>
   )
 }
 
@@ -52,7 +97,8 @@ export function RailHeader({
   nextLabel,
 }: {
   title: { primary: string; secondary: string }
-  onTitlePress?: () => void
+  /** Gets the title's bottom edge on screen, to open something under it. */
+  onTitlePress?: (bottom: number) => void
   onPrev: () => void
   onNext: () => void
   onToday: () => void
@@ -62,6 +108,7 @@ export function RailHeader({
 }) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
+  const titleRef = useRef<ViewInstance>(null)
   const heading = (
     <Text numberOfLines={1} style={styles.title}>
       <Text style={styles.titlePrimary}>{title.primary}</Text>{" "}
@@ -74,11 +121,12 @@ export function RailHeader({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${title.primary} ${title.secondary}, change month`}
-          onPress={onTitlePress}
+          ref={titleRef}
+          onPress={() => titleRef.current?.measureInWindow((_x, y, _w, height) => onTitlePress(y + height))}
           style={({ pressed }) => [styles.titleButton, pressed && styles.pressed]}
         >
           {heading}
-          <Icon name="chevronDown" size={16} color={c.textSecondary} />
+          <Icon name="chevronDown" size={16} color={c.textTertiary} />
         </Pressable>
       ) : (
         <View style={styles.titleButton}>{heading}</View>
@@ -91,7 +139,7 @@ export function RailHeader({
           onPress={onPrev}
           style={({ pressed }) => [styles.navButton, pressed && styles.pressed]}
         >
-          <Icon name="chevronLeft" size={16} color={c.textSecondary} />
+          <Icon name="chevronLeft" size={20} color={c.textSecondary} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -113,7 +161,7 @@ export function RailHeader({
           onPress={onNext}
           style={({ pressed }) => [styles.navButton, pressed && styles.pressed]}
         >
-          <Icon name="chevronRight" size={16} color={c.textSecondary} />
+          <Icon name="chevronRight" size={20} color={c.textSecondary} />
         </Pressable>
       </View>
     </View>
@@ -122,31 +170,41 @@ export function RailHeader({
 
 type RailRowProps = {
   byDay: Map<string, PracticeSummary[]>
-  monThuOnly: boolean
   activeTags: string[]
   cardLabel: PracticeCardLabel
   showDraft: boolean
   selectionFor: (id: string) => RowSelection
   onOpenPractice: (id: string) => void
+  menuFor: (practice: PracticeSummary) => MenuSection[]
 }
 
 function WeekRows({ weekStart, ...props }: RailRowProps & { weekStart: Date }) {
   const today = todayUtcKey()
   return (
-    <RailPanel>
-      {weekDays(weekStart, props.monThuOnly).map((date) => {
+    <RailPanel fill>
+      {weekDays(weekStart).map((date, dayIndex) => {
         const key = utcDayKey(date)
         const dayPractices = props.byDay.get(key) ?? []
         const weekday = WEEKDAY_NAMES[date.getUTCDay()]
         const isToday = key === today
         if (dayPractices.length === 0) {
           return (
-            <EmptyDayRow key={key} weekday={weekday} dateNumber={date.getUTCDate()} isToday={isToday} />
+            <EmptyDayRow
+              key={key}
+              weekday={weekday}
+              dateNumber={date.getUTCDate()}
+              isToday={isToday}
+              first={dayIndex === 0}
+              stretch
+            />
           )
         }
-        return dayPractices.map((practice) => (
+        return dayPractices.map((practice, index) => (
           <PracticeRailRow
             key={practice.id}
+            first={dayIndex === 0 && index === 0}
+            showDate={index === 0}
+            stretch
             practice={practice}
             dateTop={weekday}
             dateNumber={date.getUTCDate()}
@@ -156,6 +214,7 @@ function WeekRows({ weekStart, ...props }: RailRowProps & { weekStart: Date }) {
             showDraft={props.showDraft}
             selection={props.selectionFor(practice.id)}
             onOpen={() => props.onOpenPractice(practice.id)}
+            menu={props.menuFor(practice)}
           />
         ))
       })}
@@ -219,7 +278,7 @@ export function WeekRail({ weekStart, ...props }: RailRowProps & { weekStart: Da
           <WeekRows weekStart={leavingStart} {...props} />
         </Animated.View>
       ) : null}
-      <Animated.View style={{ transform: [{ translateX: slide }] }}>
+      <Animated.View style={[railStyles.fill, { transform: [{ translateX: slide }] }]}>
         <WeekRows weekStart={shownStart} {...props} />
       </Animated.View>
     </View>
@@ -227,8 +286,10 @@ export function WeekRail({ weekStart, ...props }: RailRowProps & { weekStart: Da
 }
 
 const railStyles = StyleSheet.create({
-  viewport: { overflow: "hidden" },
-  leaving: { left: 0, position: "absolute", right: 0 },
+  // The week fills the screen down to the tab bar; its rows share the height.
+  viewport: { flexGrow: 1, overflow: "hidden" },
+  fill: { flexGrow: 1 },
+  leaving: { bottom: 0, left: 0, position: "absolute", right: 0, top: 0 },
 })
 
 function makeStyles(c: ColorPalette) {
@@ -238,40 +299,37 @@ function makeStyles(c: ColorPalette) {
       flexDirection: "row",
       gap: spacing.xs,
       justifyContent: "space-between",
-      marginBottom: spacing.xs,
+      marginBottom: spacing.sm,
     },
     titleButton: {
       alignItems: "center",
       borderRadius: radii.md,
       flexDirection: "row",
       flexShrink: 1,
-      gap: 2,
+      gap: 4,
       marginHorizontal: -spacing.xs,
       paddingHorizontal: spacing.xs,
       paddingVertical: 4,
     },
-    title: { flexShrink: 1, fontSize: 19 },
+    title: { flexShrink: 1, fontSize: 20, letterSpacing: -0.3 },
     titlePrimary: { color: c.text, fontWeight: "700" },
-    titleSecondary: { color: c.textSecondary, fontWeight: "400" },
-    nav: { alignItems: "center", flexDirection: "row", gap: 6 },
+    titleSecondary: { color: c.textTertiary, fontWeight: "500" },
+    nav: { alignItems: "center", flexDirection: "row", gap: 2 },
+    // Plain chevrons: no border, just the shared hover wash when pressed.
     navButton: {
       alignItems: "center",
-      backgroundColor: c.bgContainer,
-      borderColor: c.borderSecondary,
-      borderRadius: radii.md,
-      borderWidth: 1,
+      borderRadius: 16,
       height: 32,
       justifyContent: "center",
       width: 32,
     },
     todayButton: {
-      backgroundColor: c.bgContainer,
       borderColor: c.borderSecondary,
-      borderRadius: radii.md,
+      borderRadius: 999,
       borderWidth: 1,
-      height: 32,
+      height: 28,
       justifyContent: "center",
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: 12,
     },
     todayCurrent: { backgroundColor: c.primaryBg, borderColor: c.primary },
     todayText: { color: c.textSecondary, fontSize: 13, fontWeight: "600" },
