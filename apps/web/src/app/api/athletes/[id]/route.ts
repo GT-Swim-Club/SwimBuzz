@@ -15,6 +15,7 @@ import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { redactAthleteForViewer } from "@/lib/athlete/athlete-privacy"
 import { clearanceSummary, clearanceSummarySelect } from "@/lib/athlete/athlete-clearance"
 import { loadRelaySplits } from "@/lib/meet/relay-splits"
+import { CcsIdError, resolveCcsIdUpdate } from "@/lib/athlete/ccs-id"
 import { AthleteYearError, applyYearEdits } from "@/lib/athlete/athlete-year"
 
 export async function GET(
@@ -141,6 +142,15 @@ export async function PATCH(
     )
     if (!resolved.ok) return resolved.response
     Object.assign(data, resolved.profiles)
+  }
+
+  if ("ccsId" in body) {
+    try {
+      data.ccsId = await resolveCcsIdUpdate(body.ccsId, id)
+    } catch (err) {
+      if (!(err instanceof CcsIdError)) throw err
+      return NextResponse.json({ error: err.message }, { status: 400 })
+    }
   }
 
   // Academic year per season: { "2025-2026": "3" }; a blank or null value clears that season.

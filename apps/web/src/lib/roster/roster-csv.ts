@@ -1,5 +1,6 @@
 import { normalizePreferredName, parseFirstNameWithPreferredName, parseRosterName } from "@/lib/athlete/athlete-match"
 import { normalizeGatechEmail } from "@/lib/auth/gatech-email"
+import { normalizeCcsId } from "@swimbuzz/shared"
 import { MAX_SWIMCLOUD_IDS, parseSwimCloudProfileList } from "@/lib/swim/swimcloud-id"
 
 export type ParsedRosterCsvRow = {
@@ -7,6 +8,8 @@ export type ParsedRosterCsvRow = {
   firstName: string
   lastName: string
   gtid?: string
+  /** College Club Swimming ID, 5 digits. */
+  ccsId?: string
   dob?: Date
   year?: string
   email?: string
@@ -36,6 +39,7 @@ function resolveHeaderField(header: string): string | undefined {
   const compact = h.replace(/\s/g, "")
 
   if (h.includes("gtid") || h.includes("student id")) return "gtid"
+  if (/\bccs\b/.test(h) || compact === "ccsid" || h.includes("college club swimming")) return "ccsId"
   if (h.includes("dob") || h.includes("date of birth") || h.includes("birthday")) return "dob"
   if (h.includes("academic year") || h.includes("class year") || (h.includes("year") && !h.includes("season"))) return "year"
   if (
@@ -393,6 +397,8 @@ export function parseRosterRecords(rawRecords: string[][]): RosterCsvParseResult
     const emailRaw = cell(cells, headers, "email").trim()
     const email = normalizeGatechEmail(emailRaw) ?? undefined
     const gtid = cell(cells, headers, "gtid") || undefined
+    const ccsIdRaw = cell(cells, headers, "ccsId").trim()
+    const ccsId = normalizeCcsId(ccsIdRaw)
     const dob = parseDob(cell(cells, headers, "dob"))
     const year = cell(cells, headers, "year") || undefined
 
@@ -418,6 +424,10 @@ export function parseRosterRecords(rawRecords: string[][]): RosterCsvParseResult
       })
     }
 
+    if (ccsIdRaw && !ccsId) {
+      errors.push({ row: rowNumber, message: `CCS ID "${ccsIdRaw}" isn't 5 digits; not imported` })
+    }
+
     rows.push({
       rowNumber,
       firstName,
@@ -425,6 +435,7 @@ export function parseRosterRecords(rawRecords: string[][]): RosterCsvParseResult
       gender,
       ...(email ? { email } : emailRaw ? { invalidEmail: emailRaw } : {}),
       ...(gtid ? { gtid } : {}),
+      ...(ccsId ? { ccsId } : {}),
       ...(dob ? { dob } : {}),
       ...(year ? { year } : {}),
       ...(swimCloudIds.length > 0

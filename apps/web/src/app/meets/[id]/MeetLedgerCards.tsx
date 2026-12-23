@@ -18,6 +18,7 @@ import ImportMeetResourcesButton from "./ImportMeetResourcesButton"
 import EventOrderButton from "./EventOrderButton"
 import AddTravelInfoButton from "./AddTravelInfoButton"
 import ImportSignupsButton from "./ImportSignupsButton"
+import ExportHytekEntriesButton from "./ExportHytekEntriesButton"
 import ImportMeetRosterButton from "./ImportMeetRosterButton"
 import { SHOW_ROSTER_EVENT } from "./MeetSheetSummarySection"
 import TravelInfoButtons, { type TravelInfoItem } from "./TravelInfoButtons"
@@ -142,10 +143,13 @@ export function MeetCompetitionCard({
 
 export function MeetSignupCard({
   meetId,
+  canExportEntries,
   importedSignups,
   rosterCount,
 }: {
   meetId: string
+  /** Offer the Hy-Tek entries file; off once results are in. */
+  canExportEntries: boolean
   /** Responses in the last sign-up import, or null if none yet. */
   importedSignups: number | null
   /** Athletes on the imported final roster, or null if none yet. */
@@ -197,6 +201,12 @@ export function MeetSignupCard({
           )
         }
       />
+      {canExportEntries ? (
+        <ExportHytekEntriesButton
+          meetId={meetId}
+          trigger={(open) => <LedgerRow icon="file" label="Export Hy-Tek Entries" onClick={open} />}
+        />
+      ) : null}
     </LedgerCard>
   )
 }

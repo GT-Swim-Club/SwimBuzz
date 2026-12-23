@@ -28,6 +28,7 @@ export type RosterImportAthlete = {
   seasons: string[]
   swimCloudIds: number[]
   gtid: string | null
+  ccsId: string | null
   dob: Date | null
   year: string | null
   /** Academic year per season (legacy `year` folded in until the backfill runs). */
@@ -42,6 +43,7 @@ export type RosterImportInput = {
   email?: string
   preferredName?: string | null
   gtid?: string | null
+  ccsId?: string | null
   dob?: Date | null
   year?: string | null
   /** Main profile first. */
@@ -68,6 +70,7 @@ export async function loadRosterImportContext(): Promise<RosterImportContext> {
       seasons: true,
       swimCloudIds: true,
       gtid: true,
+      ccsId: true,
       dob: true,
       year: true,
       yearBySeason: true,
@@ -85,6 +88,7 @@ export async function loadRosterImportContext(): Promise<RosterImportContext> {
     seasons: athlete.seasons,
     swimCloudIds: athlete.swimCloudIds,
     gtid: athlete.gtid,
+    ccsId: athlete.ccsId,
     dob: athlete.dob,
     year: athlete.year,
     yearBySeason: effectiveYearBySeason(athlete),
@@ -159,6 +163,7 @@ const athleteSelect = {
   seasons: true,
   swimCloudIds: true,
   gtid: true,
+  ccsId: true,
   dob: true,
   year: true,
   yearBySeason: true,
@@ -175,6 +180,7 @@ function toRosterAthlete(updated: {
   seasons: string[]
   swimCloudIds: number[]
   gtid: string | null
+  ccsId: string | null
   dob: Date | null
   year: string | null
   yearBySeason: unknown
@@ -190,6 +196,7 @@ function toRosterAthlete(updated: {
     seasons: updated.seasons,
     swimCloudIds: updated.swimCloudIds,
     gtid: updated.gtid ?? null,
+    ccsId: updated.ccsId ?? null,
     dob: updated.dob ?? null,
     year: updated.year ?? null,
     yearBySeason: effectiveYearBySeason(updated),
@@ -281,6 +288,7 @@ export async function mergeImportAthlete(
       // leaves an existing preferred name alone.
       ...(input.preferredName ? { preferredName: input.preferredName } : {}),
       ...(input.gtid != null ? { gtid: input.gtid } : {}),
+      ...(input.ccsId ? { ccsId: input.ccsId } : {}),
       ...(input.dob != null ? { dob: input.dob } : {}),
       ...athleteYearData(years, seasons),
       ...importedSwimCloudProfiles(input, athlete),
@@ -329,6 +337,7 @@ export async function createImportAthlete(
         gender: input.gender,
         seasons: [season],
         ...(input.gtid != null ? { gtid: input.gtid } : {}),
+        ...(input.ccsId ? { ccsId: input.ccsId } : {}),
         ...(input.dob != null ? { dob: input.dob } : {}),
         ...importYearData(input, season),
         ...importedSwimCloudProfiles(input),
@@ -369,6 +378,7 @@ export async function createImportAthlete(
       gender: input.gender,
       seasons: [season],
       ...(input.gtid != null ? { gtid: input.gtid } : {}),
+      ...(input.ccsId ? { ccsId: input.ccsId } : {}),
       ...(input.dob != null ? { dob: input.dob } : {}),
       ...importYearData(input, season),
       ...importedSwimCloudProfiles(input),
@@ -476,6 +486,7 @@ export async function runRosterImport(
       gender: row.gender === "F" ? Gender.F : Gender.M,
       ...(row.email ? { email: row.email } : {}),
       ...(row.gtid ? { gtid: row.gtid } : {}),
+      ...(row.ccsId ? { ccsId: row.ccsId } : {}),
       ...(row.dob && !Number.isNaN(row.dob.getTime()) ? { dob: row.dob } : {}),
       ...(row.year ? { year: row.year } : {}),
       ...(row.preferredName ? { preferredName: row.preferredName } : {}),
@@ -489,6 +500,17 @@ export async function runRosterImport(
       return !owner || owner.id === existing?.id
     })
     const label = `${row.lastName}, ${row.firstName}`
+    // CCS IDs are unique: keep the rest of the row when another athlete already has this one.
+    const ccsOwner = input.ccsId
+      ? context.roster.find((a) => a.ccsId === input.ccsId && a.id !== existing?.id)
+      : undefined
+    if (ccsOwner) {
+      errors.push({
+        row: row.rowNumber,
+        message: `${label}: CCS ID ${input.ccsId} already belongs to ${ccsOwner.lastName}, ${ccsOwner.firstName}`,
+      })
+      delete input.ccsId
+    }
 
     try {
       if (existing) {

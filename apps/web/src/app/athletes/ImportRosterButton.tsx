@@ -353,7 +353,7 @@ function RosterColumnsHint() {
           Full Name (First &amp; Last Name), Gender, @gatech.edu Email (for athletes not yet on the roster)
         </dd>
         <dt className="font-medium text-foreground">Recommended</dt>
-        <dd className="text-foreground-secondary">Preferred Name, GTID, DOB, Year, SwimCloud URL</dd>
+        <dd className="text-foreground-secondary">Preferred Name, GTID, CCS ID, DOB, Year, SwimCloud URL</dd>
       </dl>
     </div>
   )

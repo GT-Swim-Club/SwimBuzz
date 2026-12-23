@@ -37,7 +37,7 @@ export async function readRosterExportScope(
   }
 }
 
-/** The athletes in `scope`, by last then first name. Email and GTID are only read for staff. */
+/** The athletes in `scope`, by last then first name. Email, GTID and CCS ID are only read for staff. */
 export async function loadRosterExportAthletes(scope: RosterExportScope) {
   const rows = await prisma.athlete.findMany({
     where: scope.season ? { seasons: { has: scope.season } } : undefined,
@@ -53,6 +53,7 @@ export async function loadRosterExportAthletes(scope: RosterExportScope) {
       swimCloudIds: true,
       timesSyncedAt: true,
       gtid: scope.staff,
+      ccsId: scope.staff,
       user: { select: { email: scope.staff } },
       clearance: { select: clearanceSummarySelect },
     },
@@ -63,6 +64,7 @@ export async function loadRosterExportAthletes(scope: RosterExportScope) {
     .map((a) => ({
       ...a,
       gtid: scope.staff ? (a.gtid ?? null) : null,
+      ccsId: scope.staff ? (a.ccsId ?? null) : null,
       email: scope.staff ? (a.user?.email ?? null) : null,
       clearance: clearanceSummary(a.clearance),
     }))

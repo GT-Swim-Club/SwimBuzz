@@ -14,6 +14,7 @@ import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { removeAthleteSeasons } from "@/lib/athlete/athlete-seasons"
 import { applyYearEdits } from "@/lib/athlete/athlete-year"
 import { isPlaceholderEmail } from "@/lib/auth/gatech-email"
+import { resolveCcsIdUpdate } from "@/lib/athlete/ccs-id"
 
 export type UpdateAthleteInput = {
   firstName?: string
@@ -24,6 +25,8 @@ export type UpdateAthleteInput = {
   preferredName?: string | null
   gender?: "M" | "F"
   gtid?: string | null
+  /** College Club Swimming ID, 5 digits; blank or null clears it. */
+  ccsId?: string | null
   /** "YYYY-MM-DD". */
   dob?: string | null
   /** Academic year per season they're on; blank or null clears that season. */
@@ -95,6 +98,8 @@ export async function updateAthlete(athleteId: string, input: UpdateAthleteInput
     }
     data.gtid = gtid
   }
+
+  if (input.ccsId !== undefined) data.ccsId = await resolveCcsIdUpdate(input.ccsId, athleteId)
 
   if (input.dob !== undefined) {
     const dob = input.dob?.trim() || null

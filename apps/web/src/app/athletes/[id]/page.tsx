@@ -248,6 +248,7 @@ export default async function AthletePage({ params }: { params: Promise<{ id: st
                   preferredName={athlete.preferredName}
                   gender={athlete.gender}
                   gtid={athlete.gtid}
+                  ccsId={athlete.ccsId}
                   dob={athlete.dob ? zonedDayKey(athlete.dob, DEFAULT_TIME_ZONE) : null}
                   seasons={athlete.seasons}
                   yearBySeason={yearBySeason}

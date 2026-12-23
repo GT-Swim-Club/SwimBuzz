@@ -543,6 +543,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
   const signupCard = showSignupCard ? (
     <MeetSignupCard
       meetId={meet.id}
+      canExportEntries={!hasImportedResults}
       importedSignups={
         isSignupRelayPreferences(meet.signupRelayPreferences)
           ? meet.signupRelayPreferences.athletes.length

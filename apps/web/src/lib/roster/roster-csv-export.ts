@@ -22,7 +22,7 @@ function isoDate(date: Date | null): string {
 
 /**
  * The roster as CSV: a row per athlete with First Name, Last Name, Preferred Name, Gender, Year
- * and Age; staff also get Email, GTID, DOB, SwimCloud ID, Physical and Concussion Test. Headers and values are the ones Import roster reads, so the file re-imports as is
+ * and Age; staff also get Email, GTID, CCS ID, DOB, SwimCloud ID, Physical and Concussion Test. Headers and values are the ones Import roster reads, so the file re-imports as is
  * (Age and the status columns are ignored there). UTF-8 with a BOM so Excel keeps "Ríos".
  */
 export function buildRosterCsv(athletes: RosterExportAthlete[], opts: { season: string | null; staff: boolean }): string {
@@ -34,7 +34,7 @@ export function buildRosterCsv(athletes: RosterExportAthlete[], opts: { season: 
     "Year",
     "Age",
     ...(opts.staff
-      ? ["Email", "GTID", "DOB", "SwimCloud ID", "Physical", "Concussion Test"]
+      ? ["Email", "GTID", "CCS ID", "DOB", "SwimCloud ID", "Physical", "Concussion Test"]
       : []),
   ]
 
@@ -50,6 +50,7 @@ export function buildRosterCsv(athletes: RosterExportAthlete[], opts: { season: 
       ? [
           a.email && !isPlaceholderEmail(a.email) ? a.email : "",
           a.gtid,
+          a.ccsId,
           isoDate(a.dob),
           // Several profiles share one cell, space-separated, main profile first.
           a.swimCloudIds.join(" "),

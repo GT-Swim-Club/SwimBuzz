@@ -10,6 +10,7 @@ import ImportRosterButton from "./ImportRosterButton"
 import SyncTimesButton from "./SyncTimesButton"
 import AddAthleteButton from "./AddAthleteButton"
 import ClearanceImportItems from "./ClearanceImportItems"
+import ImportCcsIdsButton from "./ImportCcsIdsButton"
 
 function MenuRow({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
   return (
@@ -27,7 +28,7 @@ function MenuRow({ icon, label, onClick }: { icon: ReactNode; label: string; onC
 
 const ICON_CLASS = "h-[18px] w-[18px] shrink-0"
 
-/** Coach "+" menu on the roster: import the roster, times, physicals or concussion tests, or add an athlete. */
+/** Coach "+" menu on the roster: import the roster, times, CCS IDs, physicals or concussion tests, or add an athlete. */
 export default function RosterAddMenu({ season }: { season: string }) {
   const [open, setOpen] = useState(false)
   const menu = useMenuPresence(open)
@@ -65,6 +66,12 @@ export default function RosterAddMenu({ season }: { season: string }) {
         <SyncTimesButton
           trigger={(openDialog) => (
             <MenuRow icon={<AppIcon name="stopwatch" className={ICON_CLASS} />} label="Import times" onClick={choose(openDialog)} />
+          )}
+        />
+        <ImportCcsIdsButton
+          season={season}
+          trigger={(openDialog) => (
+            <MenuRow icon={<LedgerIcon name="clipboardCheck" className={ICON_CLASS} />} label="Import CCS IDs" onClick={choose(openDialog)} />
           )}
         />
         <ClearanceImportItems

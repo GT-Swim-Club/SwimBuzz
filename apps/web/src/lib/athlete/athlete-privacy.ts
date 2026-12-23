@@ -8,7 +8,7 @@ export function canSeeAthletePrivate(viewer: Viewer, athlete: { userId: string }
 }
 
 /**
- * Blank out email, GTID, and DOB for viewers who may not see them.
+ * Blank out email, GTID, CCS ID, and DOB for viewers who may not see them.
  * Fields are nulled rather than dropped so the response shape stays the same for both clients
  * (mobile still finds its own athlete by email, which it keeps).
  */
@@ -16,6 +16,7 @@ export function redactAthleteForViewer<
   T extends {
     userId: string
     gtid?: string | null
+    ccsId?: string | null
     dob?: Date | null
     user?: { email?: string | null } | null
   },
@@ -24,6 +25,7 @@ export function redactAthleteForViewer<
   return {
     ...athlete,
     ...("gtid" in athlete ? { gtid: null } : {}),
+    ...("ccsId" in athlete ? { ccsId: null } : {}),
     ...("dob" in athlete ? { dob: null } : {}),
     user: athlete.user ? { ...athlete.user, email: null } : athlete.user,
   }

@@ -80,6 +80,8 @@ export type AthleteSummary = {
   userId?: string | null
   /** Georgia Tech ID — staff, or the athlete themself; null otherwise. */
   gtid?: string | null
+  /** College Club Swimming ID, 5 digits — staff, or the athlete themself; null otherwise. */
+  ccsId?: string | null
   /** Physical & concussion test completion (status icons beside the name) — for staff, or the athlete themself. */
   clearance?: AthleteClearanceSummary
   user: {

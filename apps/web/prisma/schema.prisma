@@ -126,6 +126,8 @@ model Athlete {
   /// Main profile first. SwimCloud sometimes splits one swimmer across profiles (max 5); times sync pulls from all.
   swimCloudIds Int[]   @default([])
   gtid         String?
+  /// College Club Swimming ID: exactly 5 digits, kept as text so leading zeros survive.
+  ccsId        String?  @unique
   dob          DateTime?
   /// Legacy single academic year. Kept in step with the newest season's entry in yearBySeason so
   /// older app builds still read something; new code reads yearBySeason (athleteYearForSeason).
