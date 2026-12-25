@@ -1,7 +1,7 @@
 import { dismissTimesImportRequestNotifications } from "@/lib/notifications/notifications"
 import { Prisma, ScraperJobStatus, ScraperJobType } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { assignSwimOccurrences } from "@/lib/swim/swim-dedup"
+import { assignSwimOccurrences, withoutTwiceListedSwims } from "@/lib/swim/swim-dedup"
 import {
   numberRelaySplits,
   redateRelaySplits,
@@ -43,10 +43,12 @@ export function asTimesApplyContext(ctx: unknown): TimesApplyContext | null {
 /**
  * Insert scraped SwimCloud times, skipping swims already recorded, so saving the
  * same times twice (streamed, then again at finalize) adds nothing the second time.
+ * A race SwimCloud lists under two names of one meet is saved once.
  */
 export async function saveSwimCloudTimes(
-  swims: ReturnType<typeof swimsFromSwimCloudTimes>
+  scrapedSwims: ReturnType<typeof swimsFromSwimCloudTimes>
 ): Promise<number> {
+  const swims = withoutTwiceListedSwims(scrapedSwims)
   // assignSwimOccurrences keeps order but drops relayMeetDays, which re-dating needs.
   const withOccurrences = assignSwimOccurrences(swims).map((swim, i) => ({
     ...swim,

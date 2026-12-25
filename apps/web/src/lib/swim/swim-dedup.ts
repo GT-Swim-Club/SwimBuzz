@@ -1,5 +1,6 @@
 import type { Course, Prisma, PrismaClient } from "@prisma/client"
 import { utcDayKey, zonedDayKey } from "@swimbuzz/shared"
+import { isRelaySplitSwimTag } from "@/lib/meet/relay-results"
 import { normalizeEventName, parseMeetDate } from "@/lib/swim/swim-parse"
 
 export type SwimInsert = {
@@ -101,6 +102,30 @@ export function assignSwimOccurrences(swims: SwimInsert[]): SwimInsertWithOccurr
     const occurrence = nextOccurrence.get(key) ?? 0
     nextOccurrence.set(key, occurrence + 1)
     return { ...normalized, occurrence }
+  })
+}
+
+/**
+ * Drop races one source lists under two meets: SwimCloud can hold the same meet twice under
+ * different names ("Junior Olympic SC Winter" / "PC QSS Winter Junior Olympics"). Nobody swims the
+ * same event in the same time at two meets in a day, so the first listing is kept. Tags are ignored,
+ * since the two listings may flag the race differently, but relay splits and flat swims stay apart.
+ * Repeats within one meet (prelim and final at the same time) are separate swims and stay.
+ */
+export function withoutTwiceListedSwims<T extends SwimInsert>(swims: T[]): T[] {
+  const kept = new Map<string, number>()
+  const seenAtMeet = new Map<string, number>()
+
+  return swims.filter((swim) => {
+    const normalized = normalizeSwimForInsert(swim)
+    const kind = isRelaySplitSwimTag(normalized.tags) ? "split" : "flat"
+    const race = swimDedupKey({ ...normalized, tags: kind })
+    const atMeet = `${race}\0${normalized.meet}`
+    const count = (seenAtMeet.get(atMeet) ?? 0) + 1
+    seenAtMeet.set(atMeet, count)
+    if (count <= (kept.get(race) ?? 0)) return false
+    kept.set(race, count)
+    return true
   })
 }
 
