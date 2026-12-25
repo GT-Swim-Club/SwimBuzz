@@ -9,6 +9,7 @@ import {
   rosterNameFirstLast,
   rosterNamePreferred,
   rosterSummaryPngColumns,
+  withoutEmptyPlaceColumn,
   type MeetHeaderDetails,
   type StatCounter,
   type RosterSummaryPdfRequest,
@@ -165,7 +166,7 @@ function CaptureSection({ section, teamWidth }: { section: RosterSummaryPdfSecti
         {section.sub ? <CaptureRound round={section.sub} /> : null}
       </div>
       <ul className="border-t border-border-subtle px-4">
-        {section.rows.map((row, i) => (
+        {withoutEmptyPlaceColumn(section).rows.map((row, i) => (
           <CaptureRow
             key={i}
             row={row}

@@ -874,6 +874,14 @@ function summaryRowView(
   }
 }
 
+/** Whether a row shows a place or seed rank after its time (under a heat, seed ranks are left out). */
+function showsPlace(entry: SummaryEntry, allEntries: SummaryEntry[] | undefined, inHeat = false): boolean {
+  if (entry.rosterOnly) return false
+  const res = rowRoundResult(entry, allEntries)
+  if (res.time || res.status) return res.place != null
+  return !inHeat && Boolean(res.seed) && displaySeedRank(entry) != null
+}
+
 /** Medley relay legs in swim order. */
 const MEDLEY_STROKES = ["BK", "BR", "FL", "FR"]
 
@@ -1005,6 +1013,7 @@ function SummaryEntryRow({
   eventNumberOptions,
   eventView = false,
   inHeat = false,
+  placeless = false,
   athleteId,
   mine = false,
   onHeatLaneSaving,
@@ -1034,6 +1043,8 @@ function SummaryEntryRow({
   eventView?: boolean
   /** Listed under its heat: leads with the lane, and leaves out the heat and seed rank. */
   inHeat?: boolean
+  /** No row in the card has a place or seed rank, so there's no column for one. */
+  placeless?: boolean
   /** The athlete whose section the row sits in (by-athlete view). */
   athleteId?: string
   /** The viewer's own row (by event), tinted so they can find it. */
@@ -1353,7 +1364,11 @@ function SummaryEntryRow({
           name: rosterNameFirstLast(rosterNamePreferred(leg.name)),
           split: leg.split,
         }))}
-        result={inHeat && result.kind === "seed" ? { ...result, placeless: true } : result}
+        result={
+          result.kind !== "none" && (placeless || (inHeat && result.kind === "seed"))
+            ? { ...result, placeless: true }
+            : result
+        }
         detail={detail}
         trailing={removeButton}
         onEdit={editor ? () => setEditOpen(true) : undefined}
@@ -2681,7 +2696,12 @@ export default function MeetSheetSummarySection({
                 </div>
               ) : viewByEvent ? (
                 <div className="flex flex-col gap-4">
-                  {sortedEventGroups.map((group) => (
+                  {sortedEventGroups.map((group) => {
+                    const rowGroups = eventRowGroups(group.entries)
+                    const placeless = !rowGroups.some(({ label, entries }) =>
+                      entries.some((entry) => showsPlace(entry, displayEntries, label != null))
+                    )
+                    return (
                     <div
                       key={group.key}
                       id={jumpIds.get(group.key)}
@@ -2696,7 +2716,7 @@ export default function MeetSheetSummarySection({
                         ) : null}
                         <span>{group.title}</span>
                       </div>
-                      {eventRowGroups(group.entries).map(({ label, entries }) => (
+                      {rowGroups.map(({ label, entries }) => (
                         <div key={label ?? "all"} className="border-t border-border-subtle">
                           {label ? (
                             <h4 className="pb-1 pt-2.5 text-xs font-medium text-foreground-tertiary" style={summaryHeaderInset}>
@@ -2710,6 +2730,7 @@ export default function MeetSheetSummarySection({
                                 entry={entry}
                                 eventView
                                 inHeat={label != null}
+                                placeless={placeless}
                                 mine={isMine(entry)}
                                 {...rowProps}
                               />
@@ -2718,7 +2739,8 @@ export default function MeetSheetSummarySection({
                         </div>
                       ))}
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : (
                 <div className="flex flex-col gap-3">
@@ -2744,6 +2766,7 @@ export default function MeetSheetSummarySection({
                                 key={`mine-${entryRowKey(entry, i, athleteGenders)}`}
                                 entry={entry}
                                 athleteId={viewerAthleteId ?? undefined}
+                                placeless={!filteredMyEntries.some((e) => showsPlace(e, displayEntries))}
                                 {...rowProps}
                               />
                             ))}
@@ -2756,6 +2779,7 @@ export default function MeetSheetSummarySection({
                     const events = [...athleteGroup.entries].sort(compareMyEntries)
                     const athleteData = athletes.find((a) => a.id === athleteGroup.athleteId)
                     const attending = isAttendingOnly(events)
+                    const placeless = !events.some((entry) => showsPlace(entry, displayEntries))
                     return (
                       <div
                         key={athleteGroup.athleteId}
@@ -2777,6 +2801,7 @@ export default function MeetSheetSummarySection({
                                 key={`${athleteGroup.athleteId}-${entryRowKey(entry, i, athleteGenders)}`}
                                 entry={entry}
                                 athleteId={athleteGroup.athleteId}
+                                placeless={placeless}
                                 {...rowProps}
                               />
                             ))}

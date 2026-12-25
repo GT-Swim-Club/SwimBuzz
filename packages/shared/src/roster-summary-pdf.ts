@@ -26,11 +26,11 @@ export type RosterSummaryPdfResult =
       /** No place column: the time runs to the row's edge (the place leads the row instead). */
       placeless?: boolean
     }
-  | { kind: "seed"; seed: string; seedRank?: number }
+  | { kind: "seed"; seed: string; seedRank?: number; placeless?: boolean }
   /** Plain right-aligned text (roster list: "4 events · Women"). */
   /** `strong` sets it like a time (bold, full ink) — a top scorer's points. */
   | { kind: "text"; text: string; strong?: boolean }
-  | { kind: "none" }
+  | { kind: "none"; placeless?: boolean }
 
 /** One of an athlete's new Nationals cuts, a line under their name: "100 Free  -0.37  51.02  51.39" (the cut last). */
 export type RosterSummaryPdfCut = { event: string; time: string; cut: string; delta: string }
@@ -101,6 +101,21 @@ export type RosterSummaryPdfSection = {
   /** An icon in the title's badge in place of an event number (a highlights export's sections). */
   icon?: IconName
   rows: RosterSummaryPdfRow[]
+}
+
+/** The section without its place column when none of its rows has a place or seed rank to put there. */
+export function withoutEmptyPlaceColumn(section: RosterSummaryPdfSection): RosterSummaryPdfSection {
+  const hasPlace = section.rows.some(
+    ({ result }) =>
+      (result?.kind === "done" && result.place != null) || (result?.kind === "seed" && result.seedRank != null)
+  )
+  if (hasPlace) return section
+  return {
+    ...section,
+    rows: section.rows.map((row) =>
+      row.result && row.result.kind !== "text" ? { ...row, result: { ...row.result, placeless: true } } : row
+    ),
+  }
 }
 
 export type RosterSummaryPdfRequest = {

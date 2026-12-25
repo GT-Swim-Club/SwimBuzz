@@ -18,6 +18,7 @@ import {
   rosterSummaryExportSections,
   rosterSummaryTeamHighlightSections,
   rosterSummaryPdfLabel,
+  withoutEmptyPlaceColumn,
   type IconName,
   type RosterSummaryHighlights,
   type RosterSummaryTeamHighlights,
@@ -379,7 +380,16 @@ export function parseRosterSummaryPdfRequest(body: unknown): RosterSummaryPdfReq
     if (rowCount > ROSTER_SUMMARY_PDF_LIMITS.rows) return null
     const rows = s.rows.map(parseRow).filter((row): row is RosterSummaryPdfRow => row != null)
     if (rows.length === 0) continue
-    sections.push({ title, team: text(s.team), teamTone: coerceTeamPillTone(s.teamTone), sub: text(s.sub), eventNumber: positiveInt(s.eventNumber), rows })
+    sections.push(
+      withoutEmptyPlaceColumn({
+        title,
+        team: text(s.team),
+        teamTone: coerceTeamPillTone(s.teamTone),
+        sub: text(s.sub),
+        eventNumber: positiveInt(s.eventNumber),
+        rows,
+      })
+    )
   }
   const order = b.orderOfEvents && typeof b.orderOfEvents === "object" ? (b.orderOfEvents as Record<string, unknown>) : null
   const highlights = parseHighlights(b.highlights)
@@ -509,6 +519,9 @@ function layoutRosterSummaryPdf(input: RosterSummaryPdfInput, scale: number): js
   // Footer sits in the bottom margin, clear of the last row.
   const footerTop = pageHeight - px(20)
   const contentBottom = pageHeight - M.margin
+  /** The place column's width: none where the section has no places, so the time runs to the edge. */
+  const placeWidthOf = (result: RosterSummaryPdfResult) =>
+    result.kind !== "text" && result.placeless ? 0 : M.placeWidth
   /** Where the result block starts — or the column edge when the row has none. */
   const resultLeft = (row: RosterSummaryPdfRow) => (row.result ? right - resultWidth(row.result) - M.rightGap : right)
   /**
@@ -517,7 +530,7 @@ function layoutRosterSummaryPdf(input: RosterSummaryPdfInput, scale: number): js
    * Measures without disturbing the current font, since callers measure around it.
    */
   function resultWidth(result: RosterSummaryPdfResult): number {
-    if (result.kind !== "text") return rightWidth
+    if (result.kind !== "text") return rightWidth - M.placeWidth + placeWidthOf(result)
     const font = doc.getFont()
     const size = doc.getFontSize()
     doc.setFont("helvetica", "normal")
@@ -553,7 +566,10 @@ function layoutRosterSummaryPdf(input: RosterSummaryPdfInput, scale: number): js
    */
   function textRight(row: RosterSummaryPdfRow, fullResult = false): number {
     const heatLane = heatLaneWidth(row)
-    const left = fullResult && row.result ? right - rightWidth - M.rightGap : resultLeft(row)
+    const left =
+      fullResult && row.result
+        ? right - rightWidth + M.placeWidth - placeWidthOf(row.result) - M.rightGap
+        : resultLeft(row)
     return left - (heatLane > 0 ? heatLane + M.heatLaneGap : 0) - (row.team ? teamColumnWidth() : 0)
   }
 
@@ -728,7 +744,6 @@ function layoutRosterSummaryPdf(input: RosterSummaryPdfInput, scale: number): js
    */
   function secondLineTextRight(row: RosterSummaryPdfRow): number {
     if (row.startTime || !row.resultNote || !row.result) return textRight(row)
-    const placeless = row.result.kind === "done" && row.result.placeless
     const font = doc.getFont()
     const size = doc.getFontSize()
     doc.setFont("helvetica", "normal")
@@ -736,7 +751,7 @@ function layoutRosterSummaryPdf(input: RosterSummaryPdfInput, scale: number): js
     const noteWidth = doc.getTextWidth(pdfText(row.resultNote))
     doc.setFont(font.fontName, font.fontStyle)
     doc.setFontSize(size)
-    return right - pointsWidth - (placeless ? 0 : M.placeWidth) - noteWidth
+    return right - pointsWidth - placeWidthOf(row.result) - noteWidth
   }
 
   /**
@@ -978,7 +993,7 @@ function layoutRosterSummaryPdf(input: RosterSummaryPdfInput, scale: number): js
     note?: { text: string; timeBaseline: number; noteBaseline: number }
   ) {
     // Without a place column the time runs to the edge (or the points column).
-    const placeWidth = result.kind === "done" && result.placeless ? 0 : M.placeWidth
+    const placeWidth = placeWidthOf(result)
     const placeRight = right - pointsWidth
     const deltaRight = placeRight - placeWidth - M.timeWidth
     const timeRight = placeRight - placeWidth
