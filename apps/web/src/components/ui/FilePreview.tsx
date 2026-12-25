@@ -236,6 +236,12 @@ function getMostVisiblePage(container: HTMLElement, pageElements: Array<HTMLDivE
   return currentPage
 }
 
+// The header's height (h-14), and how it slides away or back for full screen (matching its
+// `duration-250 ease-in-out`), so the document moves in step with it.
+const HEADER_HEIGHT = 56
+const FULL_SCREEN_MS = 250
+const FULL_SCREEN_EASING = "cubic-bezier(0.4, 0, 0.2, 1)"
+
 type ZoomAnchor = {
   pageIndex: number
   // Where the zoom is centered (the pointer, or the viewport's center), relative to the viewport.
@@ -371,6 +377,11 @@ export function FilePreviewDialog({
   // Full screen on a phone: a tap on the document hides the header so the file fills the screen,
   // as phone PDF viewers do; another tap brings it back.
   const [fullScreen, setFullScreen] = useState(false)
+  // In full screen, and until the header has slid back in, it lies over the document instead of
+  // taking up room above it.
+  const [headerOverlaid, setHeaderOverlaid] = useState(false)
+  const contentSlideRef = useRef<Animation | null>(null)
+  const headerDockTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tapRef = useRef<{ x: number; y: number; at: number } | null>(null)
   const lastTouchAtRef = useRef(0)
   const printFrameRef = useRef<HTMLIFrameElement | null>(null)
@@ -406,6 +417,7 @@ export function FilePreviewDialog({
       setManualZoomPercent(null)
       setPdfFailed(false)
       setFullScreen(false)
+      setHeaderOverlaid(false)
     }
   }
 
@@ -439,19 +451,46 @@ export function FilePreviewDialog({
 
   useEscapeToClose(open, onClose)
 
-  // The header (h-14) leaves or comes back above the document: lay that out at once, then scroll
-  // by its height so the page being read stays where it was on screen instead of jumping.
+  // The header slides away or back over the document (a CSS transition), whose scroll makes up for
+  // the header's room so the page being read stays put. At the top there's nothing to scroll, so
+  // the document slides along with the header instead.
   const toggleFullScreen = () => {
-    const next = !fullScreen
-    flushSync(() => setFullScreen(next))
     const container = scrollContainerRef.current
-    if (container) container.scrollTop += next ? -56 : 56
+    const content = container?.firstElementChild
+    if (!container || !content) return
+    const next = !fullScreen
+    const wasDocked = !headerOverlaid
+    clearTimeout(headerDockTimeoutRef.current)
+    // Measured mid-slide too, so a second tap carries on from where things are.
+    const topBefore = content.getBoundingClientRect().top
+    contentSlideRef.current?.cancel()
+    flushSync(() => {
+      setFullScreen(next)
+      setHeaderOverlaid(true)
+    })
+    if (wasDocked) container.scrollTop -= HEADER_HEIGHT
+    const from = topBefore - content.getBoundingClientRect().top
+    const to = next || container.scrollTop > 0 ? 0 : HEADER_HEIGHT
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FULL_SCREEN_MS
+    const slide = content.animate(
+      [{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
+      { duration, easing: FULL_SCREEN_EASING, fill: next ? "none" : "forwards" }
+    )
+    contentSlideRef.current = slide
+    if (next) return
+    // Back in place, the header takes up its room again, with nothing moving on screen.
+    headerDockTimeoutRef.current = setTimeout(() => {
+      flushSync(() => setHeaderOverlaid(false))
+      if (to === 0) container.scrollTop += HEADER_HEIGHT
+      slide.cancel()
+    }, duration)
   }
 
   // The print iframe has to outlive the print() call (removing it cancels the print in some
   // browsers), so it stays until the next print or until the preview closes.
   useEffect(() => {
     if (open) return
+    clearTimeout(headerDockTimeoutRef.current)
     removePrintFrame(printFrameRef.current)
     printFrameRef.current = null
   }, [open])
@@ -833,9 +872,10 @@ export function FilePreviewDialog({
       aria-label={`${headerTitle} preview`}
     >
       <header
-        className={`flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 sm:px-4 ${
-          fullScreen ? "hidden" : ""
-        }`}
+        inert={fullScreen}
+        className={`flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 transition-transform duration-250 ease-in-out motion-reduce:transition-none sm:px-4 ${
+          headerOverlaid ? "absolute inset-x-0 top-0 z-10" : ""
+        } ${fullScreen ? "-translate-y-full" : ""}`}
       >
         <IconButton label="Close preview" hoverLabel="Close (Esc)" onClick={onClose}>
           <CloseIcon />
