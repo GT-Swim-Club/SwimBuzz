@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { groupEventTitles } from "@swimbuzz/shared"
+import { useEscapeToClose } from "@/lib/use-escape-to-close"
 
 /** One rail entry: a letter ("B") or an event number ("12"), and the element it scrolls to. */
 export type JumpRailItem = {
@@ -8,7 +10,10 @@ export type JumpRailItem = {
   label: string
   /** Spoken name when the label alone is too terse, e.g. "Event 12, Women 200 Free". */
   ariaLabel?: string
-  /** Shown beside the entry while it's hovered or dragged over, e.g. the event name "Women 200 Free". */
+  /**
+   * The entry's name, e.g. "Women 200 Free", which expands out beside its label while the rail is
+   * hovered or pressed.
+   */
   hoverLabel?: string
   /** The `id` to scroll to, or none when nothing is listed under this entry. */
   targetId?: string
@@ -26,10 +31,26 @@ const EDGE_GAP_PX = 8
 const WINDOW_GAP_PX = EDGE_GAP_PX * 2
 /** The nav's vertical padding (py-1). */
 const NAV_PADDING_PX = 8
-/** Wait before the hover label first shows — the same as HoverDetail's. A drag shows it at once. */
-const HOVER_DELAY_MS = 500
+/** Wait before hovering expands the rail, so a mouse just crossing it doesn't flash the names. */
+const HOVER_OPEN_MS = 120
+/** Wait before it collapses once the mouse leaves, so slipping off for a moment is forgiven. */
+const HOVER_CLOSE_MS = 200
+/** How long the rail takes to slide into view when it expands, and back. */
+const SLIDE_MS = 200
+/** Room above the list's top for the expanded rail to move up into. */
+const LIFT_PX = 1000
 /** Slack when deciding a section has reached the top of the page area (its scroll margin). */
 const CURRENT_TOLERANCE_PX = 4
+
+/** The entry at a pointer's height, clamped to the first/last above or below the rail. */
+function railIndexAt(nav: HTMLElement | null, clientY: number): number | null {
+  const buttons = nav?.querySelectorAll<HTMLElement>("[data-rail-entry]")
+  if (!buttons?.length) return null
+  for (let i = 0; i < buttons.length; i++) {
+    if (clientY < buttons[i].getBoundingClientRect().bottom) return i
+  }
+  return buttons.length - 1
+}
 
 /**
  * Sticky jump list down the side of a list. Every entry is clickable; one with nothing listed
@@ -37,6 +58,12 @@ const CURRENT_TOLERANCE_PX = 4
  * dragging along the rail scrubs through the entries, jumping as the pointer crosses each one
  * (like the iOS contacts index). The rail sticks vertically centered in the page area; when the
  * entries don't fit the window, they shrink to fit.
+ *
+ * When the entries have names (`hoverLabel`), hovering or pressing the rail expands it to the left
+ * into a card with every name beside its label, all of it clickable and draggable like the rail. A
+ * women's and men's event side by side share one name across their two rows.
+ * With a mouse it stays expanded while the pointer is on it; by touch, a drag collapses it on
+ * release and a tap leaves it expanded to pick from.
  *
  * Wrap the list and the rail in `JUMP_RAIL_LAYOUT_CLASS`: the rail sits just right of the list, out
  * in the page's right margin, and where that margin is too narrow (phones) the list narrows only by
@@ -48,15 +75,68 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   // Entry under the pointer while pressing/dragging (highlighted), or null.
   const [scrubIndex, setScrubIndex] = useState<number | null>(null)
   const scrubIndexRef = useRef<number | null>(null)
-  // Entry under a mouse that's hovering the rail without pressing, or null.
+  // Entry under a mouse that's over the rail without pressing, or null.
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
-  // Whether the hover label is up: it waits HOVER_DELAY_MS after the mouse reaches the rail, then
-  // follows the mouse from entry to entry with no further wait until it leaves.
-  const [hoverShown, setHoverShown] = useState(false)
+  const hoverYRef = useRef(0)
+  // The pending hover expand or collapse.
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [itemPx, setItemPx] = useState(ITEM_MAX_PX)
   // Sticky offset that centers the rail in the page area once scrolled into place.
   const [stickyTopPx, setStickyTopPx] = useState(EDGE_GAP_PX)
+
+  // Expanded to show every entry's name, by hovering or pressing.
+  const [expanded, setExpanded] = useState(false)
+  // For the press under way: whether the rail was already expanded, and whether it became a drag.
+  const pressRef = useRef({ wasOpen: false, dragged: false })
+  const showNames = expanded && items.some((item) => item.hoverLabel)
+
+  // Where the rail is held while expanded, as sticky offsets that keep it exactly in place however
+  // the page scrolls. That's where it was when it opened, moved up if it ran off the bottom (near
+  // the top of the page, before it has centered).
+  const [pin, setPin] = useState<{ top: number; bottom: number } | null>(null)
+  const railRef = useRef<HTMLDivElement>(null)
+  /** The nav's top in the window before it was pinned or let go, to slide from. */
+  const slideFromRef = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const scroller = document.getElementById("page-scroll")
+    const nav = navRef.current
+    if (!showNames || !scroller || !nav) return
+    const rect = nav.getBoundingClientRect()
+    const areaTop = scroller.getBoundingClientRect().top
+    const lowest = scroller.clientHeight - EDGE_GAP_PX - rect.height
+    const top = Math.max(EDGE_GAP_PX, Math.min(rect.top - areaTop, lowest))
+    slideFromRef.current = rect.top
+    setPin({ top, bottom: scroller.clientHeight - top - rect.height })
+    const collapse = () => setExpanded(false)
+    window.addEventListener("resize", collapse)
+    return () => {
+      window.removeEventListener("resize", collapse)
+      setPin(null)
+    }
+  }, [showNames])
+  useLayoutEffect(() => {
+    const top = navRef.current?.getBoundingClientRect().top
+    const from = slideFromRef.current
+    slideFromRef.current = pin && top != null ? top : null
+    if (top == null || from == null || Math.abs(from - top) < 1) return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const slide = railRef.current?.animate(
+      [{ transform: `translateY(${from - top}px)` }, { transform: "translateY(0)" }],
+      { duration: SLIDE_MS, easing: "ease-out" }
+    )
+    // Sliding puts a different entry under a mouse that hasn't moved.
+    if (slide) slide.onfinish = () => setHoverIndex((index) => (index == null ? null : railIndexAt(navRef.current, hoverYRef.current)))
+  }, [pin])
+
+  useEscapeToClose(showNames, () => setExpanded(false))
+  useEffect(() => {
+    if (!showNames) return
+    const closeOutside = (e: PointerEvent) => {
+      if (!navRef.current?.contains(e.target as Node)) setExpanded(false)
+    }
+    document.addEventListener("pointerdown", closeOutside)
+    return () => document.removeEventListener("pointerdown", closeOutside)
+  }, [showNames])
 
   useEffect(() => () => clearTimeout(hoverTimerRef.current ?? undefined), [])
 
@@ -164,19 +244,10 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
     scroller.scrollTo({ top, behavior: reduceMotion ? "auto" : behavior })
   }
 
-  /** The entry at a pointer's height, clamped to the first/last above or below the rail. */
-  const indexAt = (clientY: number) => {
-    const buttons = navRef.current?.querySelectorAll<HTMLElement>("button")
-    if (!buttons?.length) return null
-    for (let i = 0; i < buttons.length; i++) {
-      if (clientY < buttons[i].getBoundingClientRect().bottom) return i
-    }
-    return buttons.length - 1
-  }
-
   const scrubTo = (clientY: number, behavior: ScrollBehavior) => {
-    const index = indexAt(clientY)
+    const index = railIndexAt(navRef.current, clientY)
     if (index == null || index === scrubIndexRef.current) return
+    if (scrubIndexRef.current != null) pressRef.current.dragged = true
     scrubIndexRef.current = index
     setScrubIndex(index)
     jumpTo(index, behavior)
@@ -190,96 +261,173 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   // 11px text at full size, down to 9px as the entries shrink.
   const fontPx = Math.max(9, Math.min(11, itemPx - 7))
 
-  const hoverAt = (index: number | null) => {
-    setHoverIndex(index)
-    if (index == null) {
-      clearTimeout(hoverTimerRef.current ?? undefined)
-      hoverTimerRef.current = null
-      setHoverShown(false)
-    } else if (!hoverShown && !hoverTimerRef.current) {
-      hoverTimerRef.current = setTimeout(() => {
-        hoverTimerRef.current = null
-        setHoverShown(true)
-      }, HOVER_DELAY_MS)
-    }
+  /** Expands or collapses after a moment, replacing any change still pending. */
+  const setExpandedSoon = (next: boolean) => {
+    clearTimeout(hoverTimerRef.current ?? undefined)
+    hoverTimerRef.current = setTimeout(() => setExpanded(next), next ? HOVER_OPEN_MS : HOVER_CLOSE_MS)
   }
 
-  // The hover label follows the entry being dragged over (at once), else the one a mouse is
-  // hovering (once the hover delay has passed).
-  const activeIndex = scrubIndex ?? (hoverShown ? hoverIndex : null)
-  const activeLabel = activeIndex != null ? items[activeIndex]?.hoverLabel : undefined
+  const groups = groupEventTitles(items.map((item) => item.hoverLabel ?? ""))
+  // Names grow to about the longest one's width, so the rail expands at an even pace.
+  const nameWidth = `${Math.max(0, ...groups.map((group) => group.event.length)) + 3}ch`
+  const activeIndex = scrubIndex ?? currentIndex
+  const hoveredIndex = scrubIndex == null ? hoverIndex : null
+  const expandClass = `overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${
+    showNames ? "opacity-100" : "opacity-0"
+  }`
 
   return (
     // The slot spans the list's height so the nav inside can stick while scrolling, and sits in
-    // the page's right margin (see the jump-rail-slot utility in globals.css).
-    <div className="jump-rail-slot">
+    // the page's right margin (see the jump-rail-slot utility in globals.css). The nav is held to
+    // its right edge, so expanding grows it leftward over the list and the labels stay put.
+    // It reaches LIFT_PX above the list, held open by a spacer, so an expanded rail can sit higher.
+    <div className="jump-rail-slot pointer-events-none flex flex-col items-end" style={{ top: -LIFT_PX }}>
+      <div className="shrink-0" style={{ height: LIFT_PX }} />
       <nav
         ref={navRef}
         aria-label={label}
         // Sticks vertically centered in the page area (stickyTopPx) while the list scrolls past.
-        style={{ top: stickyTopPx }}
+        style={pin ?? { top: stickyTopPx }}
         // touch-none so a finger drag scrubs the entries instead of scrolling the page.
-        className="sticky flex touch-none select-none flex-col items-center py-1"
+        className={`pointer-events-auto sticky w-max touch-none select-none ${showNames ? "z-30" : ""}`}
         onPointerDown={(e) => {
           if (e.button !== 0) return
           // Keep receiving moves when the pointer drifts off the rail mid-drag.
           e.currentTarget.setPointerCapture(e.pointerId)
+          pressRef.current = { wasOpen: showNames, dragged: false }
+          setExpanded(true)
           scrubTo(e.clientY, "smooth")
         }}
         onPointerMove={(e) => {
           // Jump instantly while dragging so the list keeps up with the pointer.
           if (scrubIndexRef.current != null) scrubTo(e.clientY, "auto")
-          else if (e.pointerType === "mouse") hoverAt(indexAt(e.clientY))
+          else if (e.pointerType === "mouse") {
+            hoverYRef.current = e.clientY
+            setHoverIndex(railIndexAt(navRef.current, e.clientY))
+          }
         }}
-        onPointerLeave={() => hoverAt(null)}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") setExpandedSoon(true)
+        }}
+        onPointerLeave={(e) => {
+          setHoverIndex(null)
+          if (e.pointerType === "mouse") setExpandedSoon(false)
+        }}
         onPointerUp={(e) => {
+          if (scrubIndexRef.current == null) return
           endScrub()
-          // Back to hovering the entry the drag let go on, if it let go on the rail — the label
-          // was already up for the drag, so it stays without waiting again.
-          const rect = e.currentTarget.getBoundingClientRect()
-          const onRail =
-            e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom
-          const index = e.pointerType === "mouse" && onRail ? indexAt(e.clientY) : null
-          hoverAt(index)
-          if (index != null) setHoverShown(true)
+          if (e.pointerType === "mouse") {
+            hoverYRef.current = e.clientY
+            setHoverIndex(railIndexAt(navRef.current, e.clientY))
+          }
+          // A mouse collapses it by leaving. By touch, a drag has arrived where it was going, and a
+          // first tap leaves the names up to pick from.
+          if (e.pointerType !== "mouse" && (pressRef.current.dragged || pressRef.current.wasOpen)) setExpanded(false)
         }}
-        onPointerCancel={endScrub}
+        onPointerCancel={() => {
+          endScrub()
+          setExpanded(false)
+        }}
         onLostPointerCapture={endScrub}
       >
-        {items.map((item, index) => (
-          <button
-            key={item.key}
-            type="button"
-            aria-label={item.ariaLabel}
-            aria-current={currentIndex === index ? "location" : undefined}
-            // Pointer presses are handled by the rail's scrub above; this covers the keyboard.
-            onClick={(e) => {
-              if (e.detail === 0) jumpTo(index)
-            }}
-            style={{ height: itemPx, fontSize: fontPx, lineHeight: `${itemPx}px` }}
-            className={`w-full cursor-pointer rounded text-center font-semibold tabular-nums transition-colors hover:text-primary ${
-              scrubIndex === index
-                ? "text-primary"
-                : currentIndex === index
-                  ? "bg-primary-bg text-accent"
-                  : "text-foreground-secondary"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-        {activeLabel && activeIndex != null ? (
-          // Out to the left of the entry, centered on it, so it doesn't cover the entries below;
-          // shown at once (no hover delay) so names keep up as the pointer runs down the rail.
-          // Same look as HoverDetail. The `nav` is sticky, so this positions against it.
-          <span
+        <div
+          ref={railRef}
+          className="relative flex flex-col py-1"
+        >
+          {/* The card the rail turns into. */}
+          <div
             aria-hidden
-            style={{ top: 4 + activeIndex * itemPx + itemPx / 2 }}
-            className="pointer-events-none absolute right-full z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-[11px] font-medium text-foreground shadow-md"
-          >
-            {activeLabel}
-          </span>
-        ) : null}
+            className={`pointer-events-none absolute -inset-x-1 inset-y-0 rounded-xl border border-foreground-quaternary/60 border-r-border bg-background-drawer shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)] transition-opacity duration-200 motion-reduce:transition-none ${
+              showNames ? "opacity-100" : "opacity-0"
+            }`}
+          />
+          {groups.map((group) => {
+            const has = (index: number | null) =>
+              index != null && index >= group.start && index < group.start + group.genders.length
+            return (
+              <div
+                key={items[group.start].key}
+                className={`relative flex cursor-pointer justify-end rounded transition-colors ${
+                  !showNames
+                    ? ""
+                    : has(activeIndex)
+                      ? "bg-primary-bg"
+                      : has(hoveredIndex)
+                        ? "bg-background-hover-strong dark:bg-background-elevated"
+                        : ""
+                }`}
+              >
+                {group.start > 0 ? (
+                  <span
+                    aria-hidden
+                    className={`absolute -inset-x-[3px] top-0 h-px bg-border transition-opacity duration-200 motion-reduce:transition-none ${
+                      showNames ? "opacity-100" : "opacity-0"
+                    }`}
+                  />
+                ) : null}
+                {group.event ? (
+                  <span
+                    aria-hidden
+                    style={{
+                      maxWidth: showNames ? nameWidth : 0,
+                      fontSize: Math.max(9, Math.min(13, itemPx * group.genders.length - 3)),
+                      lineHeight: `${itemPx * group.genders.length}px`,
+                    }}
+                    className={`grow text-left font-medium ${expandClass} ${
+                      has(activeIndex) ? "text-accent" : "text-foreground"
+                    }`}
+                  >
+                    <span className="px-2">{group.event}</span>
+                  </span>
+                ) : null}
+                <div className="flex shrink-0 flex-col">
+                  {group.genders.map((gender, offset) => {
+                    const index = group.start + offset
+                    const item = items[index]
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-rail-entry
+                        aria-label={item.ariaLabel}
+                        aria-current={currentIndex === index ? "location" : undefined}
+                        // Pointer presses are handled by the rail's scrub above; this covers the keyboard.
+                        onClick={(e) => {
+                          if (e.detail === 0) jumpTo(index)
+                        }}
+                        style={{ height: itemPx, fontSize: fontPx, lineHeight: `${itemPx}px` }}
+                        className={`flex w-full cursor-pointer justify-end rounded font-semibold tabular-nums transition-colors ${
+                          showNames
+                            ? activeIndex === index
+                              ? "text-accent"
+                              : hoveredIndex === index
+                                ? "text-foreground"
+                                : "text-foreground-secondary"
+                            : scrubIndex === index
+                              ? "text-primary"
+                              : currentIndex === index
+                                ? "bg-primary-bg text-accent"
+                                : "text-foreground-secondary hover:text-primary"
+                        }`}
+                      >
+                        {gender ? (
+                          <span
+                            aria-hidden
+                            style={{ maxWidth: showNames ? "8ch" : 0 }}
+                            className={`text-right font-medium ${expandClass}`}
+                          >
+                            <span className="pr-1.5">{gender}</span>
+                          </span>
+                        ) : null}
+                        <span className="w-(--jump-rail-width) shrink-0 text-center">{item.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
       </nav>
     </div>
   )
