@@ -12,8 +12,7 @@ import type { Course, Prisma } from "@prisma/client"
 import { defaultBuildSettings } from "@/lib/meet/relay-builder"
 import { RELAY_SPLIT_TAG_PREFIX } from "@/lib/meet/relay-results"
 import { withRelaySplitSwims } from "../../../soft-delete-policy"
-import { relayLegEvents, type LegTimes } from "./relay-projection"
-import { numberEvents } from "./view"
+import { type LegTimes, numberEvents, relayLegEvents } from "@swimbuzz/shared/intrasquad"
 
 /** Best flat-start time per athlete and event in one course (relay splits are never read here). */
 export async function loadBests(
@@ -70,8 +69,11 @@ function sameTimes(before: IntrasquadState, events: { id: string }[], swimmers: 
   return events.every((e) => eventIds.has(e.id)) && swimmers.every((s) => athleteIds.has(s.athleteId))
 }
 
-/** `before` is the meet as it stood a moment ago: its times on record are used again when they cover the same swimmers and events. */
-export async function loadIntrasquadState(meetId: string, before?: IntrasquadState): Promise<IntrasquadState | null> {
+/**
+ * The whole meet. `before` is the meet as it stood a moment ago: its times on record are used again
+ * when they cover the same swimmers and events. "swims" leaves out the roster and times on record.
+ */
+export async function loadIntrasquadState(meetId: string, before?: IntrasquadState | "swims"): Promise<IntrasquadState | null> {
   // Side by side rather than nested, so the whole meet takes about one round trip.
   const ofMeet = { intrasquad: { meetId } }
   const [meet, events, relays, lanes, swimmers, entries, athletes] = await Promise.all([
@@ -93,9 +95,10 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
   if (!meet || !run) return null
 
   const individual = [...new Set(events.filter((e) => !e.isRelay).map((e) => e.event))]
-  const same = before && sameTimes(before, events, swimmers)
-  const [roster, bests, legTimes] = same
-    ? [null, before.bests, before.legTimes]
+  const known =
+    before === "swims" ? { roster: [], bests: {}, legTimes: {} } : before && sameTimes(before, events, swimmers) ? before : null
+  const [roster, bests, legTimes] = known
+    ? [null, known.bests, known.legTimes]
     : await Promise.all([
         prisma.athlete.findMany({
           where: { seasons: { has: meet.season } },
@@ -118,11 +121,12 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
     : events
   const shownIds = new Set(shown.map((e) => e.id))
   const rosterItems =
-    roster?.map((a) => ({ athleteId: a.id, name: athletePreferredName(a), nameLastFirst: athletePreferredNameLastFirst(a), gender: a.gender })) ?? before!.roster
+    roster?.map((a) => ({ athleteId: a.id, name: athletePreferredName(a), nameLastFirst: athletePreferredNameLastFirst(a), gender: a.gender })) ?? known!.roster
   // By last name, as the roster comes.
   const order = new Map(rosterItems.map((a, i) => [a.athleteId, i]))
   const state: IntrasquadState = {
     meetId: meet.id,
+    version: run.version,
     timeZone: meet.timeZone,
     course: meet.course,
     scoreByGender: meet.scoreByGender,
@@ -134,6 +138,7 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
       lanes: run.lanes,
       watches: run.watches,
       splits: run.splits,
+      phoneTiming: run.phoneTiming,
       teamOne: run.teamOne,
       teamTwo: run.teamTwo,
       signupsOpen: run.signupsOpen,
@@ -169,7 +174,7 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
       }))
       .sort((a, b) => (order.get(a.athleteId) ?? Infinity) - (order.get(b.athleteId) ?? Infinity) || a.name.localeCompare(b.name)),
     relays: relays.map(({ id, eventId, team, letter, legs, customMs, seedMs }) => ({ id, eventId, team: team as 1 | 2, letter, legs, customMs, seedMs })),
-    lanes: lanes.map(({ eventId, heat, lane, athleteId, relayId, watchMs, splitMs, status }) => ({
+    lanes: lanes.map(({ eventId, heat, lane, athleteId, relayId, watchMs, splitMs, status, staffSet }) => ({
       eventId,
       heat,
       lane,
@@ -178,6 +183,7 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
       watchMs,
       splitMs,
       status: status as IntrasquadLaneItem["status"],
+      staffSet,
     })),
     roster: rosterItems,
     bests,

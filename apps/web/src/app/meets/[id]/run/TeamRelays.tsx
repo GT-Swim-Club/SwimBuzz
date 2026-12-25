@@ -3,16 +3,12 @@
 import { useRef, useState, type ReactNode, type RefObject } from "react"
 import { FormError } from "@/components/ui/FormFields"
 import UnofficialMark from "@/components/ui/UnofficialMark"
-import { teamName } from "@/lib/intrasquad/view"
 import {
   ALTERNATES_SHOWN,
   alternateGroups,
-  applyLineupTeams,
   canDropOnSlot,
   formatLegTime,
   isMedleyRelay,
-  legStroke,
-  lineupKey,
   lineupTeamsOf,
   locKey,
   medleyStrokeGroups,
@@ -20,13 +16,11 @@ import {
   RELAY_LETTERS,
   replaceLeg,
   setLegTime,
-  slotTime,
-  withPoolAthletes,
   type LineupTeam,
   type RelayResult,
   type RowLoc,
 } from "@/lib/meet/relay-builder"
-import type { IntrasquadEventItem, IntrasquadState } from "@swimbuzz/shared"
+import type { IntrasquadEventItem } from "@swimbuzz/shared"
 import {
   AlternateLeg,
   animateRowSwap,
@@ -35,19 +29,20 @@ import {
   LegNameEditor,
   LegTimeEditor,
   SourceDate,
-  type LegCandidate,
 } from "../relays/RelayLegs"
-import { buildLineup, relayPool, toRelaySet } from "./build-relays"
+import { buildLineup } from "./build-relays"
 import { IconAction, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
-
-function savedRelays(state: IntrasquadState, event: IntrasquadEventItem, team: 1 | 2) {
-  return state.relays.filter((r) => r.eventId === event.id && r.team === team).sort((a, b) => a.letter.localeCompare(b.letter))
-}
-
-/** Changes whenever the team's saved relays do. */
-export function savedKey(state: IntrasquadState, event: IntrasquadEventItem, team: 1 | 2): string {
-  return savedRelays(state, event, team).map((r) => `${r.legs}/${r.customMs}/${r.seedMs}`).join("|")
-}
+import {
+  legCandidates,
+  lineupChanged,
+  lineupProblem,
+  relayPool,
+  savedLineup,
+  savedRelays,
+  teamName,
+  timedLineup,
+  toRelaySet,
+} from "@swimbuzz/shared/intrasquad"
 
 type Drag = {
   from: RowLoc | null
@@ -142,38 +137,13 @@ export default function TeamRelays({
 }) {
   const { pool, signedUp } = relayPool(state, event, team)
   const saved = savedRelays(state, event, team)
-  const names = new Map(state.roster.map((a) => [a.athleteId, a.name]))
-  const genders = new Map<string, "M" | "F" | undefined>(state.roster.map((a) => [a.athleteId, a.gender]))
   const poolIds = new Set(pool.map((s) => s.athleteId))
   const signedUpIds = new Set(signedUp.map((s) => s.athleteId))
   const medley = isMedleyRelay(event.event)
   const mixed = event.gender === "X"
-  const savedLineup: LineupTeam[] = saved.map((relay) => ({
-    letter: relay.letter,
-    legs: relay.legs.map((athleteId, i) => ({
-      athleteId,
-      name: names.get(athleteId) ?? "Unknown",
-      custom: Boolean(relay.customMs[i]),
-      timeMs: relay.customMs[i] || null,
-    })),
-  }))
+  const timed = (lineup: LineupTeam[]) => timedLineup(state, event, team, times, lineup)
 
-  /** A lineup with everyone's times on record, and the rest of the team as alternates. */
-  function timed(lineup: LineupTeam[]): RelayResult {
-    const base: RelayResult = {
-      relay: times.relay,
-      course: times.course,
-      teams: [],
-      strokeTimes: Object.fromEntries(Object.entries(times.strokeTimes ?? {}).filter(([id]) => poolIds.has(id))),
-    }
-    return applyLineupTeams(
-      withPoolAthletes(base, pool.map((s) => ({ athleteId: s.athleteId, name: s.name, gender: s.gender }))),
-      lineup,
-      genders
-    )
-  }
-
-  const [result, setResult] = useState<RelayResult>(() => timed(savedLineup))
+  const [result, setResult] = useState<RelayResult>(() => timed(savedLineup(state, event, team)))
   const [editing, setEditing] = useState<{ key: string; field: "name" | "time" } | null>(null)
   const [dragFrom, setDragFrom] = useState<RowLoc | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
@@ -184,11 +154,7 @@ export default function TeamRelays({
   const rows = useRef(new Map<string, HTMLElement>())
 
   const lineup = lineupTeamsOf(result)
-  const dirty =
-    !loading &&
-    (lineupKey(lineup) !== lineupKey(savedLineup) ||
-      // Someone's time on record has changed since.
-      (!state.heatSheetFinal && result.teams.some((t, i) => (t.totalMs ?? 0) !== saved[i]?.seedMs)))
+  const dirty = !loading && lineupChanged(state, event, team, result)
 
   /** As many relays as sign-ups fill, or one from the whole team when too few signed up. */
   async function build() {
@@ -213,11 +179,8 @@ export default function TeamRelays({
   }
 
   async function save() {
-    const legs = lineup.flatMap((t) => t.legs)
-    const gone = legs.find((leg) => !poolIds.has(leg.athleteId))
-    if (gone) return setError(`Replace ${gone.name}`)
-    const untimed = legs.find((leg) => leg.timeMs == null)
-    if (untimed && state.heatSheetFinal) return setError(`Enter a time for ${untimed.name}`)
+    const problem = lineupProblem(state, event, team, result)
+    if (problem) return setError(problem)
     setError(null)
     await run({ type: "saveRelays", sets: [{ eventId: event.id, team, relays: toRelaySet(lineup) }] })
   }
@@ -228,31 +191,6 @@ export default function TeamRelays({
     setError(null)
     setResult(change)
     animateRowSwap(rows.current, previous)
-  }
-
-  /** Who could take this leg, sign-ups first and then by time, with where they are now. */
-  function candidates(letter: string, index: number): LegCandidate[] {
-    const outgoing = result.teams.find((t) => t.letter === letter)?.legs[index]
-    const places = new Map(
-      result.teams.flatMap((t) =>
-        t.legs.map((leg, i) => [leg.athleteId, result.teams.length > 1 ? `${t.letter} · Leg ${i + 1}` : `Leg ${i + 1}`] as const)
-      )
-    )
-    const stroke = legStroke(result.relay, index)
-    return pool
-      // Mixed relays swap like-for-like so the lineup stays two men and two women.
-      .filter((s) => s.athleteId !== outgoing?.athleteId && (!mixed || s.gender === outgoing?.gender))
-      .map((s) => ({
-        athlete: { id: s.athleteId, name: s.name, gender: s.gender },
-        timeMs: slotTime(result.strokeTimes?.[s.athleteId], stroke, index)?.timeMs ?? null,
-        place: places.get(s.athleteId) ?? (signedUpIds.has(s.athleteId) ? "Alternate" : null),
-      }))
-      .sort(
-        (a, b) =>
-          Number(signedUpIds.has(b.athlete.id)) - Number(signedUpIds.has(a.athlete.id)) ||
-          (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity) ||
-          0
-      )
   }
 
   const busy = building || pending || loading
@@ -331,7 +269,7 @@ export default function TeamRelays({
                       {field === "name" ? (
                         <LegNameEditor
                           initialName={leg.name}
-                          candidates={candidates(relay.letter, i)}
+                          candidates={legCandidates(state, event, team, result, relay.letter, i)}
                           onPick={(athlete) =>
                             swap((current) =>
                               replaceLeg(current, relay.letter, i, { athleteId: athlete.id, name: athlete.name ?? "", gender: athlete.gender })

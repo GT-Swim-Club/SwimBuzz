@@ -4,7 +4,10 @@ import type {
   AthleteSummary,
   AuthTokens,
   ClearanceListResponse,
+  IntrasquadCommand,
+  IntrasquadSettings,
   IntrasquadSignup,
+  IntrasquadState,
   UpdateAthleteClearanceInput,
   MeetSummary,
   NotificationItem,
@@ -25,6 +28,8 @@ import type {
   TeamTopTimesResponse,
   TopTimesMode,
 } from "@swimbuzz/shared"
+import type { IntrasquadTiming, TimerSave } from "@swimbuzz/shared/intrasquad"
+import type { RelayResult } from "@swimbuzz/shared/relay-lineup"
 
 export type DeletedItem = {
   id: string
@@ -158,6 +163,8 @@ type MeetWriteFields = {
   teamCode?: string
   /** An intrasquad: its times are marked unofficial everywhere. */
   unofficial?: boolean
+  /** An intrasquad's setup; null turns it off. */
+  intrasquad?: Partial<IntrasquadSettings> | null
   /** Mixed individual events are placed and scored for women and men separately. */
   scoreByGender?: boolean
   location?: string | null
@@ -379,6 +386,32 @@ export function createApiClient(options: ApiClientOptions = {}) {
         method: "PUT",
         body: JSON.stringify({ entries }),
       })
+    },
+
+    /** The whole intrasquad, for staff; with `version`, null unless it has moved on from that one. */
+    getIntrasquad(id: string) {
+      return request<IntrasquadState>(`/api/meets/${id}/intrasquad`)
+    },
+
+    pollIntrasquad(id: string, version: number) {
+      return request<IntrasquadState | null>(`/api/meets/${id}/intrasquad?version=${version}`)
+    },
+
+    /** One staff command; answers with the whole meet as it now stands. */
+    runIntrasquad(id: string, command: IntrasquadCommand) {
+      return request<IntrasquadState>(`/api/meets/${id}/intrasquad`, { method: "POST", body: JSON.stringify(command) })
+    },
+
+    getIntrasquadTiming(id: string) {
+      return request<IntrasquadTiming>(`/api/meets/${id}/intrasquad/timing`)
+    },
+
+    pollIntrasquadTiming(id: string, version: number) {
+      return request<IntrasquadTiming | null>(`/api/meets/${id}/intrasquad/timing?version=${version}`)
+    },
+
+    saveIntrasquadTime(id: string, save: TimerSave) {
+      return request<IntrasquadTiming>(`/api/meets/${id}/intrasquad/timing`, { method: "POST", body: JSON.stringify(save) })
     },
 
     createMeet(body: CreateMeetBody) {
@@ -812,8 +845,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
       athleteIds?: string[]
       lockedSwimmerIds?: string[]
       withinDays?: number | null
+      /** Swims older than this are left out. */
+      limitDays?: number | null
     }) {
-      return request<{ teams?: Array<Record<string, unknown>> } & Record<string, unknown>>(
+      return request<Omit<RelayResult, "teams"> & { teams?: Array<Record<string, unknown>> } & Record<string, unknown>>(
         "/api/relays/optimal",
         {
           method: "POST",

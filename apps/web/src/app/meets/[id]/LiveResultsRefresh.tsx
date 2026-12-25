@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 
-const EVERY_MS = 30_000
+const EVERY_MS = 12_000
 
 /** Keeps the meet page current while an intrasquad's results are being posted; idle in a hidden tab. */
 export default function LiveResultsRefresh() {

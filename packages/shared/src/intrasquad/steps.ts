@@ -1,5 +1,5 @@
-import type { IntrasquadState } from "@swimbuzz/shared"
-import { unbuiltRelays } from "./build-relays"
+import type { IntrasquadState } from "../index"
+import { unbuiltRelays } from "./relays"
 import { RUN_TABS, type RunTab } from "./tabs"
 
 /** Which steps of the meet are finished. A final heat sheet settles everything before it. */

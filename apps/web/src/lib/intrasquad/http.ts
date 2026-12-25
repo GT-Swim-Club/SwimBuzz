@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { isCuid } from "@/lib/slug"
-import { IntrasquadError } from "./error"
+import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
 /** The meet an id or slug names, or a 404. */
 export async function resolveMeet(param: string) {
@@ -21,4 +21,10 @@ export async function respond(handler: () => Promise<Response>): Promise<Respons
     if (err instanceof IntrasquadError) return NextResponse.json({ error: err.message }, { status: err.status })
     throw err
   }
+}
+
+/** The ?version= a poll already has. */
+export function versionParam(req: Request): number | undefined {
+  const raw = new URL(req.url).searchParams.get("version")
+  return raw != null && /^\d+$/.test(raw) ? Number(raw) : undefined
 }

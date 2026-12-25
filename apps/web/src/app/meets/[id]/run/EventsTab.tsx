@@ -2,9 +2,9 @@
 
 import { useState } from "react"
 import { ChoiceToggle, SelectField } from "@/components/ui/FormFields"
-import { eventHappens } from "@/lib/intrasquad/view"
 import { intrasquadEventChoices, intrasquadEventName, type IntrasquadEventItem } from "@swimbuzz/shared"
 import { cardClass, ConfirmModal, EventBadge, IconAction, primaryButtonClass, secondaryButtonClass, type RunProps } from "./ui"
+import { eventHappens } from "@swimbuzz/shared/intrasquad"
 
 const GENDERS = [
   { value: "X", label: "Mixed" },

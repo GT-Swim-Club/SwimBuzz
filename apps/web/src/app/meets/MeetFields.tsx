@@ -1032,6 +1032,26 @@ function IntrasquadFields({
               />
             </div>
           </div>
+          <div>
+            <label htmlFor="intrasquad-timing" className={labelClass}>
+              Timing
+            </label>
+            <div className="relative">
+              <select
+                id="intrasquad-timing"
+                value={settings.phoneTiming ? "phones" : "sheets"}
+                onChange={(e) => update({ phoneTiming: e.target.value === "phones" })}
+                className={`${inputClass} appearance-none pr-9`}
+              >
+                <option value="phones">Timers type on their phones</option>
+                <option value="sheets">Printed timer sheets</option>
+              </select>
+              <AppIcon
+                name="chevronDown"
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
+              />
+            </div>
+          </div>
           <MeetSwitch label="Take Splits" on={settings.splits} onChange={(splits) => update({ splits })} />
         </>
       ) : null}

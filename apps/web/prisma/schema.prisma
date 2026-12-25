@@ -110,6 +110,7 @@ model User {
   notifications     Notification[]
   mobileRefreshTokens MobileRefreshToken[]
   devicePushTokens    DevicePushToken[]
+  intrasquadWatches   IntrasquadWatch[]
 }
 
 model Athlete {
@@ -786,6 +787,10 @@ model Intrasquad {
   /// Watches per lane, 1–3.
   watches          Int                 @default(2)
   splits           Boolean             @default(false)
+  /// Timers type times on their phones, and events post themselves; otherwise printed timer sheets.
+  phoneTiming      Boolean             @default(true)
+  /// Goes up with every change, so open pages know to load again.
+  version          Int                 @default(0)
   /// Team 1 swims the odd lanes, team 2 the even ones.
   teamOne          String              @default("Gold")
   teamTwo          String              @default("White")
@@ -816,9 +821,12 @@ model IntrasquadEvent {
   breakMinutes Int?
   /// Results are visible on the meet page.
   postedAt     DateTime?
+  /// Taken down by staff, so it waits for them rather than posting itself.
+  held         Boolean           @default(false)
   entries      IntrasquadEntry[]
   relays       IntrasquadRelay[]
   lanes        IntrasquadLane[]
+  watches      IntrasquadWatch[]
 
   @@index([intrasquadId, number])
 }
@@ -889,7 +897,28 @@ model IntrasquadLane {
   splitMs   Int[]            @default([])
   /// "NS" | "DQ"
   status    String?
+  /// Staff entered or changed these times, so timers can't.
+  staffSet  Boolean          @default(false)
 
   @@unique([eventId, heat, lane])
   @@index([relayId])
+}
+
+/// One timer's time for a lane of a heat. A lane's `watchMs` is worked out from these.
+model IntrasquadWatch {
+  id        String          @id @default(cuid())
+  eventId   String
+  event     IntrasquadEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  heat      Int
+  lane      Int
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Null when the swimmer didn't swim, or was disqualified without a time.
+  ms        Int?
+  dq        Boolean         @default(false)
+  splitMs   Int[]           @default([])
+  createdAt DateTime        @default(now())
+
+  @@unique([eventId, heat, lane, userId])
+  @@index([userId])
 }

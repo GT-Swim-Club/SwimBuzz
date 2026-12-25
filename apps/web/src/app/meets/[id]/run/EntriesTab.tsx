@@ -8,7 +8,6 @@ import Modal from "@/components/ui/Modal"
 import AthletePairingSelect, { rosterOptionsFromLastFirst } from "@/components/meet/AthletePairingSelect"
 import { toDateInput, toTimeInput } from "@/lib/date-input"
 import { parseTypedTime } from "@swimbuzz/shared"
-import { entrySeed, seedCheck } from "@/lib/intrasquad/view"
 import { formatTime } from "@/lib/utils"
 import {
   formatZonedInstant,
@@ -17,6 +16,7 @@ import {
   type IntrasquadSwimmerItem,
 } from "@swimbuzz/shared"
 import { cardClass, Checkbox, ConfirmModal, Empty, EventBadge, pbButtonClass, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
+import { entrySeed, seedCheck } from "@swimbuzz/shared/intrasquad"
 
 const CHECK_LABELS = { fast: "Faster than best", slow: "Slower than best", none: "No time on record" } as const
 

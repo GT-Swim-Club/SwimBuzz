@@ -9,7 +9,7 @@ import {
   INTRASQUAD_LANE_CHOICES,
   type IntrasquadSettings,
 } from "@swimbuzz/shared"
-import { IntrasquadError } from "./error"
+import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
 const whole = (value: unknown, min: number, max: number) =>
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null
@@ -30,6 +30,7 @@ export function parseSettings(raw: Record<string, unknown>): Partial<IntrasquadS
     out.watches = watches
   }
   if ("splits" in raw) out.splits = raw.splits === true
+  if ("phoneTiming" in raw) out.phoneTiming = raw.phoneTiming === true
   for (const key of ["teamOne", "teamTwo"] as const) {
     if (!(key in raw)) continue
     const name = typeof raw[key] === "string" ? raw[key].trim().replace(/\s+/g, " ").slice(0, 24) : ""
@@ -92,7 +93,12 @@ export async function applyMeetIntrasquad(meetId: string, body: Record<string, u
     throw new IntrasquadError("The heat sheet is final, so lanes can't change")
   }
   await prisma.$transaction([
-    prisma.intrasquad.upsert({ where: { meetId }, create: { meetId, ...input }, update: input }),
+    prisma.intrasquad.upsert({
+      where: { meetId },
+      create: { meetId, ...input },
+      // Timers and staff with the meet open pick the change up.
+      update: { ...input, version: { increment: 1 } },
+    }),
     // Lanes placed by hand don't fit another pool.
     ...(existing && !sameLanes(next.lanes, existing.lanes)
       ? [prisma.intrasquadLane.deleteMany({ where: { event: { intrasquad: { meetId } } } })]

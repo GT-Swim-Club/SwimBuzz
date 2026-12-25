@@ -1,4 +1,4 @@
-import type { ScoringTable } from "@swimbuzz/shared"
+import type { ScoringTable } from "../index"
 
 export type Gender = "F" | "M"
 export type EventGender = Gender | "X"

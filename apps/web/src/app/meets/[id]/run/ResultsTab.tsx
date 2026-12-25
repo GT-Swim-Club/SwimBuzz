@@ -3,12 +3,20 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { FormError, SelectField } from "@/components/ui/FormFields"
-import { officialTime, splitDistances, splitIntervals, watchesDisagree } from "@/lib/intrasquad/timing"
-import { eventLanes, heatCount, postedTotals, type LaneRow } from "@/lib/intrasquad/view"
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard"
 import { formatTime } from "@/lib/utils"
 import { formatPoints, intrasquadEventName, parseTypedTime, type IntrasquadEventItem } from "@swimbuzz/shared"
 import { cardClass, Empty, EventBadge, EventTitle, IconAction, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
+import {
+  eventLanes,
+  heatCount,
+  type LaneRow,
+  officialTime,
+  postedTotals,
+  splitDistances,
+  splitIntervals,
+  watchesDisagree,
+} from "@swimbuzz/shared/intrasquad"
 
 const isIn = (row: LaneRow) => row.timeMs != null || row.status != null
 
@@ -94,7 +102,12 @@ export default function ResultsTab(props: RunProps) {
                   {e.event.posted ? (
                     <AppIcon name="check" aria-label="Posted" className="h-4 w-4 shrink-0 text-success-text" />
                   ) : entered > 0 ? (
-                    <span className="shrink-0 text-xs tabular-nums text-foreground-secondary">
+                    // Watches too far apart: it won't post itself until someone looks.
+                    <span
+                      className={`shrink-0 text-xs tabular-nums ${
+                        e.rows.some((r) => !r.status && !r.staffSet && watchesDisagree(r.watchMs)) ? "text-warning-text" : "text-foreground-secondary"
+                      }`}
+                    >
                       {entered}/{e.rows.length}
                     </span>
                   ) : null}
@@ -171,6 +184,15 @@ export default function ResultsTab(props: RunProps) {
 
 type LaneDraft = { watches: string[]; splits: string[]; status: "" | "NS" | "DQ" }
 
+function laneDraft(row: LaneRow, watches: number, marks: number): LaneDraft {
+  const text = (ms: number | undefined) => (ms != null ? formatTime(ms) : "")
+  return {
+    watches: Array.from({ length: Math.max(watches, row.watchMs.length) }, (_, i) => text(row.watchMs[i])),
+    splits: Array.from({ length: marks }, (_, i) => text(row.splitMs[i])),
+    status: row.status ?? "",
+  }
+}
+
 function HeatForm({
   state,
   run,
@@ -193,20 +215,16 @@ function HeatForm({
   children: ReactNode
 }) {
   const marks = state.settings.splits ? splitDistances(event.event, event.isRelay) : []
-  const [drafts, setDrafts] = useState<LaneDraft[]>(() =>
-    rows.map((row) => ({
-      watches: Array.from({ length: Math.max(state.settings.watches, row.watchMs.length) }, (_, i) =>
-        row.watchMs[i] != null ? formatTime(row.watchMs[i]) : ""
-      ),
-      splits: marks.map((_, i) => (row.splitMs[i] != null ? formatTime(row.splitMs[i]) : "")),
-      status: row.status ?? "",
-    }))
-  )
+  // Only the lanes changed here: the others fill in as their timers type.
+  const [changed, setChanged] = useState<Record<number, LaneDraft>>({})
+  const drafts = rows.map((row) => changed[row.lane] ?? laneDraft(row, state.settings.watches, marks.length))
   const [error, setError] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
   function update(index: number, change: (draft: LaneDraft) => LaneDraft) {
-    setDrafts((prev) => prev.map((d, i) => (i === index ? change(d) : d)))
+    const { lane } = rows[index]
+    const shown = drafts[index]
+    setChanged((prev) => ({ ...prev, [lane]: change(prev[lane] ?? shown) }))
     onDirty(true)
   }
 
@@ -228,6 +246,7 @@ function HeatForm({
     const lanes = []
     for (const [i, draft] of drafts.entries()) {
       const { lane } = rows[i]
+      if (!(lane in changed)) continue
       const read = (texts: string[]) => texts.filter((t) => t.trim()).map(parseTypedTime)
       const watchMs = draft.status === "NS" ? [] : read(draft.watches)
       const splitMs = draft.status === "NS" ? [] : read(draft.splits)
@@ -239,7 +258,11 @@ function HeatForm({
       lanes.push({ lane, watchMs: watchMs as number[], splitMs: splitMs as number[], status: draft.status || null })
     }
     setError(null)
-    if (await run({ type: "saveTimes", eventId: event.id, heat, lanes })) onSaved()
+    if (lanes.length > 0) {
+      if (!(await run({ type: "saveTimes", eventId: event.id, heat, lanes }))) return
+      setChanged({})
+    }
+    onSaved()
   }
 
   const boxClass =
@@ -278,7 +301,7 @@ function HeatForm({
               const ms = parseTypedTime(draft[kind][index])
               // "2834" reads back as 28.34 once you leave the box.
               if (ms != null && formatTime(ms) !== draft[kind][index]) {
-                setDrafts((prev) => prev.map((d, x) => (x === i ? { ...d, [kind]: d[kind].map((t, y) => (y === index ? formatTime(ms) : t)) } : d)))
+                update(i, (d) => ({ ...d, [kind]: d[kind].map((t, y) => (y === index ? formatTime(ms) : t)) }))
               }
             }}
             className={`${boxClass} ${invalid(draft[kind][index]) ? "!border-error" : ""}`}

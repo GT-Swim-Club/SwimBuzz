@@ -70,6 +70,7 @@ import {
 } from "@swimbuzz/shared"
 import LoadingComponent from "./loading"
 import { loadSignupStatus } from "@/lib/intrasquad/signup"
+import { timingIsOn } from "@/lib/intrasquad/watches"
 import LiveResultsRefresh from "./LiveResultsRefresh"
 import { LedgerCard, LedgerRow } from "@/components/meet/Ledger"
 import { parseSummaryView, searchParamsString } from "@/lib/meet/roster-summary-view"
@@ -193,6 +194,7 @@ async function MeetPageContent({
           lanes: meet.intrasquad.lanes,
           watches: meet.intrasquad.watches,
           splits: meet.intrasquad.splits,
+          phoneTiming: meet.intrasquad.phoneTiming,
           teamOne: meet.intrasquad.teamOne,
           teamTwo: meet.intrasquad.teamTwo,
         }
@@ -583,8 +585,9 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
       rosterCount={isMeetFinalRoster(meet.finalRoster) ? meet.finalRoster.athleteIds.length : null}
     />
   ) : null
+  const canTime = timingIsOn(intrasquad) && !meetHasEnded
   const intrasquadCard =
-    intrasquad && (isCoach || signup) ? (
+    intrasquad && (isCoach || signup || canTime) ? (
       <LedgerCard title="Intrasquad">
         {signup ? (
           <LedgerRow
@@ -593,6 +596,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
             href={`${meetPublicPath}/signup`}
           />
         ) : null}
+        {canTime ? <LedgerRow icon="stopwatch" label="Time a Lane" href={`${meetPublicPath}/time`} /> : null}
         {isCoach ? <LedgerRow icon="swim" label="Run Meet" href={`${meetPublicPath}/run`} /> : null}
       </LedgerCard>
     ) : null

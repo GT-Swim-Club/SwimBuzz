@@ -1,12 +1,24 @@
 /* The intrasquad's seeding, timing, scoring and team balancing. Pure functions: no database. */
 import assert from "node:assert/strict"
-import { lanesFromCenter, teamLanes, heatSizes, seedHeats } from "../src/lib/intrasquad/seeding.ts"
-import { officialTime, splitDistances, splitIntervals, watchesDisagree } from "../src/lib/intrasquad/timing.ts"
-import { parseTypedTime } from "../../../packages/shared/src/typed-time.ts"
-import { placeRows, scoreEvent, teamTotals } from "../src/lib/intrasquad/scoring.ts"
-import { orderForRest, shortRests, suggestBreaks } from "../src/lib/intrasquad/order.ts"
-import { projectRelays } from "../src/lib/intrasquad/relay-projection.ts"
-import { balanceTeams, suggestChanges } from "../src/lib/intrasquad/balance.ts"
+import { registerHooks } from "node:module"
+
+// The shared package's files import each other without extensions, as bundlers allow.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (err) {
+      if (specifier.startsWith(".")) return next(`${specifier}.ts`, context)
+      throw err
+    }
+  },
+})
+const {
+  applyCommand, balanceTeams, canTime, eventSettled, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, officialTime, orderForRest,
+  placeRows, projectRelays, RunSession, scoreEvent, seedHeats, shortRests, splitDistances, splitIntervals, suggestBreaks, suggestChanges,
+  teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, watchesDisagree,
+} = await import("../../../packages/shared/src/intrasquad/index.ts")
+const { parseTypedTime, punctuateTypedTime } = await import("../../../packages/shared/src/typed-time.ts")
 
 // Seeding
 const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1)
@@ -55,6 +67,9 @@ assert.ok(watchesDisagree([28000, 28310]))
 assert.ok(!watchesDisagree([28000, 28300]))
 for (const [text, ms] of [["2834", 28340], ["28.34", 28340], ["28.3", 28300], ["10234", 62340], ["1:02.34", 62340], ["934", 9340], ["161234", 972340]]) {
   assert.equal(parseTypedTime(text), ms, text)
+}
+for (const [typed, shown] of [["", ""], ["28", "28"], ["2.834", "28.34"], ["28.3", "2.83"], ["28.342", "2:83.42"], ["1:02.34", "1:02.34"], ["17:05.339", "17:05.33"]]) {
+  assert.equal(punctuateTypedTime(typed), shown, typed)
 }
 for (const bad of ["", "abc", "12", "7599", "1:75.00", "000", "NT"]) assert.equal(parseTypedTime(bad), null, bad)
 assert.deepEqual(splitDistances("200 Free", false), [50, 100, 150])
@@ -187,5 +202,115 @@ assert.ok(Math.abs(total) <= 2, `relay gap ${total}`)
 assert.ok(leads.every((l) => l.relays === 0), "as many relays each")
 assert.ok(performance.now() - relayStart < 6000, "too slow with relays")
 console.log(`80 swimmers with relays: ${Math.round(performance.now() - relayStart)} ms, ${Math.abs(total)} apart`)
+
+// Timers' watches
+const w = (ms, splitMs = []) => ({ ms, splitMs })
+assert.deepEqual(laneFromWatches([w(28340), w(28400)], 0), { watchMs: [28340, 28400], splitMs: [], status: null })
+assert.deepEqual(laneFromWatches([w(null)], 0), { watchMs: [], splitMs: [], status: "NS" })
+assert.deepEqual(laneFromWatches([w(null), w(28340)], 0), { watchMs: [28340], splitMs: [], status: null }, "a time outweighs a no-show")
+assert.deepEqual(laneFromWatches([w(60000), w(60100, [29000])], 1).splitMs, [29000])
+assert.deepEqual(laneFromWatches([w(28340), { ms: null, splitMs: [], dq: true }], 0), { watchMs: [28340], splitMs: [], status: "DQ" }, "anyone's DQ counts")
+assert.deepEqual(laneFromWatches([], 0), { watchMs: [], splitMs: [], status: null })
+const laneOf = (watchMs, more = {}) => ({ watchMs, status: null, staffSet: false, ...more })
+assert.ok(eventSettled([laneOf([1000, 1100]), laneOf([], { status: "NS" })], 2))
+assert.ok(!eventSettled([laneOf([1000, 1100]), laneOf([1000])], 2), "a watch short")
+assert.ok(!eventSettled([laneOf([1000, 1400])], 2), "too far apart waits for staff")
+assert.ok(eventSettled([laneOf([1000, 1400], { staffSet: true })], 2), "staff's word")
+assert.ok(eventSettled([laneOf([1000], { staffSet: true })], 2))
+assert.ok(!eventSettled([], 2))
+
+// A small meet: two events, two swimmers on lane 4 and one on lane 5.
+const person = (id, team, eventIds) => ({
+  id: `sw-${id}`, athleteId: id, name: id, gender: "F", team, teamLocked: false, scratched: false,
+  entries: eventIds.map((eventId, i) => ({ eventId, seedMs: 30000 + i, coachSeedMs: null, scratched: false })),
+})
+const onLane = (eventId, heat, lane, athleteId) => ({ eventId, heat, lane, athleteId, relayId: null, watchMs: [], splitMs: [], status: null, staffSet: false })
+const eventItem = (id, number) => ({ id, number, event: "50 Free", gender: "F", isRelay: false, posted: false })
+const meet = {
+  meetId: "m", version: 1, timeZone: "America/New_York", course: "SCY", scoreByGender: false, scoring: table,
+  settings: { lanes: [4, 5], watches: 2, splits: false, phoneTiming: true, teamOne: "Gold", teamTwo: "White", signupsOpen: false, signupClosesAt: null, maxEvents: null, maxRelays: null },
+  eventsOrdered: true, heatSheetFinal: true, events: [eventItem("e1", 1), eventItem("e2", 2)],
+  swimmers: [person("ann", 1, ["e1", "e2"]), person("bea", 2, ["e1"]), person("cat", 1, ["e1"])],
+  relays: [], lanes: [onLane("e1", 1, 4, "ann"), onLane("e1", 1, 5, "bea"), onLane("e1", 2, 4, "cat"), onLane("e2", 1, 4, "ann")],
+  roster: [], bests: {}, legTimes: {},
+}
+const timingOf = (entries = {}) => ({
+  version: 1, lanes: [4, 5], watches: 2, teams: ["Gold", "White"], score: [0, 0],
+  ...timerSwims(meet, (s) => entries[`${s.eventId}/${s.heat}/${s.lane}`] ?? { entered: 0, mine: null }),
+})
+assert.deepEqual(laneSwims(timingOf(), 4).swims.map((s) => s.name), ["ann", "cat", "ann"])
+assert.equal(laneSwims(timingOf(), 4).next.heat, 1)
+const mine = { entered: 1, mine: w(28000) }
+assert.equal(laneSwims(timingOf({ "e1/1/4": mine }), 4).next.name, "cat")
+assert.equal(laneSwims(timingOf({ "e1/1/4": { entered: 2, mine: null } }), 4).next.name, "cat", "both watches already in")
+assert.equal(laneSwims(timingOf({ "e1/1/4": mine, "e1/2/4": mine, "e2/1/4": mine }), 4).next, null)
+const [first] = timingOf({ "e1/1/4": mine }).swims
+assert.ok(canTime(first, true), "their own, to fix a typo")
+assert.ok(!canTime({ ...first, mine: null }, true))
+assert.ok(!canTime({ ...first, staffSet: true }, false))
+
+// A lane swap after times are in keeps them from its timers.
+const timedMeet = { ...meet, lanes: meet.lanes.map((l, i) => (i === 0 ? { ...l, watchMs: [28000] } : l)) }
+const swapped = applyCommand(timedMeet, { type: "moveLane", eventId: "e1", from: { heat: 1, lane: 4 }, to: { heat: 1, lane: 5 } })
+assert.equal(swapped.lanes.find((l) => l.eventId === "e1" && l.athleteId === "ann").staffSet, true)
+assert.equal(swapped.lanes.find((l) => l.eventId === "e1" && l.athleteId === "bea").staffSet, false)
+
+// A timer's saves: shown at once, kept while offline, dropped when refused.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+let stored = []
+let online = false
+const sent = []
+const timer = new TimingSession(timingOf(), {
+  save: async (save) => {
+    if (!online) throw new Error("offline")
+    if (save.lane === 5) throw new TimerRejected("Staff entered this lane's time")
+    sent.push(save)
+    return { ...timingOf({ [`${save.eventId}/${save.heat}/${save.lane}`]: { entered: 1, mine: save.entry } }), version: 1 + sent.length }
+  },
+  poll: async () => null,
+  store: { read: async () => stored, write: async (saves) => void (stored = saves) },
+})
+const at = { eventId: "e1", heat: 1, lane: 4 }
+timer.save({ ...at, entry: w(28000) })
+timer.save({ ...at, entry: w(28340) })
+await settle()
+assert.equal(timer.getSnapshot().timing.swims[0].mine.ms, 28340)
+assert.equal(timer.getSnapshot().offline, true)
+assert.deepEqual(stored.map((s) => s.entry.ms), [28340], "only the latest is kept")
+online = true
+await timer.poll()
+await settle()
+assert.deepEqual(sent.map((s) => s.entry.ms), [28340])
+assert.deepEqual([timer.getSnapshot().offline, timer.getSnapshot().unsaved.size, stored.length], [false, 0, 0])
+timer.save({ ...at, lane: 5, entry: w(29000) })
+await settle()
+assert.equal(timer.getSnapshot().error, "Staff entered this lane's time")
+assert.equal(timer.getSnapshot().unsaved.size, 0)
+timer.dispose()
+
+// Staff's commands: shown before they're saved, undone when they fail, newer answers only.
+let fail = false
+let server = meet
+const staff = new RunSession(meet, {
+  send: async (command) => {
+    await settle()
+    if (fail) throw new Error("No")
+    return (server = { ...applyCommand(server, command), version: server.version + 1 })
+  },
+  poll: async (version) => (server.version > version ? server : null),
+  buildLineup: async () => [],
+})
+assert.equal(await staff.run({ type: "setBreak", eventId: "e1", minutes: 5 }), true)
+assert.deepEqual([staff.getSnapshot().state.events[0].breakMinutes, staff.getSnapshot().saving, staff.getSnapshot().pending], [5, true, false])
+await settle(); await settle()
+assert.equal(staff.getSnapshot().saving, false)
+fail = true
+await staff.run({ type: "setBreak", eventId: "e1", minutes: null })
+assert.equal(staff.getSnapshot().state.events[0].breakMinutes, null)
+await settle(); await settle()
+assert.deepEqual([staff.getSnapshot().state.events[0].breakMinutes, staff.getSnapshot().error], [5, "No"])
+server = { ...server, version: 9, events: server.events.map((e) => ({ ...e, posted: true })) }
+await staff.poll()
+assert.ok(staff.getSnapshot().state.events[0].posted)
 
 console.log("intrasquad tests passed")

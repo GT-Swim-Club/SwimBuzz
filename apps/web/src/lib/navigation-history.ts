@@ -80,7 +80,7 @@ export function isSafeInternalPath(path: string): boolean {
   return path.startsWith("/") && !path.startsWith("//")
 }
 
-const MEET_SUBPAGE_RE = /^\/meets\/[^/]+\/(relays|run|signup)$/
+const MEET_SUBPAGE_RE = /^\/meets\/[^/]+\/(relays|run|signup|time)$/
 
 export function pathnameOf(path: string): string {
   return path.split("?")[0] ?? path

@@ -1,14 +1,14 @@
-import { compareIntrasquadEvents, INTRASQUAD_RELAY_MIN } from "@swimbuzz/shared"
+import { compareIntrasquadEvents, INTRASQUAD_RELAY_MIN } from "../index"
 import type {
   IntrasquadEventItem,
   IntrasquadLaneItem,
   IntrasquadRelayItem,
   IntrasquadState,
   IntrasquadSwimmerItem,
-} from "@swimbuzz/shared"
+} from "../index"
 import type { BalanceRelay, BalanceSwimmer } from "./balance"
 import type { OrderEvent } from "./order"
-import { formatTime } from "@/lib/utils"
+import { formatTime } from "../format"
 import { projectRelays, relayLegEvents } from "./relay-projection"
 import { placeRows, scoreEvent, teamTotals, type Placed, type ScoredRow, type ScoringEvent, type TeamTotals } from "./scoring"
 import { seedHeats } from "./seeding"
@@ -131,6 +131,7 @@ export function eventLanes(state: IntrasquadState, event: IntrasquadEventItem): 
           watchMs: [],
           splitMs: [],
           status: null,
+          staffSet: false,
         }))
   return lanes
     .flatMap((lane) => {

@@ -10,6 +10,8 @@ export type IntrasquadSettings = {
   /** Watches per lane, 1–3. */
   watches: number
   splits: boolean
+  /** Timers type times on their phones; otherwise they write them on printed sheets. */
+  phoneTiming: boolean
   /** Swims the odd lanes. */
   teamOne: string
   /** Swims the even lanes. */
@@ -20,6 +22,7 @@ export const DEFAULT_INTRASQUAD_SETTINGS: IntrasquadSettings = {
   lanes: [1, 2, 3, 4, 5, 6, 7, 8],
   watches: 2,
   splits: false,
+  phoneTiming: true,
   teamOne: "Gold",
   teamTwo: "White",
 }
@@ -85,11 +88,15 @@ export type IntrasquadLaneItem = {
   watchMs: number[]
   splitMs: number[]
   status: "NS" | "DQ" | null
+  /** Staff entered or changed these times, so timers can't. */
+  staffSet: boolean
 }
 
 /** Everything staff see while running the meet. */
 export type IntrasquadState = {
   meetId: string
+  /** Goes up with every change to the meet. */
+  version: number
   timeZone: string
   course: string
   scoreByGender: boolean

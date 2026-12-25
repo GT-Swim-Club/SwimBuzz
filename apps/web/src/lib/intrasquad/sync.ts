@@ -6,10 +6,22 @@ import { buildRelaySheetEntries, leadoffEventFromRelay, leadoffSwimTags } from "
 import { syncMeetRelaySplitSwims } from "@/lib/meet/relay-split-sync"
 import type { EventOrderRow } from "@/lib/meet/meet-event-order"
 import type { MeetResultEntry, ResultSplit, SheetEntry, SheetSummary } from "@/lib/meet/meet-sheet-summary"
+import { loadIntrasquadState } from "./load"
 import { toDateInput } from "@/lib/date-input"
 import type { IntrasquadEventItem, IntrasquadState, TeamStanding } from "@swimbuzz/shared"
-import { splitDistances, splitIntervals } from "./timing"
-import { eventEntries, eventLanes, eventResults, heatCount, postedTotals, seedRanks, swumEvents, teamName, type LaneRow } from "./view"
+import {
+  eventEntries,
+  eventLanes,
+  eventResults,
+  heatCount,
+  type LaneRow,
+  postedTotals,
+  seedRanks,
+  splitDistances,
+  splitIntervals,
+  swumEvents,
+  teamName,
+} from "@swimbuzz/shared/intrasquad"
 
 export const INTRASQUAD_SWIM_SOURCE = "intrasquad"
 
@@ -249,4 +261,20 @@ export async function syncIntrasquadMeet(state: IntrasquadState, { results = fal
   await prisma.meet.update({ where: { id: meetId }, data })
   // Only relays with splits have legs to turn into swims (or did, before a correction).
   if (state.settings.splits) await syncMeetRelaySplitSwims(meetId)
+}
+
+/**
+ * Sync, and again for as long as the meet keeps changing underneath: two syncs at once could
+ * otherwise leave the older one's results on the page.
+ */
+export async function syncUntilCurrent(state: IntrasquadState, options: { results?: boolean } = {}): Promise<void> {
+  let current = state
+  for (let i = 0; i < 5; i++) {
+    await syncIntrasquadMeet(current, options)
+    const run = await prisma.intrasquad.findUnique({ where: { meetId: state.meetId }, select: { version: true } })
+    if (!run || run.version <= current.version) return
+    const next = await loadIntrasquadState(state.meetId, "swims")
+    if (!next) return
+    current = next
+  }
 }

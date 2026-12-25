@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { isCuid, meetPath } from "@/lib/slug"
 import RelayPageHeader, { relayBackLinkClass, relayEyebrowClass } from "../relays/RelayPageHeader"
 import IntrasquadRun from "./IntrasquadRun"
-import { isRunTab } from "./tabs"
+import { isRunTab } from "@swimbuzz/shared/intrasquad"
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return meetPageMetadata((await params).id, "Run Meet")

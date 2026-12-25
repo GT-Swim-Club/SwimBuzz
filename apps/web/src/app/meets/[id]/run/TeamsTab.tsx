@@ -2,10 +2,9 @@
 
 import { useMemo, useState } from "react"
 import SpinnerScreen from "@/components/ui/SpinnerScreen"
-import { suggestChanges } from "@/lib/intrasquad/balance"
-import { balanceRelays, balanceSwimmers, projectedTotals, teamName } from "@/lib/intrasquad/view"
 import { formatPoints } from "@swimbuzz/shared"
 import { cardClass, Empty, IconAction, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
+import { balanceRelays, balanceSwimmers, projectedTotals, suggestChanges, teamName } from "@swimbuzz/shared/intrasquad"
 
 export default function TeamsTab({ state, run, pending, goTo }: RunProps) {
   const [balancing, setBalancing] = useState(false)

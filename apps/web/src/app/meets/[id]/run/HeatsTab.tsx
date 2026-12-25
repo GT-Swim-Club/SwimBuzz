@@ -3,9 +3,18 @@
 import { Fragment, useMemo, useState } from "react"
 import SpinnerScreen from "@/components/ui/SpinnerScreen"
 import FilePreviewButton from "@/components/ui/FilePreview"
-import { BREAK_MINUTES, shortRests, SHORT_REST_MINUTES, suggestBreaks } from "@/lib/intrasquad/order"
-import { entryTime, eventLanes, heatCount, orderInput, swumEvents } from "@/lib/intrasquad/view"
 import { cardClass, ConfirmModal, Empty, EventTitle, IconAction, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
+import {
+  BREAK_MINUTES,
+  entryTime,
+  eventLanes,
+  heatCount,
+  orderInput,
+  SHORT_REST_MINUTES,
+  shortRests,
+  suggestBreaks,
+  swumEvents,
+} from "@swimbuzz/shared/intrasquad"
 
 const PRINTS = [
   { kind: "psych", label: "Psych Sheet" },
@@ -93,7 +102,7 @@ export default function HeatsTab({ state, run, pending, saving, goTo }: RunProps
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        {PRINTS.map(({ kind, label }) => (
+        {PRINTS.filter(({ kind }) => kind !== "timers" || !state.settings.phoneTiming).map(({ kind, label }) => (
           <FilePreviewButton
             // A new preview after every change, never a cached one.
             key={kind}

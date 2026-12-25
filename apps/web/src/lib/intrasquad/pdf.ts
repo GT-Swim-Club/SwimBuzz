@@ -12,21 +12,21 @@ import {
   unofficialPdfBadgeReserve,
 } from "@/lib/meet/meet-pdf-details"
 import { formatTime } from "@/lib/utils"
-import { splitDistances } from "./timing"
 import {
   entryTime,
   eventEntries,
+  type EventEntry,
   eventLanes,
   eventResults,
   heatCount,
   indexState,
+  type LaneRow,
   postedTotals,
   seedRanks,
+  splitDistances,
   swumEvents,
   teamName,
-  type EventEntry,
-  type LaneRow,
-} from "./view"
+} from "@swimbuzz/shared/intrasquad"
 
 export const INTRASQUAD_PDFS = {
   psych: "Psych Sheet",

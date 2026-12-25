@@ -20,3 +20,11 @@ export function parseTypedTime(raw: string): number | null {
   const ms = (minutes * 60 + seconds) * 1000 + hundredths * 10
   return ms > 0 ? ms : null
 }
+
+/** A time box's text as it's typed, its punctuation filled in from the digits: "283" → "2.83", "10234" → "1:02.34". */
+export function punctuateTypedTime(text: string): string {
+  const digits = text.replace(/\D/g, "").slice(0, 6)
+  if (digits.length < 3) return digits
+  const seconds = `${digits.slice(-4, -2)}.${digits.slice(-2)}`
+  return digits.length > 4 ? `${digits.slice(0, -4)}:${seconds}` : seconds
+}

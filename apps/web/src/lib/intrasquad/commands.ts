@@ -6,17 +6,27 @@ import { notifyMeetRosterOfInfoDrops } from "@/lib/meet/meet-roster-notify"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { intrasquadEventName } from "@swimbuzz/shared"
 import type { IntrasquadCommand, IntrasquadEventGender, IntrasquadLaneItem, IntrasquadState } from "@swimbuzz/shared"
-import { movedLanes } from "./apply"
-import { balanceTeams } from "./balance"
-import { IntrasquadError } from "./error"
 import { loadIntrasquadState } from "./load"
 import { notifyEntryTimeChanged } from "./notify"
-import { orderForRest } from "./order"
-import { lanesFromCenter, teamLanes } from "./seeding"
 import { assertTeamNames, parseSettings, sameLanes } from "./settings"
-import { eventOrderRows, syncIntrasquadMeet } from "./sync"
-import { balanceRelays, balanceSwimmers, eventEntries, eventLanes, indexState, orderInput, swumEvents } from "./view"
-import { relaySetsWith } from "./relay-sets"
+import { eventOrderRows, syncUntilCurrent } from "./sync"
+import { lockEvent, postIfSettled, scratchedFrom } from "./watches"
+import {
+  balanceRelays,
+  balanceSwimmers,
+  balanceTeams,
+  eventEntries,
+  eventLanes,
+  indexState,
+  IntrasquadError,
+  lanesFromCenter,
+  movedLanes,
+  orderForRest,
+  orderInput,
+  relaySetsWith,
+  swumEvents,
+  teamLanes,
+} from "@swimbuzz/shared/intrasquad"
 
 const MAX_TIME_MS = 60 * 60 * 1000
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -48,6 +58,7 @@ const laneData = (row: IntrasquadLaneItem) => ({
   watchMs: row.watchMs,
   splitMs: row.splitMs,
   status: row.status,
+  staffSet: row.staffSet,
 })
 
 async function addEvents({ state, intrasquadId }: Context, input: { event: string; gender: IntrasquadEventGender }[]) {
@@ -260,7 +271,8 @@ async function finalizeHeats({ state, intrasquadId }: Context, final: boolean) {
   ])
 }
 
-async function saveTimes({ state }: Context, command: Extract<IntrasquadCommand, { type: "saveTimes" }>) {
+/** Staff's times for some lanes of a heat, which stand over their timers'. True when they completed the event and it posted. */
+async function saveTimes({ state, intrasquadId }: Context, command: Extract<IntrasquadCommand, { type: "saveTimes" }>) {
   if (!state.heatSheetFinal) throw new IntrasquadError("Finalize the heat sheet first")
   const event = eventOf(state, command.eventId)
   const sent = new Map(command.lanes.map((l) => [l.lane, l]))
@@ -269,13 +281,30 @@ async function saveTimes({ state }: Context, command: Extract<IntrasquadCommand,
     .map((row) => {
       const { watchMs, splitMs, status } = sent.get(row.lane)!
       if (![...watchMs, ...splitMs].every(validTime) || watchMs.length > 3) throw new IntrasquadError(`Check lane ${row.lane}'s times`)
-      return laneData({ ...row, watchMs, splitMs, status: status === "NS" || status === "DQ" ? status : null })
+      return laneData({
+        ...row,
+        watchMs,
+        splitMs,
+        status: status === "NS" || status === "DQ" ? status : null,
+        staffSet: watchMs.length > 0 || Boolean(status),
+      })
     })
-  // The heat written whole, in two queries rather than one per lane.
-  await prisma.$transaction([
-    prisma.intrasquadLane.deleteMany({ where: { eventId: event.id, heat: command.heat, lane: { in: rows.map((r) => r.lane) } } }),
-    prisma.intrasquadLane.createMany({ data: rows }),
-  ])
+  const where = { eventId: event.id, heat: command.heat }
+  const { phoneTiming, watches } = state.settings
+  const scratched = phoneTiming ? await scratchedFrom(intrasquadId, event.id) : null
+  return prisma.$transaction(
+    async (tx) => {
+      const { postedAt, held } = await lockEvent(tx, event.id)
+      // The heat written whole, in two queries rather than one per lane.
+      await tx.intrasquadLane.deleteMany({ where: { ...where, lane: { in: rows.map((r) => r.lane) } } })
+      await tx.intrasquadLane.createMany({ data: rows })
+      // Emptied: back to its timers, from scratch.
+      await tx.intrasquadWatch.deleteMany({ where: { ...where, lane: { in: rows.filter((r) => !r.staffSet).map((r) => r.lane) } } })
+      if (!scratched || postedAt || held) return false
+      return postIfSettled(tx, event.id, await tx.intrasquadLane.findMany({ where: { eventId: event.id } }), scratched, watches)
+    },
+    { timeout: 20_000 }
+  )
 }
 
 const pageOrder = (state: IntrasquadState) => (state.eventsOrdered ? JSON.stringify(eventOrderRows(swumEvents(state))) : null)
@@ -294,6 +323,8 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
   const ctx: Context = { state, intrasquadId, userId }
   const anyPosted = state.events.some((e) => e.posted)
   let results = anyPosted
+  // A first event going up is news to the roster.
+  let posted = false
   // Until the events have an order, nothing of the meet shows on its page.
   let visible = state.eventsOrdered
 
@@ -430,9 +461,10 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       visible = true
       break
     case "saveTimes":
-      await saveTimes(ctx, command)
+      posted = await saveTimes(ctx, command)
       // Times show once their event is posted.
-      visible = eventOf(state, command.eventId).posted
+      visible = posted || eventOf(state, command.eventId).posted
+      results ||= posted
       break
     case "postEvent": {
       const event = eventOf(state, command.eventId)
@@ -440,24 +472,26 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       if (command.posted && !rows.some((r) => r.timeMs != null || r.status)) throw new IntrasquadError("No times yet")
       await prisma.intrasquadEvent.update({
         where: { id: event.id },
-        data: { postedAt: command.posted ? new Date() : null },
+        data: { postedAt: command.posted ? new Date() : null, held: !command.posted },
       })
       results = true
+      posted = command.posted
       break
     }
     default:
       throw new IntrasquadError("Unknown action")
   }
 
+  await prisma.intrasquad.update({ where: { id: intrasquadId }, data: { version: { increment: 1 } } })
   const next = (await loadIntrasquadState(meetId, state))!
   // Before the heat sheet is final the meet page only has the order of events.
   if (!state.heatSheetFinal && !next.heatSheetFinal && pageOrder(state) === pageOrder(next)) visible = false
-  if (visible) await syncIntrasquadMeet(next, { results })
+  if (visible) await syncUntilCurrent(next, { results })
   if (visible && results) runAfterResponse("intrasquad records sync", syncTeamRecordsSafely)
   const drops = [
     ...(command.type === "finalizeHeats" && command.final && !state.heatSheetFinal ? (["heat_sheet"] as const) : []),
     // Once, with the first event: the rest show up on the same page.
-    ...(command.type === "postEvent" && command.posted && !anyPosted ? (["results"] as const) : []),
+    ...(posted && !anyPosted ? (["results"] as const) : []),
   ]
   notifyMeetRosterOfInfoDrops({ meetId, meetName: run.meet.name, drops: [...drops], excludeUserId: userId })
   return next

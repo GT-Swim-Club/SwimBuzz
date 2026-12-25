@@ -3,14 +3,13 @@
 import { useEffect, useState } from "react"
 import { FormError } from "@/components/ui/FormFields"
 import SpinnerScreen from "@/components/ui/SpinnerScreen"
-import { eventHappens } from "@/lib/intrasquad/view"
-import { relayLegEvents } from "@/lib/intrasquad/relay-projection"
-import type { RelayResult, StrokeTimes } from "@/lib/meet/relay-builder"
+import type { RelayResult } from "@/lib/meet/relay-builder"
 import { INTRASQUAD_RELAY_MIN, type IntrasquadEventItem, type IntrasquadState } from "@swimbuzz/shared"
 import { RelayEditHint } from "../relays/RelayLegs"
-import { fetchRelays, relayPool, unbuiltRelays } from "./build-relays"
-import TeamRelays, { savedKey } from "./TeamRelays"
+import { fetchRelays } from "./build-relays"
+import TeamRelays from "./TeamRelays"
 import { cardClass, Empty, EventTitle, primaryButtonClass, type RunProps } from "./ui"
+import { eventHappens, relayPool, roughRelayTimes, savedRelaysKey, unbuiltRelays } from "@swimbuzz/shared/intrasquad"
 
 const TEAMS = [1, 2] as const
 
@@ -44,27 +43,6 @@ function useRelayTimes(state: IntrasquadState, event: IntrasquadEventItem) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return loaded?.key === key ? loaded : null
-}
-
-/** Leg times that came with the page, so saved relays show at once while the dated ones load. */
-function roughTimes(state: IntrasquadState, event: IntrasquadEventItem): RelayResult {
-  const legEvents = relayLegEvents(event.event)
-  const strokeTimes: StrokeTimes = Object.fromEntries(
-    state.swimmers.map((s) => [
-      s.athleteId,
-      {
-        name: s.name,
-        gender: s.gender,
-        times: Object.fromEntries(
-          legEvents.flatMap((name) => {
-            const timeMs = state.legTimes[s.athleteId]?.[name]
-            return timeMs != null ? [[name.split(" ")[1].toLowerCase(), { timeMs, event: name }]] : []
-          })
-        ),
-      },
-    ])
-  )
-  return { relay: event.event, course: state.course, teams: [], strokeTimes }
 }
 
 export default function RelaysTab(props: RunProps) {
@@ -129,11 +107,11 @@ function RelayEvent({ event, ...props }: RunProps & { event: IntrasquadEventItem
         {TEAMS.map((team) => (
           <TeamRelays
             // Saved relays replace what was being edited.
-            key={`${team}-${savedKey(state, event, team)}-${loaded ? "" : "loading"}`}
+            key={`${team}-${savedRelaysKey(state, event, team)}-${loaded ? "" : "loading"}`}
             {...props}
             event={event}
             team={team}
-            times={loaded?.times ?? roughTimes(state, event)}
+            times={loaded?.times ?? roughRelayTimes(state, event)}
             loading={!loaded}
           />
         ))}

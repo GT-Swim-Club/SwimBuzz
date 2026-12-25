@@ -54,7 +54,7 @@ async function MeetsListSection({
         school: true,
         unofficial: true,
         scoreByGender: true,
-        intrasquad: { select: { lanes: true, watches: true, splits: true, teamOne: true, teamTwo: true } },
+        intrasquad: { select: { lanes: true, watches: true, splits: true, phoneTiming: true, teamOne: true, teamTwo: true } },
         iconUrl: true,
         bannerUrl: true,
         packetUrl: true,

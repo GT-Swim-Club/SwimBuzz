@@ -5,9 +5,9 @@ import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import { dangerButtonClass } from "@/components/ui/pill-styles"
-import type { RunTab } from "./tabs"
 import { TeamPillToneFor } from "./team-tone"
 import { intrasquadEventName, type IconName, type IntrasquadCommand, type IntrasquadEventItem, type IntrasquadState } from "@swimbuzz/shared"
+import { type RunTab } from "@swimbuzz/shared/intrasquad"
 
 /** What every tab gets: the meet as it stands, and a way to change it. */
 export type RunProps = {

@@ -25,7 +25,7 @@ import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 import { applyMeetIntrasquad, assertIntrasquadChange } from "@/lib/intrasquad/settings"
-import { IntrasquadError } from "@/lib/intrasquad/error"
+import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
 /** Shared with PATCH/DELETE /api/meets/[id] (also called by mobile) — same
  * logic, kept in sync manually since the route can't be refactored without

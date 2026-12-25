@@ -41,8 +41,9 @@ import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { athleteRosterNameLastFirst, athleteTeamSides, utcDayKey, isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 import { applyMeetIntrasquad, assertIntrasquadChange } from "@/lib/intrasquad/settings"
-import { IntrasquadError } from "@/lib/intrasquad/error"
 import { loadSignupStatus } from "@/lib/intrasquad/signup"
+import { timingIsOn } from "@/lib/intrasquad/watches"
+import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -58,7 +59,7 @@ export async function GET(
   const meet = await prisma.meet.findFirst({
     where: isCuid(param) ? { OR: [{ id: param }, { slug: param }] } : { slug: param },
     include: {
-      intrasquad: true,
+      intrasquad: { include: { _count: { select: { events: { where: { postedAt: { not: null } } } } } } },
       swims: {
         include: {
           athlete: {
@@ -176,6 +177,13 @@ export async function GET(
     relayLineups: meet.intrasquad ? [] : buildRelayLineups(meet, seasonRoster),
     meetHasEnded: ended,
     signup: await loadSignupStatus(meet, session.user.id),
+    /** Whether anyone can time a lane now. */
+    timing: timingIsOn(meet.intrasquad) && !ended,
+    /** The intrasquad printouts anyone can open by now. */
+    intrasquadSheets: [
+      ...(meet.intrasquad?.heatSheetFinalAt ? ["psych", "heats"] : []),
+      ...(meet.intrasquad?._count.events ? ["results"] : []),
+    ],
     viewer: {
       athleteId: viewerAthleteId,
       isStaff,
@@ -212,7 +220,7 @@ export async function PATCH(
       },
     })
     const nationals = typeof body.nationals === "boolean" ? body.nationals : null
-    if (Object.keys(data).length === 0 && nationals == null) {
+    if (Object.keys(data).length === 0 && nationals == null && !body.intrasquad) {
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
     }
     await assertIntrasquadChange(id, body)

@@ -1,4 +1,4 @@
-import type { IntrasquadCommand, IntrasquadLaneItem, IntrasquadState } from "@swimbuzz/shared"
+import type { IntrasquadCommand, IntrasquadLaneItem, IntrasquadState } from "../index"
 import { IntrasquadError } from "./error"
 import { relaySetsWith } from "./relay-sets"
 import { eventLanes, numberEvents } from "./view"
@@ -30,6 +30,8 @@ export function movedLanes(state: IntrasquadState, { eventId, from, to }: Move):
       watchMs: row.watchMs,
       splitMs: row.splitMs,
       status: row.status,
+      // What timers typed was for the lane as it was.
+      staffSet: row.staffSet || (spot !== row && (row.watchMs.length > 0 || row.status != null)),
     }
   })
 }

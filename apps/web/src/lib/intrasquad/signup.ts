@@ -1,9 +1,8 @@
 import type { Intrasquad } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { compareIntrasquadEvents, type IntrasquadSignup } from "@swimbuzz/shared"
-import { IntrasquadError } from "./error"
-import { relaySetsWith } from "./relay-sets"
 import { loadBests } from "./load"
+import { IntrasquadError, relaySetsWith } from "@swimbuzz/shared/intrasquad"
 
 type SignupWindow = Pick<Intrasquad, "signupsOpen" | "signupClosesAt" | "heatSheetFinalAt">
 
@@ -118,6 +117,7 @@ export async function saveSignup(meetId: string, userId: string, raw: unknown): 
     })
     if (theirs.length > 0) await tx.intrasquadRelay.deleteMany({ where: { OR: relaySetsWith(theirs, new Set([athlete.id])) } })
     await tx.intrasquadLane.deleteMany({ where: { event: { intrasquadId: run.id }, eventId: { in: [...entries.keys(), ...dropped] } } })
+    await tx.intrasquad.update({ where: { id: run.id }, data: { version: { increment: 1 } } })
     if (entries.size === 0) {
       await tx.intrasquadSwimmer.deleteMany({ where: { intrasquadId: run.id, athleteId: athlete.id } })
       return

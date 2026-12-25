@@ -13,7 +13,7 @@ import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 import { applyMeetIntrasquad } from "@/lib/intrasquad/settings"
-import { IntrasquadError } from "@/lib/intrasquad/error"
+import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
