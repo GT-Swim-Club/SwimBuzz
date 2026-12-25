@@ -68,9 +68,18 @@ assert.ok(!watchesDisagree([28000, 28300]))
 for (const [text, ms] of [["2834", 28340], ["28.34", 28340], ["28.3", 28300], ["10234", 62340], ["1:02.34", 62340], ["934", 9340], ["161234", 972340]]) {
   assert.equal(parseTypedTime(text), ms, text)
 }
-for (const [typed, shown] of [["", ""], ["28", "28"], ["2.834", "28.34"], ["28.3", "2.83"], ["28.342", "2:83.42"], ["1:02.34", "1:02.34"], ["17:05.339", "17:05.33"]]) {
-  assert.equal(punctuateTypedTime(typed), shown, typed)
+// One key at a time, "<" being backspace.
+const typeTime = (keys) => [...keys].reduce((text, key) => punctuateTypedTime(key === "<" ? text.slice(0, -1) : text + key, text), "")
+for (const [keys, shown] of [
+  ["28", "28"], ["283", "2.83"], ["2834", "28.34"], ["10234", "1:02.34"], ["1705339", "17:05.33"],
+  ["28.", "28."], ["28.3", "28.3"], ["28.34", "28.34"], ["1:02", "1:02"], ["1:02.3", "1:02.3"], ["1:02.34", "1:02.34"], ["17:05.33", "17:05.33"],
+  ["1:0234", "1:02.34"], ["1.02.34", "1:02.34"],
+  ["2834<", "28.3"], ["2834<5", "28.35"], ["2834<<<34", "28.34"], ["28.34<<51", "28.51"], ["10234<<<<1.99", "1:01.99"], ["10234<<<<<<<2834", "28.34"],
+]) {
+  assert.equal(typeTime(keys), shown, keys)
 }
+assert.equal(punctuateTypedTime("1:38.3", ""), "1:38.3", "pasted")
+assert.equal(punctuateTypedTime("102345", "1:02.34"), "10:23.45", "typed faster than it's shown")
 for (const bad of ["", "abc", "12", "7599", "1:75.00", "000", "NT"]) assert.equal(parseTypedTime(bad), null, bad)
 assert.deepEqual(splitDistances("200 Free", false), [50, 100, 150])
 assert.deepEqual(splitDistances("50 Free", false), [])

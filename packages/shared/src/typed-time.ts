@@ -21,10 +21,31 @@ export function parseTypedTime(raw: string): number | null {
   return ms > 0 ? ms : null
 }
 
-/** A time box's text as it's typed, its punctuation filled in from the digits: "283" → "2.83", "10234" → "1:02.34". */
-export function punctuateTypedTime(text: string): string {
+/** Digits alone, with a time's punctuation filled in: "283" → "2.83", "10234" → "1:02.34". */
+function punctuated(text: string): string {
   const digits = text.replace(/\D/g, "").slice(0, 6)
   if (digits.length < 3) return digits
   const seconds = `${digits.slice(-4, -2)}.${digits.slice(-2)}`
   return digits.length > 4 ? `${digits.slice(0, -4)}:${seconds}` : seconds
+}
+
+/**
+ * A time box's text after a change from `before`. Plain digits get their punctuation as they're typed;
+ * once someone types their own, or deletes, the text stays as they have it.
+ */
+export function punctuateTypedTime(text: string, before: string): string {
+  const next = text.replace(/[^\d:.]/g, "").slice(0, 8)
+  const count = (value: string, kind: RegExp) => value.replace(kind, "").length
+  const [digits, marks] = [count(next, /\D/g), count(next, /\d/g)]
+  const [digitsBefore, marksBefore] = [count(before, /\D/g), count(before, /\d/g)]
+  const deleted = digits < digitsBefore || (digits === digitsBefore && marks < marksBefore)
+  if (deleted) return next
+  if (marks <= marksBefore && before === punctuated(before)) return punctuated(next)
+  return (
+    next
+      // Phone number pads have no colon: "1.02." is on its way to 1:02.34.
+      .replace(/^(\d{1,2})\.(\d{2})\./, "$1:$2.")
+      // "1:023" can only be going to 1:02.3.
+      .replace(/^(\d{1,2}:\d{2})(\d{1,2})$/, "$1.$2")
+  )
 }

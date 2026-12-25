@@ -293,9 +293,9 @@ function SwimForm({
                 placeholder={String(mark)}
                 placeholderTextColor={c.textQuaternary}
                 keyboardAppearance={colorScheme}
-                keyboardType="number-pad"
+                keyboardType="decimal-pad"
                 value={splits[i]}
-                onChangeText={(value) => setDraft((d) => ({ ...d, splits: d.splits.map((s, x) => (x === i ? punctuateTypedTime(value) : s)) }))}
+                onChangeText={(value) => setDraft((d) => ({ ...d, splits: d.splits.map((s, x) => (x === i ? punctuateTypedTime(value, s) : s)) }))}
                 style={styles.split}
               />
             ))}
@@ -311,9 +311,9 @@ function SwimForm({
               placeholder="Time"
               placeholderTextColor={c.textQuaternary}
               keyboardAppearance={colorScheme}
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
               value={time}
-              onChangeText={(value) => setDraft((d) => ({ ...d, time: punctuateTypedTime(value), error: null }))}
+              onChangeText={(value) => setDraft((d) => ({ ...d, time: punctuateTypedTime(value, d.time), error: null }))}
               style={styles.time}
             />
             <Button label="Save" onPress={save} style={styles.save} />

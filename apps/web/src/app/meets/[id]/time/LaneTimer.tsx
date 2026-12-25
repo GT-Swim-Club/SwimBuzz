@@ -250,12 +250,15 @@ function SwimForm({
               <input
                 key={mark}
                 type="text"
-                inputMode="numeric"
+                inputMode="decimal"
                 autoComplete="off"
                 aria-label={`Split at ${mark}`}
                 placeholder={String(mark)}
                 value={splits[i]}
-                onChange={(e) => setSplits((prev) => prev.map((s, x) => (x === i ? punctuateTypedTime(e.target.value) : s)))}
+                onChange={(e) => {
+                  const { value } = e.target
+                  setSplits((prev) => prev.map((s, x) => (x === i ? punctuateTypedTime(value, s) : s)))
+                }}
                 className={`${boxClass} h-11 min-w-0 px-2 text-base`}
               />
             ))}
@@ -265,7 +268,7 @@ function SwimForm({
           <input
             ref={input}
             type="text"
-            inputMode="numeric"
+            inputMode="decimal"
             autoComplete="off"
             autoFocus
             enterKeyHint="done"
@@ -273,7 +276,8 @@ function SwimForm({
             placeholder="Time"
             value={time}
             onChange={(e) => {
-              setTime(punctuateTypedTime(e.target.value))
+              const { value } = e.target
+              setTime((before) => punctuateTypedTime(value, before))
               setError(null)
             }}
             className={`${boxClass} h-16 w-full px-4 text-3xl font-semibold`}
