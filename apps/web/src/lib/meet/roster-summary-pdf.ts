@@ -32,6 +32,8 @@ import {
 } from "@swimbuzz/shared"
 import { formatDisplayTime, formatOrdinal } from "@/lib/utils"
 import {
+  TEAM_PILL,
+  TEAM_PILL_COLORS,
   HELVETICA_CAP_HEIGHT,
   SEMIBOLD_CHAR_SPACE,
   drawMeetPdfDetails,
@@ -66,17 +68,6 @@ const INK_SECONDARY: RGB = [89, 89, 89]
 const INK_TERTIARY: RGB = [140, 140, 140]
 const BORDER: RGB = [234, 234, 234]
 const WHITE: RGB = [255, 255, 255]
-/** Team pills' colors ("GOLD" after a name): the light theme's `--brand-color-team-<tone>-*`. */
-const TEAM_PILL_COLORS: Record<TeamPillTone, { fill: RGB; text: RGB; border: RGB }> = {
-  gold: { fill: [242, 239, 228], text: [140, 107, 56], border: [217, 213, 202] },
-  white: { fill: [240, 240, 240], text: [89, 89, 89], border: [217, 217, 217] },
-  black: { fill: [31, 31, 31], text: [255, 255, 255], border: [31, 31, 31] },
-  blue: { fill: [230, 244, 255], text: [9, 88, 217], border: [145, 202, 255] },
-  green: { fill: [246, 255, 237], text: [56, 158, 13], border: [182, 235, 143] },
-  red: { fill: [255, 241, 240], text: [207, 19, 35], border: [255, 163, 158] },
-  purple: { fill: [249, 240, 255], text: [83, 29, 171], border: [212, 173, 247] },
-  orange: { fill: [255, 247, 230], text: [212, 107, 8], border: [255, 213, 145] },
-}
 const FASTER: RGB = [56, 158, 13]
 const SLOWER: RGB = [220, 38, 38]
 // The roster summary's status and podium pill colors (SummaryRow).
@@ -125,11 +116,11 @@ const M = {
   roundCharSpace: px(0.8),
   roundGap: px(7),
   // A team's pill after a name ("GOLD"), in small caps like the round.
-  pillSize: px(8),
-  pillCharSpace: px(0.8),
-  pillPadX: px(5),
-  pillHeight: px(13),
-  pillGap: px(6),
+  pillSize: TEAM_PILL.size,
+  pillCharSpace: TEAM_PILL.charSpace,
+  pillPadX: TEAM_PILL.padX,
+  pillHeight: TEAM_PILL.height,
+  pillGap: TEAM_PILL.gap,
   // Every event circle is the same size, here and in the relays PDF and PNG.
   badgeSize: px(21),
   badgeTextSize: px(10.5),

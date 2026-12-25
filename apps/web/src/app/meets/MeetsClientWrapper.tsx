@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { UnofficialMeetBadge } from "@/components/meet/MeetUnofficialContext"
-import { currentSeason, formatMeetDateRange, formatSeasonLabel } from "@swimbuzz/shared"
+import { IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
+import { type IntrasquadSettings, currentSeason, formatMeetDateRange, formatSeasonLabel } from "@swimbuzz/shared"
 import { RelativeDateRange, eventDaysAhead, useTodayKey, wholeWeeks } from "@/components/ui/RelativeDate"
 import MeetGalleryCard, { MeetCardRows } from "./MeetGalleryCard"
 import MeetListTable, { type MeetListRow } from "./MeetListTable"
@@ -32,11 +32,12 @@ export type MeetListItem = {
   name: string
   location: string | null
   school: string | null
-  /** Intrasquad or other unofficial meet. */
+  /** An intrasquad. */
   unofficial: boolean
   scoreByGender: boolean
   /** Its season's Nationals meet (staff edit dialog's switch). */
   nationals: boolean
+  intrasquad: IntrasquadSettings | null
   startsAt: Date
   endsAt: Date | null
   hasStartTime: boolean
@@ -80,6 +81,7 @@ function meetFormInitial(m: MeetListItem): MeetFormState {
     unofficial: m.unofficial,
     scoreByGender: m.scoreByGender,
     nationals: m.nationals,
+    intrasquad: m.intrasquad,
     iconUrl: m.iconUrl ?? "",
     bannerUrl: m.bannerUrl ?? "",
     packetUrl: m.packetUrl ?? "",
@@ -267,7 +269,7 @@ export default function MeetsClientWrapper({
             <RelativeDateRange startsAt={m.startsAt} endsAt={m.endsAt} timeZone={m.timeZone} />
           )
         }
-        location={[m.location, m.school, m.unofficial ? "Unofficial" : null].filter(Boolean).join(" · ")}
+        location={[m.location, m.school, m.unofficial ? "Intrasquad" : null].filter(Boolean).join(" · ")}
         stackMeta={rowSize >= 3}
         badge={kind === "upcoming" && m.hasStartTime ? <MeetCountdown startsAt={m.startsAt} variant="glass" /> : null}
         actions={
@@ -299,7 +301,7 @@ export default function MeetsClientWrapper({
       nameBadge:
         m.unofficial || (!m.upcoming && !m.hasSwims) ? (
           <span className="flex items-center gap-1.5">
-            {m.unofficial && <UnofficialMeetBadge meetName={m.name} />}
+            {m.unofficial && <IntrasquadBadge />}
             {!m.upcoming && !m.hasSwims && <NoResultsBadge />}
           </span>
         ) : undefined,

@@ -995,6 +995,7 @@ type FilePreviewButtonProps = {
   downloadName?: string
   className?: string
   children: ReactNode
+  disabled?: boolean
 }
 
 export default function FilePreviewButton({
@@ -1003,13 +1004,14 @@ export default function FilePreviewButton({
   title,
   downloadName,
   className,
+  disabled,
   children,
 }: FilePreviewButtonProps) {
   const [open, setOpen] = useState(false)
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={className}>
+      <button type="button" disabled={disabled} onClick={() => setOpen(true)} className={className}>
         {children}
       </button>
       <FilePreviewDialog

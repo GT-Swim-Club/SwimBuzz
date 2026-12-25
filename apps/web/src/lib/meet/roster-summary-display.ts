@@ -70,7 +70,7 @@ export function rosterSummaryDisplayEntries(
   )
   const individual = dropSeedOnlyAfterResults(
     summary.entries.filter((entry) => entry.entryType !== "relay_team"),
-    rosterSummaryHasResults(sources),
+    rosterSummaryHasResults(sources) && !sources.heatSummary?.resultsInProgress,
     keepSeedKeys
   )
   const relays = attachCoachHeatLanes(

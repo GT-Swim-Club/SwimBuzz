@@ -23,6 +23,7 @@ import {
   SUMMARY_ROUNDS,
   type SummaryRoundKind,
   type MeetHeaderDetails,
+  groupByHeat,
   type MeetSessionOrder,
   type RosterSummaryPdfRequest,
   type RosterSummaryPdfRow,
@@ -92,6 +93,7 @@ import {
   segmentedIconClass,
   segmentedIconOptionClass,
   segmentedIconStroke,
+  segmentedOptionClass,
 } from "@/components/ui/SegmentedToggle"
 import RosterName from "@/components/athlete/RosterName"
 import TeamPill, { teamPillColumnWidth } from "@/components/meet/TeamPill"
@@ -559,6 +561,14 @@ function initialsFromName(name?: string | null) {
   return "?"
 }
 
+/** An intrasquad event still to be swum, its rows (in swim order) by heat; null once it has results. */
+function eventHeats(entries: SummaryEntry[]) {
+  if (entries.some(hasResult) || !entries.some((entry) => rowHeat(entry).heat != null)) return null
+  return groupByHeat(entries, rowHeat)
+}
+
+const hasResult = (entry: SummaryEntry) => Boolean(entry.resultTime || entry.resultStatus)
+
 /** Numbers ascending, with missing ones last. */
 function compareMissingLast(a: number | undefined, b: number | undefined): number {
   if (a == null || b == null) return a == null ? (b == null ? 0 : 1) : -1
@@ -908,7 +918,8 @@ function summaryRowPdf(
   ctx: RowContext,
   display: RowDisplay,
   eventView = false,
-  athleteId?: string
+  athleteId?: string,
+  inHeat = false
 ): RosterSummaryPdfRow {
   const view = summaryRowView(entry, ctx, eventView, athleteId)
   // Relay names are compact: "200 Medley A" (or "Relay A" under an event title), with the
@@ -922,7 +933,7 @@ function summaryRowPdf(
   // sits under the time; the round rides beside the name (then any result tags). Under the name go
   // the leg's own 50s when the results time them, in columns like an individual swim's splits.
   const legs = view.isRelay ? relayLegs(entry) : []
-  const heatLane = display.showHeatLane ? view.heatLane : null
+  const heatLane = inHeat ? (view.lane != null ? `Lane ${view.lane}` : null) : display.showHeatLane ? view.heatLane : null
   return {
     eventNumber: view.badgeNumber,
     label: (view.isRelay ? relayName : view.label) ?? "",
@@ -943,7 +954,7 @@ function summaryRowPdf(
     legSplits: view.isRelay ? legs.map((leg) => leg.split) : undefined,
     legSubSplits: legs.some((leg) => leg.subSplits.length) ? legs.map((leg) => leg.subSplits) : undefined,
     splits: view.isRelay ? (view.team && view.legSubSplits.length ? view.legSubSplits : undefined) : swimSplits(entry),
-    result: view.result,
+    result: inHeat && view.result.kind === "seed" ? { ...view.result, seedRank: undefined } : view.result,
   }
 }
 
@@ -993,6 +1004,7 @@ function SummaryEntryRow({
   editableSeedKeys = new Set<string>(),
   eventNumberOptions,
   eventView = false,
+  inHeat = false,
   athleteId,
   mine = false,
   onHeatLaneSaving,
@@ -1020,6 +1032,8 @@ function SummaryEntryRow({
   eventNumberOptions?: MeetSignupEventOption[]
   /** Rows sit under an event header: label by athlete / relay letter, no event badge. */
   eventView?: boolean
+  /** Listed under its heat: leads with the lane, and leaves out the heat and seed rank. */
+  inHeat?: boolean
   /** The athlete whose section the row sits in (by-athlete view). */
   athleteId?: string
   /** The viewer's own row (by event), tinted so they can find it. */
@@ -1287,8 +1301,15 @@ function SummaryEntryRow({
         highlighted={mine}
         eventNumber={view.badgeNumber}
         avatar={
-          eventView && !isRelay ? (
-            <AthleteAvatar image={athleteRecord?.image} name={entry.athleteName} compact={compact} />
+          eventView && (inHeat || !isRelay) ? (
+            <>
+              {inHeat ? (
+                <span aria-label={`Lane ${lane}`} className="w-4 shrink-0 text-right font-medium tabular-nums text-accent">
+                  {lane}
+                </span>
+              ) : null}
+              {isRelay ? null : <AthleteAvatar image={athleteRecord?.image} name={entry.athleteName} compact={compact} />}
+            </>
           ) : undefined
         }
         label={
@@ -1325,14 +1346,14 @@ function SummaryEntryRow({
         team={view.team}
         teamColumn={teamColumn}
         round={view.round}
-        heatLane={heatLane}
+        heatLane={inHeat ? null : heatLane}
         startTime={view.startTime}
         legs={legs.map((leg, i) => ({
           tag: legTags?.[i] ?? String(i + 1),
           name: rosterNameFirstLast(rosterNamePreferred(leg.name)),
           split: leg.split,
         }))}
-        result={result}
+        result={inHeat && result.kind === "seed" ? { ...result, placeless: true } : result}
         detail={detail}
         trailing={removeButton}
         onEdit={editor ? () => setEditOpen(true) : undefined}
@@ -1532,6 +1553,10 @@ export default function MeetSheetSummarySection({
   const rosterColumns = teamColumnWidth
     ? `minmax(0,1fr) calc(${teamColumnWidth.replace("em", "")} * 10px) 96px 72px`
     : "minmax(0,1fr) 96px 72px"
+  const teamNames = [...new Set(Object.values(athleteTeams))].sort()
+  // The roster's team toggle; null for every team.
+  const [rosterTeam, setRosterTeam] = useState<string | null>(null)
+  const onRosterTeam = (athlete: AthleteRecord) => rosterTeam == null || athleteTeams[athlete.id] === rosterTeam
   const [searchQuery, setSearchQuery] = useState(initialView.q)
   // Too narrow for the field beside the controls, search collapses to a button that swaps the
   // row for a back button and a full-width field — the same pattern as FluidToolbar.
@@ -1675,6 +1700,7 @@ export default function MeetSheetSummarySection({
       setSearchQuery("")
       setSearchOpen(false)
       setGenderFilter("all")
+      setRosterTeam(null)
       requestAnimationFrame(() =>
         sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
       )
@@ -1747,7 +1773,7 @@ export default function MeetSheetSummarySection({
   const displayEntries = summary
     ? dropSeedOnlyAfterResults(
         expandIndividualResultRows(inferResultHeatTotals(summary.entries)),
-        hasImportedResults,
+        hasImportedResults && !heatSummary?.resultsInProgress,
         editableSeedKeySet
       )
         .filter((entry) => !entry.isRelayLeadoff)
@@ -1885,11 +1911,16 @@ export default function MeetSheetSummarySection({
     ...relays,
   ].filter((entry) => matchesFilters(entry) && (!mineActive || isMine(entry)))
 
+  // An intrasquad's events read like a heat sheet until their results are in.
+  const heatSheetView = details?.unofficial === true
+  const eventsWithResults = new Set(displayEntries.filter(hasResult).map((entry) => entry.event))
+  const splitsByGender = (event: string) => scoreByGender && !(heatSheetView && !eventsWithResults.has(event))
+
   const rawGroupedEvents = deduplicatedByEventEntries.reduce((acc, entry) => {
     const gender =
       entry.entryType === "relay_team"
         ? effectiveRelayGender(entry, athleteGenders) || entry.gender || "U"
-        : !scoreByGender && isMixedIndividualEvent(entry.event, eventNumberOptions)
+        : !splitsByGender(entry.event) && isMixedIndividualEvent(entry.event, eventNumberOptions)
           ? "X"
           : entry.gender || athleteGenders.get(entry.athleteId) || "U"
     const eventNumber = resolveDisplayEventNumber(entry, athleteGenders, eventNumberOptions)
@@ -1914,7 +1945,7 @@ export default function MeetSheetSummarySection({
   const searchPlaceholder =
     viewMode === "roster"
       ? `Search ${plural(
-          rosterAthletes.filter((a) => genderFilter === "all" || a.gender === genderFilter).length,
+          rosterAthletes.filter((a) => (genderFilter === "all" || a.gender === genderFilter) && onRosterTeam(a)).length,
           "athlete"
         )}${genderSuffix}…`
       : `Search ${plural(
@@ -1954,12 +1985,24 @@ export default function MeetSheetSummarySection({
   const filteredRosterAthletes = rosterAthletes.filter(
     (athlete) =>
       (genderFilter === "all" || athlete.gender === genderFilter) &&
+      onRosterTeam(athlete) &&
       (!q || athlete.name.toLowerCase().includes(q))
   )
-  // Viewer's own row pins to the top; everyone else keeps roster order.
+  // At a meet split by team, one team after the other (anyone without one last).
+  const compareTeams = (a: AthleteRecord, b: AthleteRecord) => {
+    const [teamA, teamB] = [athleteTeams[a.id], athleteTeams[b.id]]
+    return Number(!teamA) - Number(!teamB) || (teamA ?? "").localeCompare(teamB ?? "")
+  }
+  // Viewer's own row leads (their team, when there are teams); everyone else keeps roster order.
   filteredRosterAthletes.sort(
-    (a, b) => Number(b.id === viewerAthleteId) - Number(a.id === viewerAthleteId)
+    (a, b) => compareTeams(a, b) || Number(b.id === viewerAthleteId) - Number(a.id === viewerAthleteId)
   )
+  /** Athletes in team order, as a card per team (one card when there are no teams). */
+  const byTeam = (list: AthleteRecord[]) =>
+    [...new Set(list.map((athlete) => athleteTeams[athlete.id]))].map((team) => ({
+      team,
+      athletes: list.filter((athlete) => athleteTeams[athlete.id] === team),
+    }))
   const hasContent =
     viewMode === "roster"
       ? filteredRosterAthletes.length > 0
@@ -1991,7 +2034,8 @@ export default function MeetSheetSummarySection({
           targetId,
         })
       }
-    } else {
+    } else if (viewMode !== "roster" || !teamColumnWidth || rosterTeam != null) {
+      // (A roster in team order runs through the alphabet once per team, so it has no letters.)
       // "Last, First" → "A"–"Z", or "#" when it doesn't start with a letter.
       const named =
         viewMode === "roster"
@@ -2030,6 +2074,12 @@ export default function MeetSheetSummarySection({
       if (!swimmer.athleteId) continue
       eventCountByAthlete.set(swimmer.athleteId, (eventCountByAthlete.get(swimmer.athleteId) ?? 0) + 1)
     }
+  }
+
+  /** An event's rows in swim order, under their heats at an intrasquad. */
+  function eventRowGroups(entries: SummaryEntry[]) {
+    const sorted = sortEventEntries(entries, displayEntries)
+    return (heatSheetView ? eventHeats(sorted) : null) ?? [{ label: null, entries: sorted }]
   }
 
   const rowProps = {
@@ -2083,6 +2133,7 @@ export default function MeetSheetSummarySection({
     setSessionFilter(null)
     setHiddenRounds(new Set())
     setGenderFilter("all")
+    setRosterTeam(null)
   }
 
   /**
@@ -2091,8 +2142,8 @@ export default function MeetSheetSummarySection({
    */
   function buildPdfRequest(): RosterSummaryPdfRequest {
     const rowCtx = { athleteGenders, allEntries: displayEntries, eventNumberOptions, athleteTeams, teamTones }
-    const toRow = (entry: SummaryEntry, eventView = false, athleteId?: string, showRound = display.showRound) =>
-      summaryRowPdf(entry, rowCtx, { ...display, showRound }, eventView, athleteId)
+    const toRow = (entry: SummaryEntry, eventView = false, athleteId?: string, showRound = display.showRound, inHeat = false) =>
+      summaryRowPdf(entry, rowCtx, { ...display, showRound }, eventView, athleteId, inHeat)
     // "Entries" → "Heats" once a heat sheet is in → "Results" once results are posted.
     const title = rosterSummaryTitle({
       hasHeatSheet: Boolean(heatSummary || finalsHeatSummary),
@@ -2102,6 +2153,7 @@ export default function MeetSheetSummarySection({
     const heading = [
       viewMode === "roster" ? "Roster" : `${title} by ${viewByEvent ? "Event" : "Athlete"}`,
       viewMode === "summary" ? scope : null,
+      viewMode === "roster" ? rosterTeam : null,
       genderFilter === "F" ? "Women" : genderFilter === "M" ? "Men" : null,
       mineActive ? "My events" : null,
       q ? `“${searchQuery.trim()}”` : null,
@@ -2118,8 +2170,10 @@ export default function MeetSheetSummarySection({
     if (!hasContent) return { heading, sections, ...orderOfEvents }
     if (viewMode === "roster") {
       // Roster order, without pinning the viewer to the top.
-      const athletesInOrder = rosterAthletes.filter((athlete) => filteredRosterAthletes.includes(athlete))
-      const rows: RosterSummaryPdfRow[] = athletesInOrder.map((athlete) => {
+      const athletesInOrder = rosterAthletes
+        .filter((athlete) => filteredRosterAthletes.includes(athlete))
+        .sort(compareTeams)
+      const toAthleteRow = (athlete: AthleteRecord): RosterSummaryPdfRow => {
         const count = eventCountByAthlete.get(athlete.id) ?? 0
         const gender = athlete.gender === "F" ? "Women" : athlete.gender === "M" ? "Men" : ""
         const badges = [
@@ -2136,13 +2190,13 @@ export default function MeetSheetSummarySection({
             text: [`${count} event${count === 1 ? "" : "s"}`, gender].filter(Boolean).join(" · "),
           },
         }
-      })
-      sections = [
-        {
-          title: `${filteredRosterAthletes.length} athlete${filteredRosterAthletes.length === 1 ? "" : "s"}`,
-          rows,
-        },
-      ]
+      }
+      sections = byTeam(athletesInOrder).map(({ team, athletes }) => ({
+        title: plural(athletes.length, "athlete"),
+        team,
+        teamTone: team ? teamTones[team] : undefined,
+        rows: athletes.map(toAthleteRow),
+      }))
     } else if (viewByEvent) {
       sections = sortedEventGroups.map((group) => {
         const entries = sortEventEntries(group.entries, displayEntries)
@@ -2150,6 +2204,16 @@ export default function MeetSheetSummarySection({
         const section = {
           title: group.title,
           eventNumber: group.eventNumber > 0 ? group.eventNumber : undefined,
+        }
+        const heats = heatSheetView ? eventHeats(entries) : null
+        if (heats) {
+          return {
+            ...section,
+            rows: heats.flatMap((heat) => [
+              ...(heat.label ? [{ label: heat.label, subheading: true }] : []),
+              ...heat.entries.map((entry) => toRow(entry, true, undefined, false, heat.label != null)),
+            ]),
+          }
         }
         // A timed final names its round once beside the title (when rounds are shown).
         if (rounds?.length === 1 && rounds[0].kind === "T") {
@@ -2510,6 +2574,27 @@ export default function MeetSheetSummarySection({
           </div>
         ) : null}
 
+        {viewMode === "roster" && teamNames.length > 1 ? (
+          <div className="mb-3 flex">
+            <SegmentedToggle
+              selectedIndex={rosterTeam == null ? 0 : teamNames.indexOf(rosterTeam) + 1}
+              className="rounded-lg border border-border bg-background"
+            >
+              {[null, ...teamNames].map((team) => (
+                <button
+                  key={team ?? "all"}
+                  type="button"
+                  aria-pressed={team === rosterTeam}
+                  onClick={() => setRosterTeam(team)}
+                  className={segmentedOptionClass}
+                >
+                  {team ?? "All"}
+                </button>
+              ))}
+            </SegmentedToggle>
+          </div>
+        ) : null}
+
         {!hasContent ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-background px-4 py-10 text-center text-sm text-foreground-secondary">
             <span>
@@ -2538,62 +2623,61 @@ export default function MeetSheetSummarySection({
           <div className={JUMP_RAIL_LAYOUT_CLASS}>
             <div className="min-w-0 flex-1">
               {viewMode === "roster" ? (
-                <div className="overflow-hidden rounded-xl border border-border bg-background">
-                  <div className="py-2.5 text-sm font-medium text-foreground" style={summaryHeaderInset}>
-                    {filteredRosterAthletes.length} athlete{filteredRosterAthletes.length === 1 ? "" : "s"}
-                  </div>
-                  <ul>
-                    {filteredRosterAthletes.map((athlete) => {
-                      const isMe = athlete.id === viewerAthleteId
-                      const count = eventCountByAthlete.get(athlete.id) ?? 0
-                      return (
-                        <li key={athlete.id} id={jumpIds.get(athlete.id)} className="scroll-mt-3 border-t border-border">
-                          <Link
-                            href={athletePath(athlete.slug ?? athlete.id)}
-                            className={`grid items-center px-4 py-3 text-sm text-foreground transition-colors duration-200 hover:bg-background-hover ${
-                              isMe ? "bg-accent/5" : ""
-                            }`}
-                            // At a meet split by team, the team pills get a column of their own.
-                            style={{ gridTemplateColumns: rosterColumns }}
-                          >
-                            <span className="flex min-w-0 items-center gap-2">
-                              <AthleteAvatar image={athlete.image} name={athlete.name} />
-                              <span className={`truncate font-medium ${isMe ? "text-accent" : ""}`}>
-                                <RosterName name={athlete.name} />
-                              </span>
-                              {athlete.missingSwimCloud ? (
-                                <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-accent">
-                                  No SwimCloud
+                <div className="flex flex-col gap-4">
+                  {byTeam(filteredRosterAthletes).map(({ team, athletes }) => (
+                    <div key={team ?? "none"} className="overflow-hidden rounded-xl border border-border bg-background">
+                      <div className="flex items-center gap-2 py-2.5 text-sm font-medium text-foreground" style={summaryHeaderInset}>
+                        {plural(athletes.length, "athlete")}
+                        {team ? <TeamPill team={team} tone={teamTones[team]} className="" /> : null}
+                      </div>
+                      <ul>
+                        {athletes.map((athlete) => {
+                          const isMe = athlete.id === viewerAthleteId
+                          const count = eventCountByAthlete.get(athlete.id) ?? 0
+                          return (
+                            <li key={athlete.id} id={jumpIds.get(athlete.id)} className="scroll-mt-3 border-t border-border">
+                              <Link
+                                href={athletePath(athlete.slug ?? athlete.id)}
+                                className={`grid items-center px-4 py-3 text-sm text-foreground transition-colors duration-200 hover:bg-background-hover ${
+                                  isMe ? "bg-accent/5" : ""
+                                }`}
+                                // At a meet split by team, the team pills get a column of their own.
+                                style={{ gridTemplateColumns: rosterColumns }}
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <AthleteAvatar image={athlete.image} name={athlete.name} />
+                                  <span className={`truncate font-medium ${isMe ? "text-accent" : ""}`}>
+                                    <RosterName name={athlete.name} />
+                                  </span>
+                                  {athlete.missingSwimCloud ? (
+                                    <span className="shrink-0 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-accent">
+                                      No SwimCloud
+                                    </span>
+                                  ) : null}
+                                  {athlete.timesNeverImported ? (
+                                    <span className="shrink-0 rounded-full bg-fill px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-foreground-secondary">
+                                      Never imported
+                                    </span>
+                                  ) : null}
                                 </span>
-                              ) : null}
-                              {athlete.timesNeverImported ? (
-                                <span className="shrink-0 rounded-full bg-fill px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-foreground-secondary">
-                                  Never imported
-                                </span>
-                              ) : null}
-                            </span>
-                            {teamColumnWidth ? (
-                              <span className="flex items-center text-[10px]">
-                                {athleteTeams[athlete.id] ? (
-                                  <TeamPill
-                                    team={athleteTeams[athlete.id]}
-                                    tone={teamTones[athleteTeams[athlete.id]]}
-                                    className=""
-                                  />
+                                {teamColumnWidth ? (
+                                  <span className="flex items-center text-[10px]">
+                                    {team ? <TeamPill team={team} tone={teamTones[team]} className="" /> : null}
+                                  </span>
                                 ) : null}
-                              </span>
-                            ) : null}
-                            <span className="text-right text-xs text-foreground-secondary">
-                              {count} event{count === 1 ? "" : "s"}
-                            </span>
-                            <span className="text-right text-xs text-foreground-secondary">
-                              {athlete.gender === "F" ? "Women" : athlete.gender === "M" ? "Men" : ""}
-                            </span>
-                          </Link>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                                <span className="text-right text-xs text-foreground-secondary">
+                                  {count} event{count === 1 ? "" : "s"}
+                                </span>
+                                <span className="text-right text-xs text-foreground-secondary">
+                                  {athlete.gender === "F" ? "Women" : athlete.gender === "M" ? "Men" : ""}
+                                </span>
+                              </Link>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  ))}
                 </div>
               ) : viewByEvent ? (
                 <div className="flex flex-col gap-4">
@@ -2612,17 +2696,27 @@ export default function MeetSheetSummarySection({
                         ) : null}
                         <span>{group.title}</span>
                       </div>
-                      <ul className="border-t border-border-subtle">
-                        {sortEventEntries(group.entries, displayEntries).map((entry, j) => (
-                          <SummaryEntryRow
-                            key={`event-${entryRowKey(entry, j, athleteGenders)}`}
-                            entry={entry}
-                            eventView
-                            mine={isMine(entry)}
-                            {...rowProps}
-                          />
-                        ))}
-                      </ul>
+                      {eventRowGroups(group.entries).map(({ label, entries }) => (
+                        <div key={label ?? "all"} className="border-t border-border-subtle">
+                          {label ? (
+                            <h4 className="pb-1 pt-2.5 text-xs font-medium text-foreground-tertiary" style={summaryHeaderInset}>
+                              {label}
+                            </h4>
+                          ) : null}
+                          <ul>
+                            {entries.map((entry, j) => (
+                              <SummaryEntryRow
+                                key={`event-${entryRowKey(entry, j, athleteGenders)}`}
+                                entry={entry}
+                                eventView
+                                inHeat={label != null}
+                                mine={isMine(entry)}
+                                {...rowProps}
+                              />
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
                     </div>
                   ))}
                 </div>

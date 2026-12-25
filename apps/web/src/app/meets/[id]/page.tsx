@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { MeetUnofficialProvider, UnofficialMeetBadge } from "@/components/meet/MeetUnofficialContext"
+import { MeetUnofficialProvider, IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
 import FitHeading from "@/components/ui/FitHeading"
 import { prisma } from "@/lib/prisma"
 import { notFound, redirect } from "next/navigation"
@@ -69,6 +69,9 @@ import {
   type CourseCode,
 } from "@swimbuzz/shared"
 import LoadingComponent from "./loading"
+import { loadSignupStatus } from "@/lib/intrasquad/signup"
+import LiveResultsRefresh from "./LiveResultsRefresh"
+import { LedgerCard, LedgerRow } from "@/components/meet/Ledger"
 import { parseSummaryView, searchParamsString } from "@/lib/meet/roster-summary-view"
 import { meetPageMetadata } from "@/lib/page-title"
 import { isNationalsMeet } from "@/lib/qualifiers/nationals-meet"
@@ -100,10 +103,10 @@ const TRAVEL_TEXT_SECTIONS: {
 ]
 
 /**
- * An unofficial meet's name with its pill set inline after the last word, as part of the text:
+ * An intrasquad's name with its pill set inline after the last word, as part of the text:
  * it wraps with the name, and stays with the last word so it never sits on a line by itself.
  */
-function UnofficialMeetName({ name }: { name: string }) {
+function IntrasquadName({ name }: { name: string }) {
   const cut = name.trimEnd().lastIndexOf(" ")
   const lead = cut >= 0 ? name.slice(0, cut + 1) : ""
   const lastWord = name.slice(lead.length).trimEnd()
@@ -112,7 +115,7 @@ function UnofficialMeetName({ name }: { name: string }) {
       {lead}
       <span className="whitespace-nowrap">
         {lastWord}{" "}
-        <UnofficialMeetBadge meetName={name} className="relative -top-[0.15em] align-middle" />
+        <IntrasquadBadge className="relative -top-[0.15em] align-middle" />
       </span>
     </>
   )
@@ -134,6 +137,7 @@ async function MeetPageContent({
     prisma.meet.findFirst({
     where: isCuid(param) ? { OR: [{ id: param }, { slug: param }] } : { slug: param },
     include: {
+      intrasquad: { include: { events: { select: { postedAt: true } } } },
       swims: {
         include: { athlete: { select: { id: true, firstName: true, lastName: true, gender: true } } }}}}),
     resolveViewerAthleteId(session.user.id),
@@ -184,6 +188,15 @@ async function MeetPageContent({
     unofficial: meet.unofficial,
     scoreByGender: meet.scoreByGender,
     nationals,
+    intrasquad: meet.intrasquad
+      ? {
+          lanes: meet.intrasquad.lanes,
+          watches: meet.intrasquad.watches,
+          splits: meet.intrasquad.splits,
+          teamOne: meet.intrasquad.teamOne,
+          teamTwo: meet.intrasquad.teamTwo,
+        }
+      : null,
     iconUrl: meet.iconUrl ?? "",
     bannerUrl: meet.bannerUrl ?? "",
     packetUrl: meet.packetUrl ?? "",
@@ -281,7 +294,9 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
   lastActiveDate.setHours(0, 0, 0, 0)
 
   const meetHasEnded = lastActiveDate <= yesterday
-  const showSignupCard = !meetHasEnded && isCoach
+  const intrasquad = meet.intrasquad
+  // An intrasquad takes its sign-ups here, so there's no sheet to import.
+  const showSignupCard = !meetHasEnded && isCoach && !intrasquad
 
   // Everything below needs only the meet, so its queries run together rather than one by one.
   const seasonRosterQuery = prisma.athlete.findMany({
@@ -315,6 +330,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
       athleteHrefById: athleteHrefs,
     }),
   ])
+  const signup = await loadSignupStatus(meet, session.user.id)
   const relayLineupCount = buildRelayLineups(meet, seasonRoster).length
   // Relay leadoff and split swims have no rows of their own: they anchor on their relay's row.
   const relayLegSwims: RelayLegSwim[] = [
@@ -382,7 +398,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <FitHeading className="min-w-0 max-w-full text-4xl font-semibold text-foreground sm:text-5xl">
-                    {meet.unofficial ? <UnofficialMeetName name={meet.name} /> : meet.name}
+                    {meet.unofficial ? <IntrasquadName name={meet.name} /> : meet.name}
                   </FitHeading>
                 </div>
                 {isCoach && (
@@ -481,7 +497,21 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
   const linksBeforeOrder: CompetitionLink[] = meet.packetUrl
     ? [{ key: "packet", label: "Meet Packet", url: meet.packetUrl, icon: "file", forcePdf: true, downloadName: fileName("Meet Packet") }]
     : []
+  const postedEvents = intrasquad?.events.filter((e) => e.postedAt).length ?? 0
+  const intrasquadPdf = (kind: string, label: string, icon: CompetitionLink["icon"]): CompetitionLink => ({
+    key: `intrasquad-${kind}`,
+    label,
+    // The time keeps the preview from showing a copy from before the last change.
+    url: `/api/meets/${meet.id}/intrasquad/pdf?kind=${kind}&v=${intrasquad?.updatedAt.getTime()}-${postedEvents}`,
+    icon,
+    forcePdf: true,
+    downloadName: fileName(label),
+  })
   const linksAfterOrder: CompetitionLink[] = [
+    ...(intrasquad?.heatSheetFinalAt
+      ? [intrasquadPdf("psych", "Psych Sheet", "chart"), intrasquadPdf("heats", "Heat Sheet", "lanes")]
+      : []),
+    ...(postedEvents > 0 ? [intrasquadPdf("results", "Results", "trophy")] : []),
     ...(meet.entriesSheetUrl
       ? [{ key: "entries", label: "Entries", url: meet.entriesSheetUrl, icon: "fileList", forcePdf: true, downloadName: fileName("Entries") } as const]
       : []),
@@ -516,9 +546,10 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
       ? [{ key: "live", label: "Live Stream", url: meet.liveStreamUrl, icon: "broadcast" } as const]
       : []),
   ]
-  // Staff build relays until the meet ends; once any relay exists everyone can view the lineups.
+  // Staff build relays until the meet ends; once any relay exists everyone can view the lineups. An
+  // intrasquad's are built where it's run.
   const relaysHref =
-    (isCoach && !meetHasEnded) || relayLineupCount > 0 ? `${meetPublicPath}/relays` : undefined
+    !intrasquad && ((isCoach && !meetHasEnded) || relayLineupCount > 0) ? `${meetPublicPath}/relays` : undefined
   const showPhotos =
     isBeforeOrToday && (initialPhotos.length > 0 || initialPreviews.length > 0 || isCoach)
 
@@ -552,6 +583,21 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
       rosterCount={isMeetFinalRoster(meet.finalRoster) ? meet.finalRoster.athleteIds.length : null}
     />
   ) : null
+  const intrasquadCard =
+    intrasquad && (isCoach || signup) ? (
+      <LedgerCard title="Intrasquad">
+        {signup ? (
+          <LedgerRow
+            icon="clipboardCheck"
+            label={signup.signedUp ? "Your Sign-Up" : "Sign Up"}
+            href={`${meetPublicPath}/signup`}
+          />
+        ) : null}
+        {isCoach ? <LedgerRow icon="swim" label="Run Meet" href={`${meetPublicPath}/run`} /> : null}
+      </LedgerCard>
+    ) : null
+  const resultsLive =
+    intrasquad?.heatSheetFinalAt != null && !meetHasEnded && isBeforeOrToday && heatSummary?.resultsInProgress === true
   const renderCompetitionCard = () =>
     hasResources || isCoach || relaysHref ? (
       <MeetCompetitionCard
@@ -591,6 +637,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
 
   return (
     <div className="relative">
+      {resultsLive ? <LiveResultsRefresh /> : null}
       {meet.bannerUrl && (
         <MeetPageBackground bannerUrl={meet.bannerUrl} />
       )}
@@ -604,6 +651,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
               ledger={
                 <>
                   {countdownCard}
+                  {intrasquadCard}
                   {signupCard}
                   {renderCompetitionCard()}
                   {travelCard}
@@ -611,7 +659,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
                 </>
               }
             >
-              {hasRosterSummaryContent ? summarySection : <RosterSummaryPlaceholder />}
+              {hasRosterSummaryContent ? summarySection : <RosterSummaryPlaceholder intrasquad={intrasquad != null} />}
             </MeetLedgerLayout>
         </div>
         </MeetUnofficialProvider>

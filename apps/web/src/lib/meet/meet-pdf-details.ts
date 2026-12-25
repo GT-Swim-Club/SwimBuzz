@@ -1,5 +1,5 @@
 import type { jsPDF } from "jspdf"
-import { MEET_HEADER, type MeetHeaderDetails } from "@swimbuzz/shared"
+import { MEET_HEADER, type MeetHeaderDetails, type TeamPillTone } from "@swimbuzz/shared"
 
 type RGB = [number, number, number]
 
@@ -26,11 +26,11 @@ export function semiboldText(doc: jsPDF, value: string, x: number, baseline: num
 /** Helvetica's cap height, as a fraction of the font size: where capitals visibly top out. */
 export const HELVETICA_CAP_HEIGHT = 0.718
 
-// An unofficial meet's pill (UnofficialMeetBadge) in light-theme tokens: the PDFs print on white.
+// An intrasquad's pill (IntrasquadBadge) in light-theme tokens: the PDFs print on white.
 const BADGE_TEXT: RGB = [140, 107, 56]
 const BADGE_BORDER: RGB = [203, 188, 165]
 const BADGE_FILL: RGB = [244, 240, 235]
-const BADGE_LABEL = "UNOFFICIAL"
+const BADGE_LABEL = "INTRASQUAD"
 
 function badgeMetrics(titleSize: number) {
   const textSize = titleSize * MEET_HEADER.badgeTextSize
@@ -55,7 +55,7 @@ function badgeLabelWidth(doc: jsPDF, textSize: number, charSpace: number): numbe
   return width
 }
 
-/** Room the "Unofficial" pill takes after a meet name of `titleSize`, its gap included. */
+/** Room the "Intrasquad" pill takes after a meet name of `titleSize`, its gap included. */
 export function unofficialPdfBadgeReserve(doc: jsPDF, titleSize: number): number {
   const m = badgeMetrics(titleSize)
   return m.gap + badgeLabelWidth(doc, m.textSize, m.charSpace) + m.padX * 2
@@ -63,7 +63,7 @@ export function unofficialPdfBadgeReserve(doc: jsPDF, titleSize: number): number
 
 /**
  * A meet name's lines within `maxWidth` in the current font, leaving room after the last line for
- * the "Unofficial" pill when `reserve` (from unofficialPdfBadgeReserve) is set.
+ * the "Intrasquad" pill when `reserve` (from unofficialPdfBadgeReserve) is set.
  */
 export function splitMeetPdfTitle(doc: jsPDF, name: string, maxWidth: number, reserve: number): string[] {
   const lines = doc.splitTextToSize(name, maxWidth) as string[]
@@ -72,7 +72,7 @@ export function splitMeetPdfTitle(doc: jsPDF, name: string, maxWidth: number, re
 }
 
 /**
- * The "UNOFFICIAL" pill after a meet name's last line (`lastLine` drawn from `x` on `baseline`, in
+ * The "INTRASQUAD" pill after a meet name's last line (`lastLine` drawn from `x` on `baseline`, in
  * the current font), centered on the name's capitals. Leaves the pill's font set.
  */
 export function drawUnofficialPdfBadge(
@@ -181,3 +181,18 @@ function mapPinIcon(doc: jsPDF, x: number, top: number, size: number) {
   doc.stroke()
   doc.circle(...at(12, 10), 3 * u, "S")
 }
+
+/** Team pills' colors ("GOLD" after a name): the light theme's `--brand-color-team-<tone>-*`. */
+export const TEAM_PILL_COLORS: Record<TeamPillTone, Record<"fill" | "text" | "border", [number, number, number]>> = {
+  gold: { fill: [242, 239, 228], text: [140, 107, 56], border: [217, 213, 202] },
+  white: { fill: [240, 240, 240], text: [89, 89, 89], border: [217, 217, 217] },
+  black: { fill: [31, 31, 31], text: [255, 255, 255], border: [31, 31, 31] },
+  blue: { fill: [230, 244, 255], text: [9, 88, 217], border: [145, 202, 255] },
+  green: { fill: [246, 255, 237], text: [56, 158, 13], border: [182, 235, 143] },
+  red: { fill: [255, 241, 240], text: [207, 19, 35], border: [255, 163, 158] },
+  purple: { fill: [249, 240, 255], text: [83, 29, 171], border: [212, 173, 247] },
+  orange: { fill: [255, 247, 230], text: [212, 107, 8], border: [255, 213, 145] },
+}
+
+/** A team pill's size in the PDFs, in pt (CSS px at 96dpi × 0.75). */
+export const TEAM_PILL = { size: 6, charSpace: 0.6, padX: 3.75, height: 9.75, gap: 4.5 }

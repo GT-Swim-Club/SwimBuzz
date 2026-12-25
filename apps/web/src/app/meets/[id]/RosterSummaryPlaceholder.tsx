@@ -12,7 +12,7 @@ const STACKED_MAX = 900
  * bottom of the sidebar when that's longer, so there's no empty band under it; stacked on a phone
  * it keeps its own size.
  */
-export default function RosterSummaryPlaceholder() {
+export default function RosterSummaryPlaceholder({ intrasquad = false }: { intrasquad?: boolean }) {
   const ref = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
@@ -80,9 +80,11 @@ export default function RosterSummaryPlaceholder() {
         <LedgerIcon name="fileList" className="h-5 w-5" />
       </span>
       <div className="max-w-sm space-y-1">
-        <p className="text-base font-semibold text-foreground">No entries yet</p>
+        <p className="text-base font-semibold text-foreground">{intrasquad ? "No heat sheet yet" : "No entries yet"}</p>
         <p className="text-sm text-foreground-secondary">
-          The team summary shows up here once the meet&apos;s entries, psych sheet or heat sheet are imported.
+          {intrasquad
+            ? "The team summary shows up here once it's final."
+            : "The team summary shows up here once the meet's entries, psych sheet or heat sheet are imported."}
         </p>
       </div>
     </section>

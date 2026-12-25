@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import { MEET_HEADER, type MeetHeaderDetails } from "@swimbuzz/shared"
 import InfoIcon from "@/components/ui/InfoIcon"
-import { UnofficialMeetBadge } from "@/components/meet/MeetUnofficialContext"
+import { IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
 import { relayEyebrowClass } from "@/app/meets/[id]/relays/RelayPageHeader"
 
 /** Trims a line's box to its capitals and baseline, so margins between lines are the visible gaps. */
@@ -22,7 +22,7 @@ const MEET_NAME_MIN_PX = 26
  * the icon grows to its height, and the text gets narrower still.
  */
 const ICON_MAX_WIDTH_FRACTION = 0.3
-/** An unofficial meet's pill after the name, in the proportions the PDFs' share. */
+/** An intrasquad's pill after the name, in the proportions the PDFs' share. */
 const BADGE_GAP_PX = TITLE_PX * MEET_HEADER.badgeGap
 const BADGE_STYLE = {
   fontSize: TITLE_PX * MEET_HEADER.badgeTextSize,
@@ -37,8 +37,8 @@ const DETAILS_ICON_STYLE = { width: DETAILS_PX, height: DETAILS_PX, margin: `${-
  * A PNG export's meet header, like the PDFs': gold eyebrow, meet name, then date & location, each
  * row trimmed to its capitals and baseline so the gaps between them are the gaps you see, beside
  * the meet icon as tall as all three. It takes the export's width from the content below rather
- * than widening it: a long meet name shrinks to fit, then wraps. An unofficial meet's name is
- * followed by an "Unofficial" pill.
+ * than widening it: a long meet name shrinks to fit, then wraps. An intrasquad's name is
+ * followed by an "Intrasquad" pill.
  */
 export default function MeetExportHeader({
   eyebrow,
@@ -86,7 +86,7 @@ export default function MeetExportHeader({
       title.style.whiteSpace = "nowrap"
       let size = MEET_NAME_PX
       title.style.fontSize = `${size}px`
-      // The name shares its row with the unofficial pill.
+      // The name shares its row with the pill.
       const badge = badgeRef.current
       const available = box.clientWidth - (badge ? badge.offsetWidth + BADGE_GAP_PX : 0)
       if (available <= 0) return
@@ -133,7 +133,7 @@ export default function MeetExportHeader({
             {meetName}
           </h1>
           {details.unofficial ? (
-            <UnofficialMeetBadge ref={badgeRef} meetName={meetName} className="shrink-0" style={BADGE_STYLE} />
+            <IntrasquadBadge ref={badgeRef} className="shrink-0" style={BADGE_STYLE} />
           ) : null}
         </div>
         <div

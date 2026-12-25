@@ -35,7 +35,7 @@ export type RowResult =
       /** No place column: the time ends the row (the place leads it instead). */
       placeless?: boolean
     }
-  | { kind: "seed"; seed: string; seedRank?: number }
+  | { kind: "seed"; seed: string; seedRank?: number; /** No rank column: the time ends the row. */ placeless?: boolean }
   | { kind: "none" }
 
 export type RowDisplay = {
@@ -234,14 +234,16 @@ export function SummaryRowResult({
             {result.seed === "NT" ? "NT" : formatDisplayTime(result.seed)}
           </span>
         )}
-        <span
-          style={placeWidth}
-          className={`flex items-center justify-end text-foreground-tertiary ${compact ? "text-[11px]" : "text-xs"}`}
-        >
-          {result.seedRank != null ? (
-            <span className={compact ? "pr-1.5" : "pr-[7px]"}>{formatOrdinal(result.seedRank)}</span>
-          ) : null}
-        </span>
+        {result.placeless ? null : (
+          <span
+            style={placeWidth}
+            className={`flex items-center justify-end text-foreground-tertiary ${compact ? "text-[11px]" : "text-xs"}`}
+          >
+            {result.seedRank != null ? (
+              <span className={compact ? "pr-1.5" : "pr-[7px]"}>{formatOrdinal(result.seedRank)}</span>
+            ) : null}
+          </span>
+        )}
       </span>
     )
   }

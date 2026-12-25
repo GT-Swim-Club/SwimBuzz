@@ -14,7 +14,7 @@ export type MeetListRow = {
   location: string
   /** Short status ending the meta line under the name ("in 6 days", "12 days left"). */
   status?: ReactNode
-  /** Pills right after the name on its line (Unofficial, No results). */
+  /** Pills right after the name on its line (Intrasquad, No results). */
   nameBadge?: ReactNode
   actions?: ReactNode
 }

@@ -127,7 +127,7 @@ export function drawEventOrderPdf(doc: jsPDF, order: EventOrderWithHeats, layout
   const width = sessions.length === 1 ? columnWidth * M.soloScale : columnWidth
   type Session = EventOrderWithHeats["sessions"][number]
   const boxHeight = (session: Session) =>
-    (labelled(session.label) ? M.sessionHeight : 0) + M.headHeight + session.rows.length * M.rowHeight
+    (labelled(session.label) ? M.sessionHeight : 0) + M.headHeight + (session.rows.length + session.rows.filter((row) => row.breakMinutes).length) * M.rowHeight
 
   /** One session's box at (x, yy). */
   function drawBox(session: Session, x: number, yy: number) {
@@ -178,6 +178,14 @@ export function drawEventOrderPdf(doc: jsPDF, order: EventOrderWithHeats, layout
       setType("normal", M.rowSize, INK)
       const event = fit(cleanEventName(row.event), width - eventInset * 2)
       doc.text(event, x + width / 2, rowBaseline, { align: "center" })
+      rowTop += M.rowHeight
+      if (!row.breakMinutes) return
+      doc.setDrawColor(...BORDER_SUBTLE)
+      doc.setLineWidth(0.5)
+      doc.line(x, rowTop, x + width, rowTop)
+      setType("bold", M.rowSize, ACCENT)
+      const breakBaseline = centeredBaseline(rowTop, M.rowHeight, M.rowSize)
+      doc.text(`${row.breakMinutes} Min Break`, x + width / 2, breakBaseline, { align: "center" })
       rowTop += M.rowHeight
     })
     doc.setDrawColor(...ACCENT_BORDER)

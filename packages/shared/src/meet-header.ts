@@ -7,7 +7,7 @@ import { formatMeetDateRange } from "./format"
 export type MeetHeaderDetails = {
   date: string
   location: string | null
-  /** An unofficial meet (an intrasquad): its headers carry an "Unofficial" pill after the meet name. */
+  /** An intrasquad: its headers carry an "Intrasquad" pill after the meet name. */
   unofficial: boolean
 }
 
@@ -47,7 +47,7 @@ export const MEET_HEADER = {
    * that only touches a line looks short of it.
    */
   iconOvershoot: (12 * 0.207) / 26,
-  /** An unofficial meet's "UNOFFICIAL" pill after the meet name: its caps text. */
+  /** An intrasquad's "INTRASQUAD" pill after the meet name: its caps text. */
   badgeTextSize: 9 / 26,
   /** The pill's height and side padding, and its gap after the meet name. */
   badgeHeight: 17 / 26,

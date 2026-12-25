@@ -1,4 +1,4 @@
-import { UNOFFICIAL_MARK, unofficialLabel } from "@swimbuzz/shared"
+import { UNOFFICIAL_LABEL, UNOFFICIAL_MARK } from "@swimbuzz/shared"
 import TimeMark from "@/components/ui/TimeMark"
 
 /** The gold "*" before a time from an unofficial meet (an intrasquad); hovering it says "Unofficial". */
@@ -13,6 +13,6 @@ export default function UnofficialMark({
   className?: string
 }) {
   return (
-    <TimeMark show={unofficial} mark={UNOFFICIAL_MARK} label={unofficialLabel()} hang={hang} className={className} />
+    <TimeMark show={unofficial} mark={UNOFFICIAL_MARK} label={UNOFFICIAL_LABEL} hang={hang} className={className} />
   )
 }

@@ -154,7 +154,7 @@ const NAME_AFTER_GAP = 8
  * natural width at 18px), so it tracks a window resize smoothly instead of
  * stepping. Line height is fixed so a scaled name doesn't change the row's
  * height. Its room comes from the column, never its font size, so fitting
- * can't retrigger the observer. `after` (an unofficial meet's pill) sits right
+ * can't retrigger the observer. `after` (an intrasquad's pill) sits right
  * after the name on its line, and the name fits to what's left beside it.
  */
 export function MeetListName({ children, after }: { children: string; after?: ReactNode }) {

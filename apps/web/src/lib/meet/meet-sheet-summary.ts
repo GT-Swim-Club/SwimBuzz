@@ -148,6 +148,11 @@ export type SheetSummary = {
   entries: SheetEntry[]
   /** Heat sheets only: each event's heat count, from every imported sheet. */
   eventHeats?: EventHeats
+  /**
+   * Set on the heat sheet of an intrasquad run in the app: true while its results are being posted
+   * event by event, so swims still to come keep their heats.
+   */
+  resultsInProgress?: boolean
 }
 
 /** Two sheets' heat counts together; where both list an event, the larger count. */
@@ -924,6 +929,8 @@ export function relaySeedAthleteId(
  * supply those. Earlier imports stored one row per swimmer; each team collapses to one seed row.
  */
 export function withoutSheetRelayLineups(summary: SheetSummary): SheetSummary {
+  // An intrasquad's heat sheet is the app's own, with the relays its coaches built.
+  if (summary.resultsInProgress != null) return summary
   if (!summary.entries.some((e) => e.entryType === "relay_team" && e.relaySwimmers?.length)) {
     return summary
   }

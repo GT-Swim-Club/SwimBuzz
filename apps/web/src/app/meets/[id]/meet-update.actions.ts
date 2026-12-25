@@ -24,6 +24,8 @@ import { uniqueMeetSlug } from "@/lib/slug"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
+import { applyMeetIntrasquad, assertIntrasquadChange } from "@/lib/intrasquad/settings"
+import { IntrasquadError } from "@/lib/intrasquad/error"
 
 /** Shared with PATCH/DELETE /api/meets/[id] (also called by mobile) — same
  * logic, kept in sync manually since the route can't be refactored without
@@ -73,6 +75,7 @@ export async function updateMeet(
     if (Object.keys(data).length === 0 && nationals == null) {
       return { ok: false, error: "No valid fields to update" }
     }
+    await assertIntrasquadChange(meetId, body)
     if (nationals) await assertNationalsAvailable((data.season as string | undefined) ?? existing.season, meetId)
 
     let packetParsed = false
@@ -134,6 +137,7 @@ export async function updateMeet(
       await applyMeetNationals(meet.id, meet.season, nationals)
       revalidatePath("/nationals-qualifiers", "page")
     }
+    await applyMeetIntrasquad(meet.id, body)
     // Records show the meet's name, only count SCY meets, and count only 25s from unofficial ones.
     if (
       meet.name !== existing.name ||
@@ -160,7 +164,7 @@ export async function updateMeet(
       packetWarning,
     }
   } catch (err) {
-    if (err instanceof MeetInputError) {
+    if (err instanceof MeetInputError || err instanceof IntrasquadError) {
       return { ok: false, error: err.message }
     }
     if (err instanceof MeetImportValidationError) {

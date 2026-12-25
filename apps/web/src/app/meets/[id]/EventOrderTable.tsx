@@ -1,3 +1,4 @@
+import { Fragment } from "react"
 import type { EventOrder } from "@/lib/meet/meet-event-order"
 import { cleanEventName } from "@/lib/meet/meet-event-order"
 
@@ -42,17 +43,26 @@ export default function EventOrderTable({ order }: { order: EventOrder }) {
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {session.rows.map((row, i) => (
-                <tr key={`${session.label}-${i}`}>
-                  <td className="py-1.5 pl-3 text-left font-medium tabular-nums text-foreground-secondary">
-                    {row.women ?? ""}
-                  </td>
-                  <td className="px-2 py-1.5 text-center text-foreground">
-                    {cleanEventName(row.event)}
-                  </td>
-                  <td className="py-1.5 pr-3 text-right font-medium tabular-nums text-foreground-secondary">
-                    {row.men ?? ""}
-                  </td>
-                </tr>
+                <Fragment key={`${session.label}-${i}`}>
+                  <tr>
+                    <td className="py-1.5 pl-3 text-left font-medium tabular-nums text-foreground-secondary">
+                      {row.women ?? ""}
+                    </td>
+                    <td className="px-2 py-1.5 text-center text-foreground">
+                      {cleanEventName(row.event)}
+                    </td>
+                    <td className="py-1.5 pr-3 text-right font-medium tabular-nums text-foreground-secondary">
+                      {row.men ?? ""}
+                    </td>
+                  </tr>
+                  {row.breakMinutes ? (
+                    <tr>
+                      <td colSpan={3} className="px-3 py-1.5 text-center font-medium text-accent">
+                        {row.breakMinutes} Min Break
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>

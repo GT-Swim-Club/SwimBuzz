@@ -2,6 +2,8 @@ export type EventOrderRow = {
   women: number | null
   event: string
   men: number | null
+  /** A break after the event (an intrasquad's). */
+  breakMinutes?: number
 }
 
 export type EventOrderSession = {

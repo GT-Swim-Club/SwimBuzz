@@ -40,6 +40,9 @@ import { scoreMeetSwims, scoreRelayResults } from "@/lib/meet/meet-scoring"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { athleteRosterNameLastFirst, athleteTeamSides, utcDayKey, isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
+import { applyMeetIntrasquad, assertIntrasquadChange } from "@/lib/intrasquad/settings"
+import { IntrasquadError } from "@/lib/intrasquad/error"
+import { loadSignupStatus } from "@/lib/intrasquad/signup"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -55,6 +58,7 @@ export async function GET(
   const meet = await prisma.meet.findFirst({
     where: isCuid(param) ? { OR: [{ id: param }, { slug: param }] } : { slug: param },
     include: {
+      intrasquad: true,
       swims: {
         include: {
           athlete: {
@@ -168,8 +172,10 @@ export async function GET(
     // Each athlete's team at a meet whose results name several of ours (an intrasquad's sides).
     athleteTeams: athleteTeamSides(resultTeams),
     highlights,
-    relayLineups: buildRelayLineups(meet, seasonRoster),
+    // An intrasquad's relays are built where it's run, and listed in its events.
+    relayLineups: meet.intrasquad ? [] : buildRelayLineups(meet, seasonRoster),
     meetHasEnded: ended,
+    signup: await loadSignupStatus(meet, session.user.id),
     viewer: {
       athleteId: viewerAthleteId,
       isStaff,
@@ -209,6 +215,7 @@ export async function PATCH(
     if (Object.keys(data).length === 0 && nationals == null) {
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
     }
+    await assertIntrasquadChange(id, body)
     if (nationals) await assertNationalsAvailable((data.season as string | undefined) ?? existing.season, id)
 
     let packetParsed = false
@@ -264,6 +271,7 @@ export async function PATCH(
     await images.commit()
     await deleteRemovedMeetFiles(existing as MeetStoredFiles, data)
     if (nationals != null) await applyMeetNationals(meet.id, meet.season, nationals)
+    await applyMeetIntrasquad(meet.id, body)
     // Records show the meet's name, only count SCY meets, and count only 25s from unofficial ones.
     if (
       meet.name !== existing.name ||
@@ -284,7 +292,7 @@ export async function PATCH(
       cachedSheetParses: nextCachedSheetParses,
       packetWarning})
   } catch (err) {
-    if (err instanceof MeetInputError) {
+    if (err instanceof MeetInputError || err instanceof IntrasquadError) {
       return NextResponse.json({ error: err.message }, { status: 400 })
     }
     if (err instanceof MeetImportValidationError) {

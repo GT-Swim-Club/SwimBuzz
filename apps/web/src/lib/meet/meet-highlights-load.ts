@@ -22,7 +22,7 @@ export type MeetForHighlights = {
   id: string
   season: string
   startsAt: Date
-  /** Intrasquad or other unofficial meet: its swims still make PBs, but never nationals cuts. */
+  /** An intrasquad: its swims still make PBs, but never nationals cuts. */
   unofficial?: boolean
   teamScores: unknown
   /** Each swimmer's team when the results name several of ours: splits the highlights per team. */

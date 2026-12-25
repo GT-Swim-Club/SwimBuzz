@@ -13,8 +13,11 @@ import HoverDetail from "@/components/ui/HoverDetail"
 import { downloadBlob } from "@/components/ui/export-menu"
 import {
   DEFAULT_INDIVIDUAL_POINTS,
+  DEFAULT_INTRASQUAD_SETTINGS,
   DEFAULT_RELAY_POINTS,
   DEFAULT_TIME_ZONE,
+  INTRASQUAD_LANE_CHOICES,
+  type IntrasquadSettings,
   defaultSeason,
   doubledScoringValues,
   formatClockTime,
@@ -23,6 +26,7 @@ import {
   scoringTextMatches,
   meetFileName,
   parseScoringValues,
+  zonedDayKey,
   zoneAbbreviation,
 } from "@swimbuzz/shared"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
@@ -37,7 +41,7 @@ export type MeetFormState = {
   course: string
   season: string
   school: string
-  /** Intrasquad or other unofficial meet: its times are marked unofficial everywhere. */
+  /** An intrasquad: its times are marked unofficial everywhere. */
   unofficial: boolean
   /** Mixed individual events are placed and scored for women and men separately. */
   scoreByGender: boolean
@@ -46,6 +50,8 @@ export type MeetFormState = {
    * so the switch is disabled while another meet holds the form's season.
    */
   nationals: boolean
+  /** An intrasquad's pool and timing setup and teams. Null for one that wasn't run in the app. */
+  intrasquad?: IntrasquadSettings | null
   iconUrl: string
   bannerUrl: string
   packetUrl: string
@@ -74,6 +80,7 @@ export const emptyMeetForm: MeetFormState = {
   unofficial: false,
   scoreByGender: false,
   nationals: false,
+  intrasquad: null,
   iconUrl: "",
   bannerUrl: "",
   packetUrl: "",
@@ -893,24 +900,21 @@ export default function MeetFields({
       </div>
 
       <MoreSettings>
-        <MeetSwitch
-          label="Unofficial Meet"
-          info="Times are marked with * and only 25s count toward records."
-          on={form.unofficial}
-          onChange={(on) => set("unofficial", on)}
-        />
-        <MeetSwitch
-          label="Nationals Meet"
-          info="Its order of events numbers the events on the Nationals page. One meet per season."
-          description={
-            nationalsTaken && !form.nationals
-              ? `${nationalsHolder.name} is already this season's Nationals meet.`
-              : undefined
-          }
-          disabled={nationalsTaken && !form.nationals}
-          on={form.nationals}
-          onChange={(on) => set("nationals", on)}
-        />
+        <IntrasquadFields form={form} setForm={setForm} />
+        {form.unofficial ? null : (
+          <MeetSwitch
+            label="Nationals Meet"
+            info="Its order of events numbers the events on the Nationals page. One meet per season."
+            description={
+              nationalsTaken && !form.nationals
+                ? `${nationalsHolder.name} is already this season's Nationals meet.`
+                : undefined
+            }
+            disabled={nationalsTaken && !form.nationals}
+            on={form.nationals}
+            onChange={(on) => set("nationals", on)}
+          />
+        )}
         <MeetSwitch
           label="Score Mixed Events Separately by Gender"
           on={form.scoreByGender}
@@ -923,8 +927,120 @@ export default function MeetFields({
   )
 }
 
+function isMeetOver({ startDate, endDate, timeZone }: MeetFormState): boolean {
+  const last = endDate || startDate
+  return Boolean(last) && last < zonedDayKey(new Date(), timeZone)
+}
+
+/** The Intrasquad switch, with the pool, timing and team setup it needs. */
+function IntrasquadFields({
+  form,
+  setForm,
+}: {
+  form: MeetFormState
+  setForm: React.Dispatch<React.SetStateAction<MeetFormState>>
+}) {
+  const settings = form.unofficial ? form.intrasquad : null
+  /** Over already: there's nothing to set up. */
+  const over = isMeetOver(form)
+  const update = (change: Partial<IntrasquadSettings>) =>
+    setForm((prev) => (prev.intrasquad ? { ...prev, intrasquad: { ...prev.intrasquad, ...change } } : prev))
+  return (
+    <div className="flex flex-col gap-3.5">
+      <MeetSwitch
+        label="Intrasquad"
+        info="Take sign-ups and run the meet here. Times are unofficial (*), and only 25s count toward records."
+        on={form.unofficial}
+        onChange={(on) =>
+          setForm((prev) => ({
+            ...prev,
+            unofficial: on,
+            intrasquad: on && !over ? DEFAULT_INTRASQUAD_SETTINGS : null,
+            nationals: on ? false : prev.nationals,
+          }))
+        }
+      />
+      {settings ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            {(["teamOne", "teamTwo"] as const).map((key, i) => (
+              <div key={key} className="min-w-0">
+                <label htmlFor={`intrasquad-${key}`} className={labelClass}>
+                  {i === 0 ? "Team 1 (Odd Lanes)" : "Team 2 (Even Lanes)"}
+                </label>
+                <input
+                  id={`intrasquad-${key}`}
+                  required
+                  maxLength={24}
+                  value={settings[key]}
+                  onChange={(e) => update({ [key]: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+            ))}
+          </div>
+          <div role="group" aria-label="Lanes">
+            <span className={labelClass}>Lanes</span>
+            <div className="grid grid-cols-11 gap-1">
+              {INTRASQUAD_LANE_CHOICES.map((lane) => {
+                const on = settings.lanes.includes(lane)
+                return (
+                  <button
+                    key={lane}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`Lane ${lane}`}
+                    // Two teams need a lane each.
+                    disabled={on && settings.lanes.length <= 2}
+                    onClick={() =>
+                      update({
+                        lanes: on
+                          ? settings.lanes.filter((l) => l !== lane)
+                          : [...settings.lanes, lane].sort((a, b) => a - b),
+                      })
+                    }
+                    className={`h-9 rounded-lg border text-sm font-medium tabular-nums transition-colors ${
+                      on ? "border-primary bg-primary-bg text-accent" : "border-border text-foreground-tertiary hover:bg-background-hover"
+                    }`}
+                  >
+                    {lane}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div>
+            <label htmlFor="intrasquad-watches" className={labelClass}>
+              Watches per Lane
+            </label>
+            <div className="relative">
+              <select
+                id="intrasquad-watches"
+                value={settings.watches}
+                onChange={(e) => update({ watches: Number(e.target.value) })}
+                className={`${inputClass} appearance-none pr-9`}
+              >
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <AppIcon
+                name="chevronDown"
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
+              />
+            </div>
+          </div>
+          <MeetSwitch label="Take Splits" on={settings.splits} onChange={(splits) => update({ splits })} />
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 /**
- * The settings a meet rarely needs (unofficial, scoring by gender, points by place, Nationals),
+ * The settings a meet rarely needs (intrasquad, scoring by gender, points by place, Nationals),
  * folded under a "More Settings" toggle, which always starts folded, even when some are set.
  */
 function MoreSettings({ children }: { children: ReactNode }) {

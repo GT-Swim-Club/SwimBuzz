@@ -12,6 +12,8 @@ import { adoptPendingMeetFiles, nameMeetImages, type MeetStoredFiles } from "@/l
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
+import { applyMeetIntrasquad } from "@/lib/intrasquad/settings"
+import { IntrasquadError } from "@/lib/intrasquad/error"
 
 export const runtime = "nodejs"
 export const maxDuration = 300
@@ -124,6 +126,7 @@ export async function POST(req: Request) {
     }
 
     if (nationals) await applyMeetNationals(meet.id, meet.season, true)
+    await applyMeetIntrasquad(meet.id, body)
 
     notifyMeetRosterOfInfoDrops({
       meetId: meet.id,
@@ -131,7 +134,7 @@ export async function POST(req: Request) {
       drops: [...sheetDrops, ...resourceDrops]})
     return NextResponse.json({ ...meet, packetWarning }, { status: 201 })
   } catch (err) {
-    if (err instanceof MeetInputError) {
+    if (err instanceof MeetInputError || err instanceof IntrasquadError) {
       return NextResponse.json({ error: err.message }, { status: 400 })
     }
     if (err instanceof MeetImportValidationError) {

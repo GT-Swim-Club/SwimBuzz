@@ -187,7 +187,7 @@ export function withAlpha(hex: string, alpha: number) {
 type Palette = ReturnType<typeof usePalette>
 
 /**
- * The mellow gold for pills (web's `softGoldPillClass`, the Unofficial pill): a soft gold wash with
+ * The mellow gold for pills (web's `softGoldPillClass`, the Intrasquad pill): a soft gold wash with
  * a faint gold border and gold text, instead of a solid `primary` fill with contrast text.
  */
 export function softGold(c: Palette) {

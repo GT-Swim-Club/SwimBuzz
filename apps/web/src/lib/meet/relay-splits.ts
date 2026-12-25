@@ -33,7 +33,7 @@ export type RelaySplit = {
     startsAt: Date
     endsAt: Date | null
     timeZone: string
-    /** Intrasquad or other unofficial meet. */
+    /** An intrasquad. */
     unofficial: boolean
   } | null
   source: string
