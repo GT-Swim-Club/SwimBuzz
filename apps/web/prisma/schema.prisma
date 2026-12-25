@@ -81,7 +81,6 @@ enum NotificationType {
   TIMES_IMPORT_REQUEST
 }
 
-
 model User {
   id            String    @id @default(cuid())
   email         String    @unique
@@ -144,6 +143,7 @@ model Athlete {
   meetRoomPreferences MeetRoomPreference[]
   meetRoomAssignments MeetRoomAssignment[]
   practiceAttendance  PracticeAttendance[]
+  intrasquadSwimmers     IntrasquadSwimmer[]
   clearance           AthleteClearance?
 
   @@index([gtid])
@@ -156,7 +156,6 @@ model Meet {
   purgeAfter DateTime?
   purgeStartedAt DateTime?
   deleteSwimsOnPurge Boolean @default(false)
-  @@index([deletedAt, purgeAfter])
   id            String    @id @default(cuid())
   slug          String?   @unique
   name          String
@@ -172,7 +171,7 @@ model Meet {
   course        Course    @default(SCY)
   season        String
   teamCode      String    @default("GTSC")
-  /// Intrasquads and other unofficial meets: their times count for PBs, relays and highlights
+  /// Set on intrasquads: their times count for PBs, relays and highlights
   /// (marked unofficial everywhere), but toward records and Top 10s only in 25s / 4x25 relays,
   /// and never toward Nationals qualifiers.
   unofficial    Boolean   @default(false)
@@ -244,11 +243,14 @@ model Meet {
   swims         Swim[]
   signupForm    MeetSignupForm?
   roomForm      MeetRoomForm?
+  /// Set when the meet is run in the app (an intrasquad): sign-ups, seeding, times and results.
+  intrasquad             Intrasquad?
   signupMonitorEvents MeetSignupMonitorEvent[]
   relayEditLocks RelayEditLock[]
   /// Seasons this meet is the Nationals of (see NationalsMeet).
   nationalsFor  NationalsMeet[]
 
+  @@index([deletedAt, purgeAfter])
   @@index([startsAt])
   @@index([season])
 }
@@ -418,7 +420,6 @@ model Practice {
   deletedAt DateTime?
   purgeAfter DateTime?
   purgeStartedAt DateTime?
-  @@index([deletedAt, purgeAfter])
   id          String        @id @default(cuid())
   slug        String?       @unique
   title       String
@@ -452,6 +453,7 @@ model Practice {
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
+  @@index([deletedAt, purgeAfter])
   @@index([startsAt])
   @@index([published])
   @@index([ownerId, startsAt])
@@ -550,6 +552,7 @@ model Account {
   id_token          String?
   session_state     String?
   user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([provider, providerAccountId])
 }
 
@@ -565,6 +568,7 @@ model VerificationToken {
   identifier String
   token      String   @unique
   expires    DateTime
+
   @@unique([identifier, token])
 }
 
@@ -769,4 +773,123 @@ model DevicePushToken {
   createdAt  DateTime @default(now())
 
   @@index([userId])
+}
+
+/// A meet run in the app. Everything the meet page shows from it (order of events, heats, results)
+/// is written onto the Meet by lib/intrasquad/sync.ts.
+model Intrasquad {
+  id               String              @id @default(cuid())
+  meetId           String              @unique
+  meet             Meet                @relation(fields: [meetId], references: [id], onDelete: Cascade)
+  /// Lane numbers in use, e.g. 4–7 of an 8-lane pool.
+  lanes            Int[]               @default([1, 2, 3, 4, 5, 6, 7, 8])
+  /// Watches per lane, 1–3.
+  watches          Int                 @default(2)
+  splits           Boolean             @default(false)
+  /// Team 1 swims the odd lanes, team 2 the even ones.
+  teamOne          String              @default("Gold")
+  teamTwo          String              @default("White")
+  signupsOpen      Boolean             @default(false)
+  signupClosesAt   DateTime?
+  maxEvents        Int?
+  maxRelays        Int?
+  /// When the order of events was made. Until then events have no numbers.
+  eventsOrderedAt  DateTime?
+  /// The heat sheet is final: lanes no longer change and a scratch leaves its lane empty.
+  heatSheetFinalAt DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  events           IntrasquadEvent[]
+  swimmers         IntrasquadSwimmer[]
+}
+
+model IntrasquadEvent {
+  id           String            @id @default(cuid())
+  intrasquadId String
+  intrasquad   Intrasquad        @relation(fields: [intrasquadId], references: [id], onDelete: Cascade)
+  number       Int
+  /// Normalized name, e.g. "50 Free", "200 Medley Relay".
+  event        String
+  gender       RecordGender
+  isRelay      Boolean           @default(false)
+  /// Minutes of break after this event.
+  breakMinutes Int?
+  /// Results are visible on the meet page.
+  postedAt     DateTime?
+  entries      IntrasquadEntry[]
+  relays       IntrasquadRelay[]
+  lanes        IntrasquadLane[]
+
+  @@index([intrasquadId, number])
+}
+
+model IntrasquadSwimmer {
+  id           String            @id @default(cuid())
+  intrasquadId String
+  intrasquad   Intrasquad        @relation(fields: [intrasquadId], references: [id], onDelete: Cascade)
+  athleteId    String
+  athlete      Athlete           @relation(fields: [athleteId], references: [id], onDelete: Cascade)
+  /// 1 or 2; null until teams are made.
+  team         Int?
+  /// Kept on their team when teams are balanced.
+  teamLocked   Boolean           @default(false)
+  scratched    Boolean           @default(false)
+  createdAt    DateTime          @default(now())
+  entries      IntrasquadEntry[]
+
+  @@unique([intrasquadId, athleteId])
+  @@index([athleteId])
+}
+
+/// One event a swimmer signed up for. A relay's has no time: it only says they want to swim it.
+model IntrasquadEntry {
+  id          String            @id @default(cuid())
+  swimmerId   String
+  swimmer     IntrasquadSwimmer @relation(fields: [swimmerId], references: [id], onDelete: Cascade)
+  eventId     String
+  event       IntrasquadEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  /// The swimmer's own entry time.
+  seedMs      Int?
+  /// A coach's time in its place; the swimmer can't change the entry's time while it's set.
+  coachSeedMs Int?
+  scratched   Boolean           @default(false)
+
+  @@unique([swimmerId, eventId])
+  @@index([eventId])
+}
+
+model IntrasquadRelay {
+  id       String           @id @default(cuid())
+  eventId  String
+  event    IntrasquadEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  team     Int
+  letter   String
+  /// Athlete ids, legs 1–4.
+  legs     String[]
+  /// A coach's own time for each leg, 0 where the swimmer's time on record is used.
+  customMs Int[]            @default([])
+  seedMs   Int
+  lanes    IntrasquadLane[]
+
+  @@unique([eventId, team, letter])
+}
+
+/// A swim in a heat: its lane, then its times.
+model IntrasquadLane {
+  id        String           @id @default(cuid())
+  eventId   String
+  event     IntrasquadEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  heat      Int
+  lane      Int
+  athleteId String?
+  relayId   String?
+  relay     IntrasquadRelay? @relation(fields: [relayId], references: [id], onDelete: Cascade)
+  watchMs   Int[]            @default([])
+  /// Cumulative splits, first to last before the finish.
+  splitMs   Int[]            @default([])
+  /// "NS" | "DQ"
+  status    String?
+
+  @@unique([eventId, heat, lane])
+  @@index([relayId])
 }

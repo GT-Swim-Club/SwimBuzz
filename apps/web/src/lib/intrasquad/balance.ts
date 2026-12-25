@@ -1,0 +1,169 @@
+import type { Gender } from "./scoring"
+
+export type BalanceSwimmer = {
+  id: string
+  gender: Gender
+  /** Projected points; the same whichever team they swim for. */
+  points: number
+  eventIds: string[]
+  team: 1 | 2 | null
+  locked: boolean
+}
+
+/** A relay whose points depend on who's on each team. */
+export type BalanceRelay = {
+  swimmerIds: Set<string>
+  /** Team one's lead over team two, in points and in how many relays they have. */
+  lead: (teamOf: (id: string) => 1 | 2 | null) => { points: number; relays: number }
+}
+
+export type TeamChange = {
+  /** Swimmers who change teams: one, or one from each. */
+  ids: string[]
+  /** Points between the teams afterwards. */
+  gap: number
+}
+
+/** Head counts first, then points, then entries per event. A relay only one team can make counts as ten points. */
+const COUNT_WEIGHT = 1_000_000
+const POINT_WEIGHT = 1_000
+const RELAY_WEIGHT = 10 * POINT_WEIGHT
+const RESTARTS = 24
+/** Relays make each start slower, so fewer are tried. */
+const RELAY_RESTARTS = 8
+
+type Sums = { women: number; men: number; points: number; events: Map<string, number>; relays: { points: number; relays: number }[] }
+
+const sign = (team: 1 | 2 | null) => (team === 1 ? 1 : team === 2 ? -1 : 0)
+const uneven = (difference: number) => Math.max(0, Math.abs(difference) - 1)
+
+function sumsOf(swimmers: BalanceSwimmer[], teams: Map<string, 1 | 2>, relays: BalanceRelay[]): Sums {
+  const teamOf = (id: string) => teams.get(id) ?? null
+  const sums: Sums = { women: 0, men: 0, points: 0, events: new Map(), relays: relays.map((r) => r.lead(teamOf)) }
+  for (const s of swimmers) {
+    const by = sign(teams.get(s.id) ?? null)
+    if (s.gender === "F") sums.women += by
+    else sums.men += by
+    sums.points += by * s.points
+    for (const id of s.eventIds) sums.events.set(id, (sums.events.get(id) ?? 0) + by)
+  }
+  return sums
+}
+
+/** How uneven the teams are once `moved` switch sides, and team one's lead. Not worked out in full past `limit`. */
+function costAfter(
+  sums: Sums,
+  teams: Map<string, 1 | 2>,
+  moved: BalanceSwimmer[],
+  relays: BalanceRelay[],
+  limit = Infinity
+): { cost: number; points: number } {
+  let { women, men, points } = sums
+  const shifts = new Map<string, number>()
+  for (const s of moved) {
+    const by = -2 * sign(teams.get(s.id) ?? null)
+    if (s.gender === "F") women += by
+    else men += by
+    points += by * s.points
+    for (const id of s.eventIds) shifts.set(id, (shifts.get(id) ?? 0) + by)
+  }
+  const heads = COUNT_WEIGHT * (uneven(women) + uneven(men) + uneven(women + men))
+  if (heads >= limit) return { cost: heads, points }
+  const teamOf = (id: string) => {
+    const team = teams.get(id) ?? null
+    return team && moved.some((s) => s.id === id) ? (team === 1 ? 2 : 1) : team
+  }
+  let relayGap = 0
+  relays.forEach((relay, i) => {
+    const lead = moved.some((s) => relay.swimmerIds.has(s.id)) ? relay.lead(teamOf) : sums.relays[i]
+    points += lead.points
+    relayGap += Math.abs(lead.relays)
+  })
+  let entries = 0
+  for (const [id, difference] of sums.events) entries += Math.abs(difference + (shifts.get(id) ?? 0))
+  return { cost: heads + RELAY_WEIGHT * relayGap + POINT_WEIGHT * Math.abs(points) + entries, points }
+}
+
+/** Every single move, and every trade between two swimmers of one gender. */
+function* changes(swimmers: BalanceSwimmer[], teams: Map<string, 1 | 2>): Generator<BalanceSwimmer[]> {
+  const free = swimmers.filter((s) => !s.locked)
+  for (const s of free) yield [s]
+  const one = free.filter((s) => teams.get(s.id) === 1)
+  const two = free.filter((s) => teams.get(s.id) === 2)
+  for (const a of one) for (const b of two) if (a.gender === b.gender) yield [a, b]
+}
+
+function flip(teams: Map<string, 1 | 2>, moved: BalanceSwimmer[]) {
+  for (const s of moved) teams.set(s.id, teams.get(s.id) === 1 ? 2 : 1)
+}
+
+/** Repeatable shuffles, so the same entries always make the same teams. */
+function randomFrom(seed: number) {
+  let state = seed
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 2 ** 32
+  }
+}
+
+/**
+ * Two teams with even women, men and swimmers whose projected points, relays too, are as close as can be found:
+ * deal swimmers out by points, then make the best move or trade until none helps, from several
+ * starts. Locked swimmers stay where they are.
+ */
+export function balanceTeams(swimmers: BalanceSwimmer[], relays: BalanceRelay[] = []): Map<string, 1 | 2> {
+  const pool = swimmers.map((s) => ({ ...s, locked: s.locked && s.team != null }))
+  let best = new Map<string, 1 | 2>()
+  let bestCost = Infinity
+  for (let start = 0; start < (relays.length > 0 ? RELAY_RESTARTS : RESTARTS) && bestCost >= POINT_WEIGHT; start++) {
+    const random = randomFrom(start + 1)
+    const teams = new Map<string, 1 | 2>()
+    for (const s of pool) if (s.locked) teams.set(s.id, s.team!)
+    let side: 1 | 2 = 1
+    for (const gender of ["F", "M"] as const) {
+      const order = pool
+        .filter((s) => s.gender === gender && !s.locked)
+        .map((s) => ({ s, rank: start === 0 ? -s.points : random() }))
+        .sort((a, b) => a.rank - b.rank || a.s.id.localeCompare(b.s.id))
+      for (const { s } of order) {
+        teams.set(s.id, side)
+        side = side === 1 ? 2 : 1
+      }
+    }
+    let { cost } = costAfter(sumsOf(pool, teams, relays), teams, [], relays)
+    for (;;) {
+      const sums = sumsOf(pool, teams, relays)
+      let found: BalanceSwimmer[] | null = null
+      for (const moved of changes(pool, teams)) {
+        const next = costAfter(sums, teams, moved, relays, cost).cost
+        if (next < cost - 1e-6) {
+          cost = next
+          found = moved
+        }
+      }
+      if (!found) break
+      flip(teams, found)
+    }
+    if (cost < bestCost) {
+      bestCost = cost
+      best = teams
+    }
+  }
+  return best
+}
+
+/** The few single moves or trades that even the current teams most, best first; none when nothing helps. */
+export function suggestChanges(swimmers: BalanceSwimmer[], relays: BalanceRelay[] = [], count = 3): TeamChange[] {
+  const placed = swimmers.filter((s) => s.team != null)
+  const teams = new Map(placed.map((s) => [s.id, s.team!]))
+  const sums = sumsOf(placed, teams, relays)
+  const now = costAfter(sums, teams, [], relays).cost
+  // A trade that only evens entries per event isn't worth moving anyone for.
+  const worthwhile = now - POINT_WEIGHT / 2
+  return [...changes(placed, teams)]
+    .map((moved) => ({ moved, ...costAfter(sums, teams, moved, relays, worthwhile) }))
+    .filter((c) => c.cost < worthwhile)
+    .sort((a, b) => a.cost - b.cost)
+    .slice(0, count)
+    .map(({ moved, points }) => ({ ids: moved.map((s) => s.id), gap: Math.round(Math.abs(points) * 100) / 100 }))
+}

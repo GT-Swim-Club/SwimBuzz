@@ -54,6 +54,11 @@ export async function meetAudienceAthleteIds(meetId: string): Promise<string[]> 
       select: { athleteId: true },
     })
     for (const s of signups) ids.add(s.athleteId)
+    const entrants = await prisma.intrasquadSwimmer.findMany({
+      where: { intrasquad: { meetId }, scratched: false },
+      select: { athleteId: true },
+    })
+    for (const s of entrants) ids.add(s.athleteId)
   }
   if (ids.size === 0) return []
 

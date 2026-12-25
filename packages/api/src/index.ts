@@ -4,6 +4,7 @@ import type {
   AthleteSummary,
   AuthTokens,
   ClearanceListResponse,
+  IntrasquadSignup,
   UpdateAthleteClearanceInput,
   MeetSummary,
   NotificationItem,
@@ -155,7 +156,7 @@ type MeetWriteFields = {
   /** e.g. "2025-2026". */
   season?: string
   teamCode?: string
-  /** Intrasquad or other unofficial meet: its times are marked unofficial everywhere. */
+  /** An intrasquad: its times are marked unofficial everywhere. */
   unofficial?: boolean
   /** Mixed individual events are placed and scored for women and men separately. */
   scoreByGender?: boolean
@@ -366,6 +367,18 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     getMeet(id: string) {
       return request<MeetSummary & Record<string, unknown>>(`/api/meets/${id}`)
+    },
+
+    getMeetSignup(id: string) {
+      return request<IntrasquadSignup>(`/api/meets/${id}/intrasquad/signup`)
+    },
+
+    /** Replaces the athlete's whole sign-up; no entries withdraws them. */
+    saveMeetSignup(id: string, entries: { eventId: string; seedMs: number | null }[]) {
+      return request<IntrasquadSignup>(`/api/meets/${id}/intrasquad/signup`, {
+        method: "PUT",
+        body: JSON.stringify({ entries }),
+      })
     },
 
     createMeet(body: CreateMeetBody) {
