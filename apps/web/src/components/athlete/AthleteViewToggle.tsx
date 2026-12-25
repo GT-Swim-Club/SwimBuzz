@@ -2,6 +2,7 @@
 
 import { useOptimistic, useTransition } from "react"
 import { STAFF_TITLE_LABELS, type StaffTitle } from "@swimbuzz/shared"
+import HoverDetail from "@/components/ui/HoverDetail"
 import { ATHLETE_VIEW_ENABLING_EVENT } from "@/lib/athlete/athlete-view"
 import { setAthleteView } from "./AthleteViewToggle.actions"
 
@@ -48,7 +49,7 @@ export default function AthleteViewToggle({
         onClick={() => handleSetAthleteView(false)}
         disabled={pending}
         aria-pressed={!optimisticEnabled}
-        title={`${staffLabel} View`}
+        aria-label={`${staffLabel} View`}
         className={
           "inline-flex h-full items-center justify-center rounded-md font-medium transition-colors disabled:opacity-50 " +
           (size === "large" ? "px-3 " : "px-2.5 ") +
@@ -56,6 +57,7 @@ export default function AthleteViewToggle({
         }
       >
         <span className="truncate">{staffLabel}</span>
+        <HoverDetail label={`${staffLabel} View`} desktopOnly />
       </button>
       <button
         type="button"
@@ -63,7 +65,6 @@ export default function AthleteViewToggle({
         disabled={pending}
         aria-pressed={optimisticEnabled}
         aria-label="Athlete View"
-        title="Athlete View"
         className={
           "inline-flex h-full items-center justify-center rounded-md font-medium transition-colors disabled:opacity-50 " +
           (size === "large" ? "px-3 " : "px-2.5 ") +
@@ -71,6 +72,7 @@ export default function AthleteViewToggle({
         }
       >
         Athlete
+        <HoverDetail label="Athlete View" desktopOnly />
       </button>
     </div>
   )
