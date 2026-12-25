@@ -55,6 +55,7 @@ import {
 } from "@/lib/meet/relay-edit-lock-shared"
 import { editorLabel, isLiveBuilderLineup, locksChanged, slotSignature, unpublishedLineupPhrase } from "./relay-workspace"
 import { relayRoundsKey } from "@/lib/meet/relay-rounds"
+import { getPageScrollArea } from "@/lib/page-scroll"
 
 type LockResponse = Partial<RelayEditLockInfo> & { error?: string; lock?: RelayEditLockInfo }
 
@@ -187,7 +188,7 @@ export default function MeetRelaysWorkspace({
     const url = slug ? `${relaysPath}?event=${encodeURIComponent(slug)}` : relaysPath
     if (replace) window.history.replaceState(null, "", url)
     else window.history.pushState(null, "", url)
-    document.getElementById("page-scroll")?.scrollTo({ top: 0 })
+    getPageScrollArea()?.scroller.scrollTo({ top: 0 })
   }
 
   function roundsOf(data: RelaySlotData): RelayRoundsInfo {

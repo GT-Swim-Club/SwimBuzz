@@ -128,7 +128,7 @@ export default async function Nav() {
   )
 
   return (
-    <nav className="relative z-40 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-6 py-4 ">
+    <nav id="site-nav" className="sticky top-0 z-40 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-6 py-4 ">
       {session ? (
         <AdaptiveHeaderLayout
           brand={headerBrand}

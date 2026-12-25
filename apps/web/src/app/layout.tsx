@@ -42,8 +42,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     : false
 
   return (
-    <html lang="en" className="overflow-hidden" suppressHydrationWarning>
-      <body className="flex h-dvh flex-col overflow-x-hidden overflow-y-auto bg-background">
+    // On phones the document scrolls, because Safari only condenses its toolbar for that; wider
+    // screens scroll #page-scroll under a fixed nav. lib/page-scroll.ts reads whichever applies.
+    <html lang="en" className="max-md:scroll-pt-[73px] md:overflow-hidden" suppressHydrationWarning>
+      <body className="flex min-h-dvh flex-col md:h-dvh overflow-x-hidden overflow-y-auto bg-background">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <SessionProvider session={session}>
             <ImportTaskProvider alertSound={alertSound}>
@@ -55,7 +57,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <NavigationTracker />
                   </Suspense>
                   {/* Inherit overflow so dialogs that lock body scrolling also lock this area. */}
-                  <main id="page-scroll" className="min-h-0 flex-1 overflow-x-hidden [overflow-y:inherit]">
+                  <main
+                    id="page-scroll"
+                    className="min-h-0 flex-1 max-md:overflow-x-clip md:overflow-x-hidden md:[overflow-y:inherit]"
+                  >
                     <div className="w-full min-w-0 px-(--page-gutter-x) py-(--page-gutter-y)">
                       <SavedListLayoutsProvider layouts={listLayouts}>{children}</SavedListLayoutsProvider>
                     </div>

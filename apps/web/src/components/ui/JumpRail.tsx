@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { groupEventTitles } from "@swimbuzz/shared"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import { getPageScrollArea } from "@/lib/page-scroll"
 
 /** One rail entry: a letter ("B") or an event number ("12"), and the element it scrolls to. */
 export type JumpRailItem = {
@@ -98,16 +99,19 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   /** The nav's top in the window before it was pinned or let go, to slide from. */
   const slideFromRef = useRef<number | null>(null)
   useLayoutEffect(() => {
-    const scroller = document.getElementById("page-scroll")
+    const area = getPageScrollArea()
     const nav = navRef.current
-    if (!showNames || !scroller || !nav) return
+    if (!showNames || !area || !nav) return
     const rect = nav.getBoundingClientRect()
-    const areaTop = scroller.getBoundingClientRect().top
-    const lowest = scroller.clientHeight - EDGE_GAP_PX - rect.height
-    const top = Math.max(EDGE_GAP_PX, Math.min(rect.top - areaTop, lowest))
+    const lowest = area.height - EDGE_GAP_PX - rect.height
+    const top = Math.max(EDGE_GAP_PX, Math.min(rect.top - area.top, lowest))
     slideFromRef.current = rect.top
-    setPin({ top, bottom: scroller.clientHeight - top - rect.height })
-    const collapse = () => setExpanded(false)
+    setPin({ top: top + area.stickyOffset, bottom: area.height - top - rect.height })
+    // Only a new width counts: Safari's toolbar condensing changes the height mid-scroll.
+    const openWidth = window.innerWidth
+    const collapse = () => {
+      if (!area.documentScrolls || window.innerWidth !== openWidth) setExpanded(false)
+    }
     window.addEventListener("resize", collapse)
     return () => {
       window.removeEventListener("resize", collapse)
@@ -162,9 +166,11 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
         setCurrentIndex(jumpedIndexRef.current)
         return
       }
-      const { top: scrollerTop, bottom: scrollerBottom } = scroller.getBoundingClientRect()
+      const area = getPageScrollArea()
+      if (!area) return
+      const areaBottom = area.top + area.height
       // Scrolled to the end, the last sections can't reach the top — the last one in view counts.
-      const atEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
+      const atEnd = area.scroller.scrollTop + area.stickyOffset + area.height >= area.scroller.scrollHeight - 2
       let first: number | null = null
       let current: number | null = null
       itemsRef.current.forEach((item, index) => {
@@ -173,7 +179,7 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
         first ??= index
         const top = el.getBoundingClientRect().top
         const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
-        if (top - scrollerTop <= margin + CURRENT_TOLERANCE_PX || (atEnd && top < scrollerBottom)) current = index
+        if (top - area.top <= margin + CURRENT_TOLERANCE_PX || (atEnd && top < areaBottom)) current = index
       })
       // Above the first section, the first entry counts as current.
       setCurrentIndex(current ?? first)
@@ -189,7 +195,8 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
       schedule()
     }
     schedule()
-    scroller.addEventListener("scroll", schedule, { passive: true })
+    // Captured at the window, to hear whichever of the document and the page area scrolls.
+    window.addEventListener("scroll", schedule, { passive: true, capture: true })
     scroller.addEventListener("wheel", release, { passive: true })
     scroller.addEventListener("touchmove", release, { passive: true })
     window.addEventListener("keydown", release)
@@ -197,7 +204,7 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
     return () => {
       cancelAnimationFrame(frame)
       refreshCurrentRef.current = () => {}
-      scroller.removeEventListener("scroll", schedule)
+      window.removeEventListener("scroll", schedule, true)
       scroller.removeEventListener("wheel", release)
       scroller.removeEventListener("touchmove", release)
       window.removeEventListener("keydown", release)
@@ -209,12 +216,13 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   useLayoutEffect(() => {
     const scroller = document.getElementById("page-scroll")
     const fit = () => {
-      const height = scroller?.clientHeight ?? window.innerHeight
+      const area = getPageScrollArea()
+      const height = area?.height ?? window.innerHeight
       const fits = (height - WINDOW_GAP_PX - NAV_PADDING_PX) / Math.max(1, count)
       const nextItemPx = Math.max(ITEM_MIN_PX, Math.min(ITEM_MAX_PX, Math.floor(fits)))
       setItemPx(nextItemPx)
       const railPx = nextItemPx * count + NAV_PADDING_PX
-      setStickyTopPx(Math.max(EDGE_GAP_PX, Math.floor((height - railPx) / 2)))
+      setStickyTopPx((area?.stickyOffset ?? 0) + Math.max(EDGE_GAP_PX, Math.floor((height - railPx) / 2)))
     }
     fit()
     const observer = scroller ? new ResizeObserver(fit) : null
@@ -232,16 +240,16 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
     const target =
       items.slice(index).find((item) => item.targetId) ?? items.slice(0, index).findLast((item) => item.targetId)
     const el = target?.targetId ? document.getElementById(target.targetId) : null
-    const scroller = document.getElementById("page-scroll")
-    if (!el || !scroller || !target) return
+    const area = getPageScrollArea()
+    if (!el || !area || !target) return
     jumpedIndexRef.current = items.indexOf(target)
     refreshCurrentRef.current()
     // Scroll only the page area: scrollIntoView would also scroll the body/html
     // when a late entry can't reach the top, pushing the nav off screen.
     const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
-    const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - margin
+    const top = el.getBoundingClientRect().top - area.top + area.scroller.scrollTop - margin
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    scroller.scrollTo({ top, behavior: reduceMotion ? "auto" : behavior })
+    area.scroller.scrollTo({ top, behavior: reduceMotion ? "auto" : behavior })
   }
 
   const scrubTo = (clientY: number, behavior: ScrollBehavior) => {

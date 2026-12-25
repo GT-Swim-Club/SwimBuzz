@@ -8,6 +8,7 @@ import { DatePicker, TimePicker, TimeZonePicker } from "@/components/ui/CustomDa
 import { useViewerTimeZone } from "@/components/ui/ZonedTime"
 import { DEFAULT_TIME_ZONE, PRIVATE_PRACTICES_ENABLED, getViewerTimeZone, nextPrivatePracticeSlot } from "@swimbuzz/shared"
 import { PRACTICE_EDIT_IDLE_TIMEOUT_MS, PRACTICE_EDIT_LOCK_HEARTBEAT_MS, PRACTICE_EDIT_LOCK_TOKEN_HEADER, type PracticeEditLockInfo } from "@/lib/practice/practice-edit-lock-shared"
+import { getPageScrollArea } from "@/lib/page-scroll"
 import { broadcastPracticeEditLockChanged } from "@/lib/practice/practice-edit-lock-client"
 import { ATHLETE_VIEW_ENABLING_EVENT } from "@/lib/athlete/athlete-view"
 import { practicePath } from "@/lib/slug"
@@ -1105,7 +1106,7 @@ export default function PracticeEditor({
   const AUTO_SCROLL_MAX_SPEED = 18
 
   function computeAutoScrollSpeed(clientY: number): number {
-    const viewportTop = document.getElementById("page-scroll")?.getBoundingClientRect().top ?? 0
+    const viewportTop = getPageScrollArea()?.top ?? 0
     const viewportHeight = window.innerHeight
     if (clientY < viewportTop + AUTO_SCROLL_EDGE_PX) {
       const intensity = Math.min(1, (viewportTop + AUTO_SCROLL_EDGE_PX - clientY) / AUTO_SCROLL_EDGE_PX)
@@ -1124,7 +1125,7 @@ export default function PracticeEditor({
       autoScrollRafRef.current = null
       return
     }
-    document.getElementById("page-scroll")?.scrollBy(0, speed)
+    getPageScrollArea()?.scroller.scrollBy(0, speed)
     // The page moved under a stationary cursor, so the hovered drop target needs
     // recomputing even without a fresh pointermove event.
     updateSetDropTarget(lastPointerRef.current.x, lastPointerRef.current.y)

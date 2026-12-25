@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { formatDateRange, formatSwimDate, formatTime } from "@/lib/utils"
+import { getPageScrollArea } from "@/lib/page-scroll"
 import UnofficialMark from "@/components/ui/UnofficialMark"
 import {
   compareSwimsNewestFirst,
@@ -39,13 +40,23 @@ function useHistoryBudget() {
   useEffect(() => {
     const scrollEl = document.getElementById("page-scroll")
     if (!scrollEl) return
+    let phone = { width: 0, height: 0 }
     const measure = () => {
       const el = cardRef.current
-      if (!el) return
-      const top = el.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top + scrollEl.scrollTop
-      const belowTop = scrollEl.clientHeight - top - 24
+      const area = getPageScrollArea()
+      if (!el || !area) return
+      let height = area.height
+      if (area.documentScrolls) {
+        // Safari's toolbar condensing makes the window taller mid-scroll; keep the shorter height
+        // so the page of meets doesn't change length under the reader.
+        const width = window.innerWidth
+        height = phone.width === width ? Math.min(phone.height, height) : height
+        phone = { width, height }
+      }
+      const top = el.getBoundingClientRect().top - area.top + area.scroller.scrollTop
+      const belowTop = height - top - 24
       // Stacked under the sidebar the card starts past the first screen: fit a screenful instead.
-      const room = belowTop >= MIN_BUDGET_PX ? belowTop : scrollEl.clientHeight - 80
+      const room = belowTop >= MIN_BUDGET_PX ? belowTop : height - 80
       const next = Math.max(MIN_BUDGET_PX, Math.round(room))
       setBudget((prev) => (Math.abs(next - prev) > 8 ? next : prev))
     }
