@@ -212,7 +212,7 @@ function gesturePoint(gesture: SafariGestureEvent) {
 const PAGE_NAVIGATION_STALL_MS = 1000
 
 // The part of the window the document shows in, and what scrolls it up and down: the preview's own
-// container, or on phones the page itself (see `pageScrolls`), under the header while it's docked.
+// container, or on phones the page itself (see `pageScrolls`), under the header's room.
 // The container scrolls sideways either way.
 function getScrollView(container: HTMLElement) {
   const rect = container.getBoundingClientRect()
@@ -265,6 +265,12 @@ function getMostVisiblePage(container: HTMLElement, pageElements: Array<HTMLDivE
 // `duration-250 ease-in-out`), so the document moves in step with it.
 const HEADER_HEIGHT = 56
 const FULL_SCREEN_MS = 250
+
+// On phones, scrolling back up brings the header back after a quick flick this far, or a slower
+// scroll this far in one go, as the mobile app's top bar does (CollapsingTabHeader).
+const FLICK_DISTANCE = 120
+const FLICK_WINDOW_MS = 150
+const SLOW_REVEAL_DISTANCE = 480
 const FULL_SCREEN_EASING = "cubic-bezier(0.4, 0, 0.2, 1)"
 
 type ZoomAnchor = {
@@ -443,13 +449,16 @@ export function FilePreviewDialog({
   const [pdfFailed, setPdfFailed] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [printing, setPrinting] = useState(false)
-  // Full screen on a phone: a tap on the document hides the header so the file fills the screen,
-  // as phone PDF viewers do; another tap brings it back.
+  // Full screen: a tap on the document hides the header so the file fills the screen, as phone PDF
+  // viewers do; another tap brings it back. On phones, scrolling down hides it and up brings it back.
   const [fullScreen, setFullScreen] = useState(false)
   // In full screen, and until the header has slid back in, it lies over the document instead of
   // taking up room above it.
   const [headerOverlaid, setHeaderOverlaid] = useState(false)
   const contentSlideRef = useRef<Animation | null>(null)
+  // Where the page was last scrolled to, how far it's gone one way since turning, and its last few
+  // positions, for hiding and showing the header.
+  const scrollMotionRef = useRef({ y: 0, travel: 0, samples: [] as { at: number; y: number }[] })
   const headerDockTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tapRef = useRef<{ x: number; y: number; at: number } | null>(null)
   const lastTouchAtRef = useRef(0)
@@ -529,6 +538,57 @@ export function FilePreviewDialog({
   }, [open])
 
   useEscapeToClose(open, onClose)
+
+  // Take where the page is now as where it's been scrolled to, so a jump (a zoom, say) isn't mistaken
+  // for the reader scrolling.
+  const restartScrollMotion = () => {
+    const y = Math.max(0, document.scrollingElement?.scrollTop ?? 0)
+    scrollMotionRef.current = { y, travel: 0, samples: [] }
+  }
+
+  const onPageScroll = useEffectEvent(() => {
+    const scroller = document.scrollingElement
+    if (!scroller) return
+    if (pageNavigationRef.current) return restartScrollMotion()
+    const motion = scrollMotionRef.current
+    // Not past the top, where iOS bounces.
+    const y = Math.max(0, scroller.scrollTop)
+    const moved = y - motion.y
+    motion.y = y
+    if (moved === 0) return
+    motion.travel = Math.sign(moved) === Math.sign(motion.travel) ? motion.travel + moved : moved
+    if (moved > 0) {
+      motion.samples = []
+      if (!fullScreen && y > HEADER_HEIGHT && motion.travel >= HEADER_HEIGHT) setFullScreen(true)
+      return
+    }
+    if (!fullScreen) return
+    // Springing back from past the bottom isn't scrolling up.
+    if (y >= scroller.scrollHeight - window.innerHeight - 1) return restartScrollMotion()
+    const now = performance.now()
+    motion.samples = [...motion.samples.filter((sample) => now - sample.at <= FLICK_WINDOW_MS), { at: now, y }]
+    const flicked = motion.samples[0].y - y >= FLICK_DISTANCE
+    if (y <= HEADER_HEIGHT || flicked || -motion.travel >= SLOW_REVEAL_DISTANCE) setFullScreen(false)
+  })
+
+  useEffect(() => {
+    if (!open || !pageScrolls) return
+    const onScroll = () => onPageScroll()
+    scrollMotionRef.current = { y: 0, travel: 0, samples: [] }
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [open, pageScrolls, url])
+
+  // Where the page scrolls, the header keeps its room at the top of it, so hiding the header moves
+  // nothing. Only at the top does the document slide up into that room, or back down out of it.
+  const togglePageFullScreen = () => {
+    const next = !fullScreen
+    setFullScreen(next)
+    const y = window.scrollY
+    if (next ? y >= HEADER_HEIGHT : y > HEADER_HEIGHT) return
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    window.scrollTo({ top: next ? HEADER_HEIGHT : 0, behavior: reduceMotion ? "auto" : "smooth" })
+  }
 
   // The header slides away or back over the document (a CSS transition), whose scroll makes up for
   // the header's room so the page being read stays put. At the top there's nothing to scroll, so
@@ -671,6 +731,7 @@ export function FilePreviewDialog({
     const container = scrollContainerRef.current
     if (!anchor || !container) return
     scrollToZoomAnchor(container, pageRefs.current, anchor)
+    restartScrollMotion()
   }, [zoomPercent])
 
   // null goes back to fitting the window's width. `clientPoint` is where the zoom centers (e.g. the
@@ -724,6 +785,7 @@ export function FilePreviewDialog({
     const nextZoomPercent = clampZoomPercent(live.baseZoomPercent * live.factor)
     if (nextZoomPercent === zoomPercent) {
       if (anchor && container) scrollToZoomAnchor(container, pageRefs.current, anchor)
+      restartScrollMotion()
       return
     }
     zoomAnchorRef.current = anchor
@@ -949,7 +1011,7 @@ export function FilePreviewDialog({
     <div
       ref={dialogRef}
       className={`z-[60] flex flex-col bg-background/80 text-foreground ${
-        pageScrolls ? "absolute inset-x-0 top-0 min-h-dvh" : "fixed inset-0"
+        pageScrolls ? "absolute inset-x-0 top-0 min-h-[calc(100dvh+3.5rem)]" : "fixed inset-0"
       }`}
       role="dialog"
       aria-modal="true"
@@ -958,11 +1020,7 @@ export function FilePreviewDialog({
       <header
         inert={fullScreen}
         className={`flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 transition-transform duration-250 ease-in-out motion-reduce:transition-none sm:px-4 ${
-          headerOverlaid
-            ? `${pageScrolls ? "fixed" : "absolute"} inset-x-0 top-0 z-10`
-            : pageScrolls
-              ? "sticky top-0 z-10"
-              : ""
+          pageScrolls ? "sticky top-0 z-10" : headerOverlaid ? "absolute inset-x-0 top-0 z-10" : ""
         } ${fullScreen ? "-translate-y-full" : ""}`}
       >
         <IconButton label="Close preview" hoverLabel="Close (Esc)" onClick={onClose}>
@@ -1035,7 +1093,7 @@ export function FilePreviewDialog({
 
       <main
         ref={scrollContainerRef}
-        data-page-scroll-inset={pageScrolls ? (headerOverlaid ? 0 : HEADER_HEIGHT) : undefined}
+        data-page-scroll-inset={pageScrolls ? HEADER_HEIGHT : undefined}
         onClick={(event) => {
           // A click on the backdrop closes the preview; a tap there toggles full screen instead
           // (below), so ignore the click a touch sends after it.
@@ -1060,7 +1118,8 @@ export function FilePreviewDialog({
           tapRef.current = null
           if (!tap || event.touches.length > 0 || Date.now() - tap.at > 300) return
           if ((event.target as Element).closest("a, button, input")) return
-          toggleFullScreen()
+          if (pageScrolls) togglePageFullScreen()
+          else toggleFullScreen()
         }}
         onTouchCancel={() => {
           tapRef.current = null
