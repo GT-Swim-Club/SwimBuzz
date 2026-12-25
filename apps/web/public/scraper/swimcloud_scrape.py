@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import random
 import re
@@ -10,7 +11,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -22,6 +23,49 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 class SwimCloudScrapeError(Exception):
     """Raised when SwimCloud cannot be scraped (Cloudflare, timeout, etc.)."""
+
+
+class SwimCloudBlockedError(SwimCloudScrapeError):
+    """Raised when SwimCloud refuses this computer outright (Cloudflare's "you have been blocked" page).
+
+    Unlike a Cloudflare check there's nothing to complete, so it ends the whole import: no retries,
+    no next swimmer, and no new SwimCloud imports from this computer until the pause is over.
+    """
+
+
+# How long SwimCloud imports stay paused on this computer after a block.
+BLOCK_PAUSE_SEC = 24 * 60 * 60
+# Remembers a block across jobs and restarts: {"until": epoch seconds, "ray": Cloudflare's Ray ID}.
+BLOCK_FILE = Path(__file__).resolve().parent / ".swimcloud-block.json"
+
+
+def _block_message(opening: str, until: float, ray: str | None) -> str:
+    when = datetime.fromtimestamp(until)
+    clock = f"{when.hour % 12 or 12}:{when.minute:02d} {'AM' if when.hour < 12 else 'PM'}"
+    message = f"{opening} SwimCloud imports from this computer are paused until {when.strftime('%b')} {when.day}, {clock}."
+    return f"{message} Ray ID: {ray}" if ray else message
+
+
+def record_block(ray: str | None) -> SwimCloudBlockedError:
+    """Start the pause and return the error to raise."""
+    until = time.time() + BLOCK_PAUSE_SEC
+    try:
+        BLOCK_FILE.write_text(json.dumps({"until": until, "ray": ray}))
+    except OSError as exc:
+        print(f"Could not save the SwimCloud pause: {exc}")
+    report_progress(cloudflare=False, rateLimitedUntil=None)
+    return SwimCloudBlockedError(_block_message("SwimCloud blocked this connection, so the import stopped.", until, ray))
+
+
+def check_block_pause() -> None:
+    """Raise while a recent block's pause is on, before anything is sent to SwimCloud."""
+    try:
+        saved = json.loads(BLOCK_FILE.read_text())
+        until, ray = float(saved["until"]), saved.get("ray")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return
+    if time.time() < until:
+        raise SwimCloudBlockedError(_block_message("SwimCloud recently blocked this connection.", until, ray))
 
 
 # Live progress for the app's import toast. scraper.py installs a reporter per job;
@@ -158,7 +202,7 @@ async (url) => {
             "X-Requested-With": "XMLHttpRequest",
         },
     });
-    if (!res.ok) return { error: res.status };
+    if (!res.ok) return { error: res.status, body: res.status === 403 ? await res.text() : "" };
     return await res.json();
 }
 """
@@ -176,6 +220,26 @@ class AdaptivePacer:
 
     def on_rate_limit(self):
         self.delay = min(MAX_DELAY_SEC, max(self.delay * 2.0, MIN_DELAY_SEC * 2))
+
+
+# Cloudflare's 1xxx refusals (firewall rule, banned address or browser). Not 1015, which is a rate limit.
+BLOCK_CODE_RE = re.compile(r"error(?: code:|</span>\s*<span[^>]*>)?\s*(?:1005|1006|1007|1008|1009|1010|1012|1020|1106)\b", re.I)
+RAY_ID_RE = re.compile(r"ray id:?\s*(?:<[^>]+>\s*)*([0-9a-f]{12,})", re.I)
+
+
+def is_cloudflare_block(html: str) -> bool:
+    """A flat refusal, which shares its "Attention Required!" title with some solvable checks."""
+    html_l = html.lower()
+    return (
+        "you have been blocked" in html_l
+        or "why have i been blocked" in html_l
+        or bool(BLOCK_CODE_RE.search(html))
+    )
+
+
+def cloudflare_ray_id(html: str) -> str | None:
+    match = RAY_ID_RE.search(html)
+    return match.group(1) if match else None
 
 
 def is_cloudflare_challenge(html: str, title: str = "") -> bool:
@@ -246,6 +310,8 @@ async def wait_past_cloudflare(page, timeout_ms: int = 120_000) -> None:
     while asyncio.get_event_loop().time() < deadline:
         title = await safe_page_title(page)
         html = await safe_page_content(page)
+        if is_cloudflare_block(html):
+            raise record_block(cloudflare_ray_id(html))
         if not is_cloudflare_challenge(html, title):
             report_progress(cloudflare=False)
             return
@@ -312,6 +378,7 @@ async def launch_browser(playwright):
 
 
 async def scrape_team_roster(team_id: int, year: int, gender: str = "M"):
+    check_block_pause()
     season_id = year - 1997
     results = []
     async with async_playwright() as p:
@@ -389,7 +456,7 @@ SWIMMER_MEETS_JS = r"""
 MEET_ROWS_JS = r"""
 async (url) => {
     const res = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } });
-    if (!res.ok) return { error: res.status };
+    if (!res.ok) return { error: res.status, body: res.status === 403 ? await res.text() : "" };
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
     const toggle = doc.querySelector(".dropdown-toggle");
     // The button's text: meet name, then its dates ("Jul 22–23, 2023").
@@ -424,7 +491,7 @@ async (url) => {
 EVENT_TEAMS_JS = r"""
 async (url) => {
     const res = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } });
-    if (!res.ok) return { error: res.status };
+    if (!res.ok) return { error: res.status, body: res.status === 403 ? await res.text() : "" };
     const doc = new DOMParser().parseFromString(await res.text(), "text/html");
     const teams = [];
     for (const tr of doc.querySelectorAll("table tbody tr")) {
@@ -555,6 +622,9 @@ async def fetch_one(page, url: str, pacer: AdaptivePacer, script: str = FETCH_JS
             # swimmer instead of saving or skipping them as if they had no results for this event.
             if status == 404:
                 return None
+            body = data.get("body") or ""
+            if is_cloudflare_block(body):
+                raise record_block(cloudflare_ray_id(body))
             raise SwimCloudScrapeError(f"SwimCloud returned HTTP {status} for {url}")
         pacer.on_success()
         return data
@@ -759,6 +829,7 @@ async def scrape_bulk_times(swimmer_ids: list[int], synced_meets: dict | None = 
     if not swimmer_ids:
         return {"swimmers": {}, "failed": []}
 
+    check_block_pause()
     synced_meets = synced_meets or {}
     pacer = AdaptivePacer()
     pacer.delay = BULK_INITIAL_DELAY_SEC
@@ -784,6 +855,10 @@ async def scrape_bulk_times(swimmer_ids: list[int], synced_meets: dict | None = 
                     streamed = _times_sink is not None and await _times_sink(swimmer_id, result)
                     swimmers[str(swimmer_id)] = {"streamed": True} if streamed else result
                     break
+                except SwimCloudBlockedError:
+                    # Swimmers already streamed are saved; asking for more would only prolong the block.
+                    await browser.close()
+                    raise
                 except Exception as e:
                     if attempt == 0:
                         transient = is_transient_navigation_error(e)

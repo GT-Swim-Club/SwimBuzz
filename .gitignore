@@ -57,3 +57,6 @@ graphify-out/
 .vercel
 .env*
 !.env.example*
+
+# Scraper: remembers a SwimCloud block between runs
+.swimcloud-block.json
