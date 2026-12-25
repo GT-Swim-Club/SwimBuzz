@@ -376,6 +376,35 @@ export function eventGenderWord(gender: string | null | undefined): string | nul
   return null
 }
 
+/** Neighboring events that share a name: "200 Free" for Women then Men. */
+export type EventNameGroup = {
+  /** Index of the group's first title. */
+  start: number
+  event: string
+  /** One per title in the group, null where the title names no gender. */
+  genders: (string | null)[]
+}
+
+/**
+ * Pair each women's event with the men's (or mixed) one right beside it, from titles in listed order
+ * ("Women 200 Free", "Men 200 Free"), so a list can name the event once. Others stand alone.
+ */
+export function groupEventTitles(titles: readonly string[]): EventNameGroup[] {
+  const groups: EventNameGroup[] = []
+  titles.forEach((title, index) => {
+    const match = /^(Women|Men|Mixed) (.+)$/.exec(title)
+    const gender = match?.[1] ?? null
+    const event = match?.[2] ?? title
+    const last = groups.at(-1)
+    if (gender && last?.genders.length === 1 && last.genders[0] && last.genders[0] !== gender && last.event === event) {
+      last.genders.push(gender)
+    } else {
+      groups.push({ start: index, event, genders: [gender] })
+    }
+  })
+  return groups
+}
+
 /** Split an athleteRosterNameLastFirst name back into the name and its preferred name, for styling. */
 export function splitRosterName(name: string): { name: string; preferred: string | null } {
   // Only "Last, First (Preferred)" — not other parentheticals like a relay's "A (P)".
