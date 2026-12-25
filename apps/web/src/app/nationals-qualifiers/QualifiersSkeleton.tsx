@@ -8,10 +8,10 @@ const NAME_WIDTHS = ["w-28", "w-36", "w-24", "w-32", "w-28", "w-20", "w-36", "w-
 const LINE_COUNTS = [2, 4, 1, 3, 1, 2, 3, 1]
 
 /**
- * Mirrors the Nationals toolbar: search box, Events & Cuts, the Gender,
- * Season and Group by selects, the List/Gallery toggle, then Download PDF. Phones get
- * FluidToolbar's collapsed search button instead of the box (the real switch
- * is measured; sm approximates it).
+ * Mirrors the Nationals toolbar: search box, Events & Cuts, the Gender
+ * and Season selects, the three-dot menu, then the List/Gallery toggle. Phones get
+ * FluidToolbar's collapsed search button instead of the box, and the selects fold
+ * into the menu (the real switches are measured; sm approximates them).
  */
 function ToolbarSkeleton() {
   return (
@@ -23,21 +23,23 @@ function ToolbarSkeleton() {
         <div className={`${boxClass} mr-auto w-[42px] justify-center sm:hidden`}>
           <Skeleton className="h-4 w-4" />
         </div>
-        <Skeleton className="mx-1 h-3.5 w-24 max-sm:hidden" />
-        {["w-8", "w-20", "w-20"].map((w, i) => (
-          <div key={i} className={`${boxClass} gap-3 px-3`}>
+        <div className={`${boxClass} px-3`}>
+          <Skeleton className="h-3.5 w-[88px]" />
+        </div>
+        {["w-8", "w-20"].map((w, i) => (
+          <div key={i} className={`${boxClass} gap-3 px-3 max-sm:hidden`}>
             <Skeleton className={`h-3.5 ${w}`} />
             <Skeleton className="h-3 w-3" />
           </div>
         ))}
+        <div className={`${boxClass} w-[42px] justify-center`}>
+          <Skeleton className="h-4 w-4" />
+        </div>
         <div className={`${boxClass} gap-1 p-1`}>
           <Skeleton className="h-8 w-8 rounded-md" />
           <div className="flex h-8 w-8 items-center justify-center">
             <Skeleton className="h-4 w-4" />
           </div>
-        </div>
-        <div className={`${boxClass} w-[42px] justify-center`}>
-          <Skeleton className="h-4 w-4" />
         </div>
       </div>
     </div>

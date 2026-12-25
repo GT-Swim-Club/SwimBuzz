@@ -145,7 +145,7 @@ export default function AddIndividualEntryButton({
         open={open}
         onClose={() => setOpen(false)}
         closeDisabled={isPending}
-        title="Add entry"
+        title="Add Entry"
         description="Enter a swimmer or relay in an event."
         maxWidth="md"
         onSubmit={handleSubmit}

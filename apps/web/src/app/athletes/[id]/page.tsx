@@ -151,9 +151,9 @@ export default async function AthletePage({ params }: { params: Promise<{ id: st
           fallbackLabel="Roster"
           className="text-sm font-medium text-foreground-tertiary transition-colors hover:text-foreground"
         />
-        {/* On phones the avatar, name, status icons and action buttons wrap as one row: the icons stay
-            after the name and the actions at the row's end while they fit, and whatever doesn't fit drops
-            to the next line (starting under the avatar), with year · age · gender last at full width. The name is
+        {/* On phones the avatar, name and status icons wrap as one row, icons that don't fit dropping to
+            the next line (starting under the avatar). Below it, year · age · gender and the action buttons
+            share a line. The name is
             capped beside the avatar so it never wraps away from it. From sm up it's a grid: the avatar
             stands beside the name and that line, with the actions at the right. Each piece is rendered
             once and only moves. */}
@@ -224,52 +224,54 @@ export default async function AthletePage({ params }: { params: Promise<{ id: st
               </span>
             )}
           </div>
-          {hasMeta && (
-            // "2nd Year · 19 · Men"; on phones its own full-width line after everything else.
-            <p className="min-w-0 truncate text-sm text-foreground-secondary max-sm:order-last max-sm:basis-full sm:col-start-2 sm:row-start-2 sm:mt-1 sm:self-start sm:text-base sm:leading-[22px]">
-              {meta.join(" · ")}
-            </p>
-          )}
-          {hasActions && (
-            <div
-              className={
-                // On phones, pushed to the end of whichever line it lands on.
-                "max-sm:ml-auto max-sm:pl-3 sm:col-start-3 sm:row-start-1 sm:justify-self-end " +
-                (hasMeta ? "sm:row-span-2" : "sm:row-span-1")
-              }
-            >
-              {isCoach ? (
-                <AthleteActions
-                  athleteId={athlete.id}
-                  firstName={athlete.firstName}
-                  lastName={athlete.lastName}
-                  email={email}
-                  swimCloudIds={athlete.swimCloudIds}
-                  preferredName={athlete.preferredName}
-                  gender={athlete.gender}
-                  gtid={athlete.gtid}
-                  ccsId={athlete.ccsId}
-                  dob={athlete.dob ? zonedDayKey(athlete.dob, DEFAULT_TIME_ZONE) : null}
-                  seasons={athlete.seasons}
-                  yearBySeason={yearBySeason}
-                />
-              ) : (
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <SwimCloudProfileLinks swimCloudIds={athlete.swimCloudIds} />
-                  {isOwnProfile && (
-                    <Link
-                      href="/settings"
-                      aria-label="Edit profile"
-                      className={`${ICON_BUTTON} h-9 w-9`}
-                    >
-                      <ActionIcon kind="edit" className="h-5 w-5" />
-                      <HoverDetail label="Edit profile" />
-                    </Link>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          {/* Dissolves (contents) into the grid from sm. */}
+          <div className={"flex items-center gap-3 sm:contents " + (hasMeta ? "max-sm:basis-full" : "max-sm:ml-auto")}>
+            {hasMeta && (
+              // "2nd Year · 19 · Men"; on phones it takes the space left of the actions.
+              <p className="min-w-0 truncate text-sm text-foreground-secondary max-sm:flex-1 sm:col-start-2 sm:row-start-2 sm:mt-1 sm:self-start sm:text-base sm:leading-[22px]">
+                {meta.join(" · ")}
+              </p>
+            )}
+            {hasActions && (
+              <div
+                className={
+                  "max-sm:ml-auto sm:col-start-3 sm:row-start-1 sm:justify-self-end " +
+                  (hasMeta ? "sm:row-span-2" : "sm:row-span-1")
+                }
+              >
+                {isCoach ? (
+                  <AthleteActions
+                    athleteId={athlete.id}
+                    firstName={athlete.firstName}
+                    lastName={athlete.lastName}
+                    email={email}
+                    swimCloudIds={athlete.swimCloudIds}
+                    preferredName={athlete.preferredName}
+                    gender={athlete.gender}
+                    gtid={athlete.gtid}
+                    ccsId={athlete.ccsId}
+                    dob={athlete.dob ? zonedDayKey(athlete.dob, DEFAULT_TIME_ZONE) : null}
+                    seasons={athlete.seasons}
+                    yearBySeason={yearBySeason}
+                  />
+                ) : (
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <SwimCloudProfileLinks swimCloudIds={athlete.swimCloudIds} />
+                    {isOwnProfile && (
+                      <Link
+                        href="/settings"
+                        aria-label="Edit profile"
+                        className={`${ICON_BUTTON} h-9 w-9`}
+                      >
+                        <ActionIcon kind="edit" className="h-5 w-5" />
+                        <HoverDetail label="Edit profile" />
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

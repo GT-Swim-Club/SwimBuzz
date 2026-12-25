@@ -79,7 +79,7 @@ export default function LogSwimModal({
       open={open}
       onClose={onClose}
       closeDisabled={isPending}
-      title="Log a swim"
+      title="Log a Swim"
       description="Manual swims can be deleted from the history later."
       maxWidth="md"
       onSubmit={handleSubmit}

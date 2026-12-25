@@ -8,20 +8,22 @@ export default function Loading() {
     <main className="flex flex-col gap-6" aria-busy="true" aria-label="Loading athlete">
       <div>
         <Skeleton className="h-5 w-16" />
-        {/* Mirrors the header: on phones one wrapping row (avatar, name, actions at the end) with year · age · gender
-            under it; from sm a grid with the avatar beside the name and that line, actions at the right. */}
+        {/* Mirrors the header: on phones the avatar and name, with year · age · gender and the actions sharing the
+            line under them; from sm a grid with the avatar beside the name and that line, actions at the right. */}
         <div className="mt-1 flex flex-wrap items-center gap-y-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-5 sm:gap-y-0">
           <Skeleton className="size-14 shrink-0 rounded-full max-sm:mr-4 sm:col-start-1 sm:row-span-2 sm:row-start-1 sm:size-20" />
           <div className="min-w-0 max-sm:max-w-[calc(100%-4.5rem)] sm:col-start-2 sm:row-start-1 sm:self-end">
             <Skeleton className="h-9 w-48 max-w-full sm:w-56" />
           </div>
-          <div className="space-y-1 max-sm:order-last max-sm:basis-full sm:col-start-2 sm:row-start-2 sm:mt-2 sm:self-start">
-            <Skeleton className="h-4 w-32 sm:h-5 sm:w-40" />
-          </div>
-          <div className="flex gap-2 max-sm:ml-auto max-sm:pl-3 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
-            <Skeleton className="h-9 w-9 rounded-lg" />
-            <Skeleton className="h-9 w-9 rounded-lg" />
-            <Skeleton className="h-9 w-9 rounded-lg" />
+          <div className="flex items-center gap-3 max-sm:basis-full sm:contents">
+            <div className="space-y-1 max-sm:flex-1 sm:col-start-2 sm:row-start-2 sm:mt-2 sm:self-start">
+              <Skeleton className="h-4 w-32 sm:h-5 sm:w-40" />
+            </div>
+            <div className="flex gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
+              <Skeleton className="h-9 w-9 rounded-lg" />
+              <Skeleton className="h-9 w-9 rounded-lg" />
+              <Skeleton className="h-9 w-9 rounded-lg" />
+            </div>
           </div>
         </div>
       </div>

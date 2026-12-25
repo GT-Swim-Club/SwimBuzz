@@ -196,7 +196,7 @@ export default function AddResultButton({
         open={open}
         onClose={() => setOpen(false)}
         closeDisabled={isPending}
-        title="Add swim result"
+        title="Add Swim Result"
         description={meetName}
         maxWidth="md"
         onSubmit={handleSubmit}

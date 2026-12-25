@@ -78,8 +78,8 @@ export function MenuSubmenu({
 }: {
   icon: LedgerIconName
   label: string
-  /** The current choice, after the label ("Sunday Finals", "All"). */
-  value: string
+  /** The current choice, after the label ("Sunday Finals", "All"); none when the options are actions. */
+  value?: string
   /** A filter other than the default is on: the row reads in gold, like a selected item. */
   active?: boolean
   open: boolean

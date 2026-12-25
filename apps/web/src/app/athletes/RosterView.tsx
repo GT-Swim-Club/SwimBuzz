@@ -6,8 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import FluidToolbar from "@/components/ui/FluidToolbar"
 import ToolbarSelect from "@/components/ui/ToolbarSelect"
-import RosterFilterMenu from "./RosterFilterMenu"
-import ShareRosterButton from "./ShareRosterButton"
+import RosterMenu from "./RosterMenu"
+import { useRosterShare } from "./use-roster-share"
 import { ALL_SEASONS, matchesRosterFilters, matchesRosterSearch, readRosterFilters, rosterFiltersActive } from "@/lib/roster/roster-filters"
 import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS } from "@/components/ui/JumpRail"
 import { ListLayoutToggle, useListLayout } from "@/components/ui/ListLayout"
@@ -73,6 +73,7 @@ export default function RosterView({
   const filtering = rosterFiltersActive(filters)
   const query = searchParams.get("q")?.trim() ?? ""
   const showGender = gender === "all"
+  const share = useRosterShare({ season, filters, query })
 
   function rosterHref(key: string, value: string) {
     const params = new URLSearchParams(searchParams.toString())
@@ -147,10 +148,8 @@ export default function RosterView({
                 </option>
               ))}
             </ToolbarSelect>
-            {/* Athletes only filter by gender, so they keep the plain dropdown; staff get the Filters menu. */}
-            {showStatus ? (
-              <RosterFilterMenu filters={filters} staff onChange={setFilter} />
-            ) : (
+            {/* Athletes only filter by gender, so they keep the plain dropdown; staff filter from the three-dot menu. */}
+            {showStatus ? null : (
               <ToolbarSelect
                 label="Gender"
                 icon="roster"
@@ -164,8 +163,8 @@ export default function RosterView({
                 <option value="F">Women</option>
               </ToolbarSelect>
             )}
+            <RosterMenu filters={filters} staff={showStatus} onChange={setFilter} share={share} />
             <ListLayoutToggle />
-            <ShareRosterButton season={season} filters={filters} query={query} />
             {actions && <div className="flex shrink-0 items-center gap-3">{actions}</div>}
           </>
         }

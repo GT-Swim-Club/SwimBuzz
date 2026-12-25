@@ -75,7 +75,7 @@ export default function AddToRosterSummaryButton({
         open={open}
         onClose={() => setOpen(false)}
         closeDisabled={isPending}
-        title="Add to team summary"
+        title="Add to Team Summary"
         description="For an athlete who's coming to the meet but not swimming."
         maxWidth="md"
         onSubmit={handleSubmit}

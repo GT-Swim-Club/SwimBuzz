@@ -6,6 +6,7 @@ import HoverDetail from "@/components/ui/HoverDetail"
 import { toolbarIconButtonClass } from "@/components/ui/FluidToolbar"
 import { MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
+import { useKeepInWindow } from "@/lib/use-keep-in-window"
 import {
   CLEARANCE_OPTIONS,
   GENDER_OPTIONS,
@@ -14,27 +15,37 @@ import {
   SWIMCLOUD_OPTIONS,
   type RosterFilters,
 } from "@/lib/roster/roster-filters"
+import type { RosterShare } from "./use-roster-share"
 
-type Submenu = "gender" | "clearance" | "swimcloud"
+const SHARE_FORMATS = [
+  ["pdf", "fileList", "Download PDF"],
+  ["csv", "fileTable", "Download CSV"],
+] as const
+
+type Submenu = "gender" | "clearance" | "swimcloud" | "share"
 
 /**
- * Roster "Filters" menu (three dots): gender for everyone, plus clearance and SwimCloud status for staff.
- * The dots turn gold while any filter is on.
+ * The roster toolbar's three-dot menu: staff's filters (gender, clearance and SwimCloud status), then
+ * Share. Athletes only filter by gender, which has its own dropdown in the toolbar, so theirs is just
+ * Share. The dots turn gold while a filter inside is on.
  */
-export default function RosterFilterMenu({
+export default function RosterMenu({
   filters,
   staff,
   onChange,
+  share,
 }: {
   filters: RosterFilters
   staff: boolean
   onChange: (key: keyof RosterFilters, value: string) => void
+  share: RosterShare
 }) {
   const [open, setOpen] = useState(false)
   const [submenu, setSubmenu] = useState<Submenu | null>(null)
   const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
+  const panelRef = useKeepInWindow(open)
 
   const submenuProps = (key: Submenu) => ({
     open: submenu === key,
@@ -46,47 +57,48 @@ export default function RosterFilterMenu({
     setOpen(false)
   }
 
-  const active = rosterFiltersActive(filters)
+  const active = staff && rosterFiltersActive(filters)
 
   return (
     <div className="relative shrink-0">
       <button
         type="button"
-        aria-label="Filters"
+        aria-label="More options"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
           setOpen((o) => !o)
           setSubmenu(null)
+          if (!open) share.clearError()
         }}
         className={`${toolbarIconButtonClass} ${active ? "text-accent" : ""}`}
       >
         <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
-        {!open && <HoverDetail label="Filters" />}
+        {!open && <HoverDetail label={share.busy ? `Exporting ${share.busy.toUpperCase()}…` : "More options"} />}
       </button>
       {menu.mounted ? (
         <>
           {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
-          <div role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
-            <MenuSubmenu
-              icon="users"
-              label="Gender"
-              value={label(GENDER_OPTIONS, filters.gender)}
-              active={filters.gender !== "all"}
-              {...submenuProps("gender")}
-            >
-              {GENDER_OPTIONS.map(([value, text]) => (
-                <MenuItem
-                  key={value}
-                  icon="users"
-                  label={text}
-                  selected={filters.gender === value}
-                  onClick={() => choose("gender", value)}
-                />
-              ))}
-            </MenuSubmenu>
+          <div ref={panelRef} role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
             {staff && (
               <>
+                <MenuSubmenu
+                  icon="users"
+                  label="Gender"
+                  value={label(GENDER_OPTIONS, filters.gender)}
+                  active={filters.gender !== "all"}
+                  {...submenuProps("gender")}
+                >
+                  {GENDER_OPTIONS.map(([value, text]) => (
+                    <MenuItem
+                      key={value}
+                      icon="users"
+                      label={text}
+                      selected={filters.gender === value}
+                      onClick={() => choose("gender", value)}
+                    />
+                  ))}
+                </MenuSubmenu>
                 <MenuSubmenu
                   icon="clipboardCheck"
                   label="Clearance"
@@ -123,8 +135,26 @@ export default function RosterFilterMenu({
                 </MenuSubmenu>
               </>
             )}
+            <MenuSubmenu icon="share" label="Share" {...submenuProps("share")}>
+              {SHARE_FORMATS.map(([format, icon, text]) => (
+                <MenuItem
+                  key={format}
+                  role="menuitem"
+                  icon={icon}
+                  label={share.busy === format ? `Exporting ${format.toUpperCase()}…` : text}
+                  onClick={() => {
+                    if (share.busy) return
+                    setOpen(false)
+                    void share.download(format)
+                  }}
+                />
+              ))}
+            </MenuSubmenu>
           </div>
         </>
+      ) : null}
+      {share.error && !open ? (
+        <p className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-error">{share.error}</p>
       ) : null}
     </div>
   )

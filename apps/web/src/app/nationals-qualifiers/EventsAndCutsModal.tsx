@@ -1,15 +1,12 @@
 "use client"
 
 import { Fragment, useState } from "react"
-import { AppIcon } from "@/components/ui/AppIcon"
-import HoverDetail from "@/components/ui/HoverDetail"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import { SegmentedToggle, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
-import { toolbarIconButtonClass, useToolbarCondensed } from "@/components/ui/FluidToolbar"
+import { toolbarButtonClass } from "@/components/ui/FluidToolbar"
 import type { EventsAndCuts, EventsAndCutsSide } from "@/lib/qualifiers/events-and-cuts"
 
 const LABEL = "Events & Cuts"
-const linkClass = "shrink-0 whitespace-nowrap px-1 text-sm text-accent hover:underline"
 const MISSING = "—"
 
 type Gender = "women" | "men"
@@ -201,7 +198,7 @@ function GenderSessionTable({
 }
 
 /**
- * "Events & Cuts" in the Nationals toolbar (an icon button once the toolbar condenses): the
+ * "Events & Cuts" in the Nationals toolbar, a text button at every width: the
  * season's Nationals order of events a session per table, with last season's Nationals champion
  * and 24th place times and this season's cuts, as the qualifiers PDF opens with. Without a
  * Nationals meet, the standards' events and cuts alone.
@@ -210,7 +207,6 @@ export default function EventsAndCutsModal({ data }: { data: EventsAndCuts }) {
   const [open, setOpen] = useState(false)
   // Phones show one gender at a time (see GenderSessionTable).
   const [gender, setGender] = useState<Gender>("women")
-  const condensed = useToolbarCondensed()
   const marked = Boolean(data.placeTimesNote)
   // Outside in, on the women's side: CHAMP, 24TH, then the cut beside the event.
   const timeColumns: TimeColumn[] = [
@@ -224,23 +220,15 @@ export default function EventsAndCutsModal({ data }: { data: EventsAndCuts }) {
   ]
 
   return (
-    <div className="relative inline-flex shrink-0">
-      {/* Width probe: the full link's width, which FluidToolbar measures in either mode (see ToolbarSelect). */}
-      <div aria-hidden className="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden">
-        <span data-measure className={`inline-block ${linkClass}`}>
-          {LABEL}
-        </span>
-      </div>
-      {condensed ? (
-        <button type="button" onClick={() => setOpen(true)} aria-label={LABEL} className={toolbarIconButtonClass}>
-          <AppIcon name="eventOrder" className="h-4 w-4" />
-          <HoverDetail label={LABEL} />
-        </button>
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className={linkClass}>
-          {LABEL}
-        </button>
-      )}
+    <>
+      {/* Tighter on phone-narrow toolbar rows, so staff's five other controls still share its row. */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`${toolbarButtonClass} whitespace-nowrap @max-[21.5rem]/toolbar:px-1.5 @max-[19.5rem]/toolbar:text-xs`}
+      >
+        {LABEL}
+      </button>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
@@ -296,6 +284,6 @@ export default function EventsAndCutsModal({ data }: { data: EventsAndCuts }) {
           </Fragment>
         ))}
       </Modal>
-    </div>
+    </>
   )
 }

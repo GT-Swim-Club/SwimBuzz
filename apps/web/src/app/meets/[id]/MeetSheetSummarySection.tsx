@@ -102,7 +102,7 @@ import type { HeatLaneEdit } from "./HeatLaneInlineEdit"
 import RemoveRosterOnlyButton from "./RemoveRosterOnlyButton"
 import { EditRelayButton } from "./MeetRelayEditor"
 import MeetAddMenu from "./MeetAddMenu"
-import ShareRosterSummaryButton from "./ShareRosterSummaryButton"
+import { ShareError, useRosterSummaryShare } from "./use-roster-summary-share"
 import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS, type JumpRailItem } from "@/components/ui/JumpRail"
 import { MenuDivider, MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "./MeetMenu"
 import SummaryRow, { EventBadge, SUMMARY_INSET, SummaryRowFold, type RowDisplay, type RowDensity, type RowResult } from "./SummaryRow"
@@ -1346,7 +1346,7 @@ function SummaryEntryRow({
 }
 
 /** The settings menu's flyouts. */
-type SettingsSubmenu = "session" | "rounds" | "gender" | "rows" | "show"
+type SettingsSubmenu = "session" | "rounds" | "gender" | "rows" | "show" | "share"
 
 const DENSITY_KEY = "swimbuzz-summary-row-density"
 const ROWINFO_KEY = "swimbuzz-summary-row-info"
@@ -2196,6 +2196,23 @@ export default function MeetSheetSummarySection({
     return { heading, sections, ...orderOfEvents }
   }
 
+  const share = useRosterSummaryShare({
+    meetId: meetId ?? "",
+    meetName: meetName ?? "",
+    details: details ?? { date: "", location: null, unofficial: false },
+    iconUrl,
+    buildRequest: buildPdfRequest,
+  })
+
+  /** Opening Share takes the view as it is now; not mid-PNG, which is still capturing the last one. */
+  function openShare(open: boolean) {
+    if (open && submenu !== "share") {
+      if (share.busy === "png") return
+      share.prepare()
+    }
+    submenuProps("share").onOpenChange(open)
+  }
+
   /** Staff: takes someone who's only attending off the summary. */
   const removeAttending = (entry: SummaryEntry | undefined) =>
     rowProps.canEdit && meetId && entry && entry.entryType !== "relay_team" && isRosterOnlySheetEntry(entry) ? (
@@ -2261,17 +2278,17 @@ export default function MeetSheetSummarySection({
           <div className="relative shrink-0">
             <button
               type="button"
-              aria-label="Filters and display"
-              title="Filters and display"
+              aria-label="More options"
               aria-haspopup="menu"
               aria-expanded={settingsOpen}
               onClick={() => {
                 setSettingsOpen(!settingsOpen)
                 setSubmenu(null)
               }}
-              className={`${toolbarButton} ${activeFilters.length > 0 ? "text-accent" : ""}`}
+              className={`group relative ${toolbarButton} ${activeFilters.length > 0 ? "text-accent" : ""}`}
             >
               <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
+              {!settingsOpen && <HoverDetail label={share.busyLabel ?? "More options"} />}
             </button>
             {settingsMenu.mounted ? (
               <>
@@ -2413,21 +2430,42 @@ export default function MeetSheetSummarySection({
                       onClick={() => toggleRowInfo("hl")}
                     />
                   </MenuSubmenu>
+                  {meetId ? (
+                    <MenuSubmenu icon="share" label="Share" {...submenuProps("share")} onOpenChange={openShare}>
+                      <MenuItem
+                        role="menuitem"
+                        icon={share.copied ? "check" : "copy"}
+                        label={share.copied ? "Copied" : "Copy as text"}
+                        onClick={() => void share.copyText()}
+                      />
+                      <MenuItem
+                        role="menuitem"
+                        icon="image"
+                        label="Download PNG"
+                        onClick={() => {
+                          if (share.busy) return
+                          setSettingsOpen(false)
+                          void share.downloadPng()
+                        }}
+                      />
+                      <MenuItem
+                        role="menuitem"
+                        icon="fileList"
+                        label={share.busy === "pdf" ? "Exporting PDF…" : "Download PDF"}
+                        onClick={() => {
+                          if (share.busy) return
+                          setSettingsOpen(false)
+                          void share.downloadPdf()
+                        }}
+                      />
+                    </MenuSubmenu>
+                  ) : null}
                 </div>
               </>
             ) : null}
+            <ShareError error={share.error} />
+            {share.renderCapture(settingsOpen && submenu === "share")}
           </div>
-
-          {meetId ? (
-            <ShareRosterSummaryButton
-              meetId={meetId}
-              meetName={meetName ?? ""}
-              details={details ?? { date: "", location: null, unofficial: false }}
-              iconUrl={iconUrl}
-              buildRequest={buildPdfRequest}
-              onOpen={() => setSettingsOpen(false)}
-            />
-          ) : null}
 
           {addMenuVisible ? (
             <MeetAddMenu

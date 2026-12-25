@@ -92,7 +92,7 @@ export default function AddAthleteDialog({
       open={open}
       onClose={onClose}
       closeDisabled={isPending}
-      title="Add athlete"
+      title="Add Athlete"
       description={`Adds to the ${formatSeasonLabel(season)} roster.`}
       maxWidth="md"
       onSubmit={handleSubmit}

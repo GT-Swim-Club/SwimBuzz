@@ -16,7 +16,7 @@ import {
 import { LedgerIcon, LedgerPanel, LedgerStatTile, ledgerHeaderClass } from "./Ledger"
 import TeamScoresModal from "./TeamScoresModal"
 import HighlightListsModal, { medalTextClass } from "./HighlightListsModal"
-import ShareRosterSummaryButton from "@/app/meets/[id]/ShareRosterSummaryButton"
+import ShareHighlightsButton from "@/app/meets/[id]/ShareHighlightsButton"
 
 const AUTOPLAY_MS = 6000
 
@@ -258,16 +258,13 @@ export default function MeetHighlightsCarousel({
         labelExtra={pageCount > 1 && !dotsBelow ? dotsRow("shrink-0") : null}
         aside={
           <div ref={asideRef} className="flex shrink-0 items-center gap-1">
-            <ShareRosterSummaryButton
+            <ShareHighlightsButton
               meetId={meetId}
               meetName={meetName}
               details={details}
               iconUrl={iconUrl}
               buildRequest={() => meetHighlightsExportRequest(highlights)}
               onOpen={() => setStopped(true)}
-              label="Share highlights"
-              copyText={false}
-              compact
             />
             {pageCount > 1 ? (
               <>

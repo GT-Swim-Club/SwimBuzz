@@ -12,7 +12,7 @@ const SEARCH_MIN = 200
 const GAP = 12
 /**
  * Once the dropdowns condense to icons the row is phone-narrow, so the gaps tighten too: a
- * staff roster row (search, season, filters, layout, share, add) then fits a 360px-wide phone.
+ * staff roster row (search, season, three-dot menu, layout, add) then fits a 360px-wide phone.
  */
 const CONDENSED_GAP_CLASS = "gap-1.5"
 /** The collapsed search button (and each condensed dropdown). */

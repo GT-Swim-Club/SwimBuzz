@@ -138,6 +138,13 @@ export default function AthleteActions({
   const seasonsDesc = [...seasons].sort().reverse()
   const mainSeason = athleteSeasonInView(seasons)
   const otherSeasons = seasonsDesc.filter((season) => season !== mainSeason)
+  // One or two fields share the full row; four pair up rather than leaving one alone.
+  const otherSeasonsGridClass =
+    otherSeasons.length === 1
+      ? "grid-cols-1"
+      : otherSeasons.length === 2 || otherSeasons.length === 4
+        ? "grid-cols-2"
+        : "grid-cols-2 sm:grid-cols-3"
   const removingAll = removing.size === seasons.length
 
   function openDelete() {
@@ -364,7 +371,7 @@ export default function AthleteActions({
               />
             </button>
             {moreOpen ? (
-              <FieldRow className="grid-cols-2 sm:grid-cols-3">
+              <FieldRow className={otherSeasonsGridClass}>
                 {otherSeasons.map((season) => yearField(season, `Year in ${formatSeasonLabel(season)}`))}
               </FieldRow>
             ) : null}

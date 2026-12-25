@@ -148,7 +148,7 @@ export default function EditMeetSwimButton({
         open={open}
         onClose={() => setOpen(false)}
         closeDisabled={isPending}
-        title="Edit swim"
+        title="Edit Swim"
         description={meetName}
         maxWidth="md"
         onSubmit={handleSubmit}

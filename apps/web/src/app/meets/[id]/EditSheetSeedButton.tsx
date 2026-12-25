@@ -131,7 +131,7 @@ export default function EditSheetSeedButton({
         open={open}
         onClose={() => setOpen(false)}
         closeDisabled={loading}
-        title="Edit entry"
+        title="Edit Entry"
         description={athleteName}
         maxWidth="md"
         onSubmit={handleSubmit}

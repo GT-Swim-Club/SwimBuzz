@@ -6,8 +6,8 @@ import { GALLERY_CARD_AVATAR, GALLERY_CARD_BODY } from "./AthleteGalleryCard"
 const NAME_WIDTHS = ["w-40", "w-32", "w-44", "w-28", "w-36", "w-48", "w-32", "w-40", "w-36", "w-28", "w-44", "w-32"]
 
 /**
- * Mirrors the roster toolbar (search box, Season select, Filters menu, the
- * List/Gallery toggle, Download PDF) and RosterView's results in the saved layout, with the
+ * Mirrors the roster toolbar (search box, Season select, the three-dot menu, the
+ * List/Gallery toggle, staff's "+") and RosterView's results in the saved layout, with the
  * A–Z rail beside them. Phones get FluidToolbar's collapsed search button.
  */
 export default function RosterSkeleton({ layout }: { layout: ListLayout }) {

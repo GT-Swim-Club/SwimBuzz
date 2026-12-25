@@ -9,6 +9,7 @@ import { toolbarIconButtonClass, useToolbarCondensed } from "@/components/ui/Flu
 import { MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import { useKeepInWindow } from "@/lib/use-keep-in-window"
+import type { QualifiersShare } from "./use-qualifiers-share"
 import type { QualifierGenderFilter as NationalsGender } from "@/lib/qualifiers/qualifier-events"
 
 const GENDER_OPTIONS: [NationalsGender, string][] = [
@@ -24,105 +25,58 @@ const GROUP_OPTIONS: ["athlete" | "event", string][] = [
 // Matches ToolbarSelect's full select, for the width probe below.
 const probeSelectClass = "h-[42px] appearance-none rounded-lg border border-border pl-3 pr-9 text-sm tabular-nums"
 
-/**
- * The Nationals toolbar's Gender, Season and Group by. With room they're three dropdowns; once the
- * toolbar condenses (phones) they fold into one Filters menu, so the row fits a 360px-wide phone.
- * One toolbar item either way, whose width probe is all three dropdowns side by side — so
- * FluidToolbar's fit check reads the same width in both modes and can't flip-flop.
- */
-export default function NationalsFilters({
-  gender,
-  onGenderChange,
-  season,
-  seasons,
-  onSeasonChange,
-  byEvent,
-  onByEventChange,
-}: {
+type FilterProps = {
   gender: NationalsGender
   onGenderChange: (gender: NationalsGender) => void
   season: string
   seasons: string[]
   onSeasonChange: (season: string) => void
-  byEvent: boolean
-  onByEventChange: (byEvent: boolean) => void
-}) {
-  const condensed = useToolbarCondensed()
-  const genderLabel = GENDER_OPTIONS.find(([value]) => value === gender)?.[1] ?? "All"
-  const groupLabel = byEvent ? "By event" : "By athlete"
+}
 
-  const genderOptions = GENDER_OPTIONS.map(([value, text]) => (
+const genderLabelOf = (gender: NationalsGender) => GENDER_OPTIONS.find(([value]) => value === gender)?.[1] ?? "All"
+
+function GenderOptions() {
+  return GENDER_OPTIONS.map(([value, text]) => (
     <option key={value} value={value}>
       {text}
     </option>
   ))
-  const seasonOptions = seasons.map((s) => (
+}
+
+function SeasonOptions({ seasons }: { seasons: string[] }) {
+  return seasons.map((s) => (
     <option key={s} value={s}>
       {formatSeasonLabel(s)}
     </option>
   ))
-  const groupOptions = GROUP_OPTIONS.map(([value, text]) => (
-    <option key={value} value={value}>
-      {text}
-    </option>
-  ))
+}
 
+/** The Nationals toolbar's Gender and Season dropdowns. Once it condenses (phones) they're in NationalsMenu instead. */
+export default function NationalsFilters({ gender, onGenderChange, season, seasons, onSeasonChange }: FilterProps) {
+  if (useToolbarCondensed()) return null
   return (
-    <div className="relative inline-flex shrink-0 items-center gap-3">
-      <div aria-hidden className="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden">
-        <div data-measure className="flex w-max gap-3">
-          <ProbeSelect value={gender}>{genderOptions}</ProbeSelect>
-          <ProbeSelect value={season}>{seasonOptions}</ProbeSelect>
-          <ProbeSelect value={byEvent ? "event" : "athlete"}>{groupOptions}</ProbeSelect>
-        </div>
-      </div>
-      {condensed ? (
-        <FiltersMenu
-          gender={gender}
-          genderLabel={genderLabel}
-          onGenderChange={onGenderChange}
-          season={season}
-          seasons={seasons}
-          onSeasonChange={onSeasonChange}
-          byEvent={byEvent}
-          groupLabel={groupLabel}
-          onByEventChange={onByEventChange}
-        />
-      ) : (
-        <>
-          <ToolbarSelect
-            label="Gender"
-            icon="roster"
-            current={genderLabel}
-            active={gender !== "all"}
-            value={gender}
-            onChange={(v) => onGenderChange(v as NationalsGender)}
-          >
-            {genderOptions}
-          </ToolbarSelect>
-          <ToolbarSelect
-            label="Season"
-            icon="calendar"
-            current={formatSeasonLabel(season)}
-            active={false}
-            value={season}
-            onChange={onSeasonChange}
-          >
-            {seasonOptions}
-          </ToolbarSelect>
-          <ToolbarSelect
-            label="Group by"
-            icon="eventOrder"
-            current={groupLabel}
-            active={byEvent}
-            value={byEvent ? "event" : "athlete"}
-            onChange={(v) => onByEventChange(v === "event")}
-          >
-            {groupOptions}
-          </ToolbarSelect>
-        </>
-      )}
-    </div>
+    <>
+      <ToolbarSelect
+        label="Gender"
+        icon="roster"
+        current={genderLabelOf(gender)}
+        active={gender !== "all"}
+        value={gender}
+        onChange={(v) => onGenderChange(v as NationalsGender)}
+      >
+        <GenderOptions />
+      </ToolbarSelect>
+      <ToolbarSelect
+        label="Season"
+        icon="calendar"
+        current={formatSeasonLabel(season)}
+        active={false}
+        value={season}
+        onChange={onSeasonChange}
+      >
+        <SeasonOptions seasons={seasons} />
+      </ToolbarSelect>
+    </>
   )
 }
 
@@ -134,30 +88,30 @@ function ProbeSelect({ value, children }: { value: string; children: ReactNode }
   )
 }
 
-type Submenu = "gender" | "season" | "group"
+type Submenu = "gender" | "season" | "group" | "share"
 
-/** The condensed toolbar's Filters menu (three dots), gold while gender or grouping is narrowed. */
-function FiltersMenu({
+/**
+ * The Nationals toolbar's three-dot menu: Group by, then Share. Once the toolbar condenses
+ * (phones) Gender and Season fold in too, so the row fits a 360px-wide phone; its width probe then
+ * counts those two dropdowns beside the button, so FluidToolbar's fit check reads the same width
+ * in both modes and can't flip-flop. Gold while a choice inside it is off its default.
+ */
+export function NationalsMenu({
   gender,
-  genderLabel,
   onGenderChange,
   season,
   seasons,
   onSeasonChange,
   byEvent,
-  groupLabel,
   onByEventChange,
-}: {
-  gender: NationalsGender
-  genderLabel: string
-  onGenderChange: (gender: NationalsGender) => void
-  season: string
-  seasons: string[]
-  onSeasonChange: (season: string) => void
+  share,
+}: FilterProps & {
   byEvent: boolean
-  groupLabel: string
   onByEventChange: (byEvent: boolean) => void
+  /** Null when there's nothing to share (no standards). */
+  share: QualifiersShare | null
 }) {
+  const condensed = useToolbarCondensed()
   const [open, setOpen] = useState(false)
   const [submenu, setSubmenu] = useState<Submenu | null>(null)
   const menu = useMenuPresence(open)
@@ -175,58 +129,76 @@ function FiltersMenu({
     setOpen(false)
   }
 
-  const active = gender !== "all" || byEvent
+  const active = byEvent || (condensed && gender !== "all")
 
   return (
     <div className="relative shrink-0">
+      {condensed ? (
+        <div aria-hidden className="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden">
+          <div data-measure className="flex w-max gap-3">
+            <ProbeSelect value={gender}>
+              <GenderOptions />
+            </ProbeSelect>
+            <ProbeSelect value={season}>
+              <SeasonOptions seasons={seasons} />
+            </ProbeSelect>
+            <span className="w-[42px]" />
+          </div>
+        </div>
+      ) : null}
       <button
         type="button"
-        aria-label="Filters"
+        aria-label="More options"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
           setOpen((o) => !o)
           setSubmenu(null)
+          if (!open) share?.clearError()
         }}
         className={`${toolbarIconButtonClass} ${active ? "text-accent" : ""}`}
       >
         <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
-        {!open && <HoverDetail label="Filters" />}
+        {!open && <HoverDetail label={share?.busy ? "Exporting PDF…" : "More options"} />}
       </button>
       {menu.mounted ? (
         <>
           {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
           {/* Hangs off the button's right edge, slid back inside the window wherever the button sits. */}
           <div ref={panelRef} role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
-            <MenuSubmenu icon="users" label="Gender" value={genderLabel} active={gender !== "all"} {...submenuProps("gender")}>
-              {GENDER_OPTIONS.map(([value, text]) => (
-                <MenuItem
-                  key={value}
-                  icon="users"
-                  label={text}
-                  selected={gender === value}
-                  onClick={() => choose(() => onGenderChange(value))}
-                />
-              ))}
-            </MenuSubmenu>
-            <MenuSubmenu
-              icon="calendar"
-              label="Season"
-              value={formatSeasonLabel(season)}
-              active={false}
-              {...submenuProps("season")}
-            >
-              {seasons.map((s) => (
-                <MenuItem
-                  key={s}
+            {condensed ? (
+              <>
+                <MenuSubmenu icon="users" label="Gender" value={genderLabelOf(gender)} active={gender !== "all"} {...submenuProps("gender")}>
+                  {GENDER_OPTIONS.map(([value, text]) => (
+                    <MenuItem
+                      key={value}
+                      icon="users"
+                      label={text}
+                      selected={gender === value}
+                      onClick={() => choose(() => onGenderChange(value))}
+                    />
+                  ))}
+                </MenuSubmenu>
+                <MenuSubmenu
                   icon="calendar"
-                  label={formatSeasonLabel(s)}
-                  selected={season === s}
-                  onClick={() => choose(() => onSeasonChange(s))}
-                />
-              ))}
-            </MenuSubmenu>
-            <MenuSubmenu icon="listOrdered" label="Group by" value={groupLabel} active={byEvent} {...submenuProps("group")}>
+                  label="Season"
+                  value={formatSeasonLabel(season)}
+                  active={false}
+                  {...submenuProps("season")}
+                >
+                  {seasons.map((s) => (
+                    <MenuItem
+                      key={s}
+                      icon="calendar"
+                      label={formatSeasonLabel(s)}
+                      selected={season === s}
+                      onClick={() => choose(() => onSeasonChange(s))}
+                    />
+                  ))}
+                </MenuSubmenu>
+              </>
+            ) : null}
+            <MenuSubmenu icon="listOrdered" label="Group by" value={byEvent ? "By event" : "By athlete"} active={byEvent} {...submenuProps("group")}>
               {GROUP_OPTIONS.map(([value, text]) => (
                 <MenuItem
                   key={value}
@@ -237,8 +209,23 @@ function FiltersMenu({
                 />
               ))}
             </MenuSubmenu>
+            {share ? (
+              <MenuSubmenu icon="share" label="Share" {...submenuProps("share")}>
+                <MenuItem
+                  role="menuitem"
+                  icon="fileList"
+                  label={share.busy ? "Exporting PDF…" : "Download PDF"}
+                  onClick={() => {
+                    if (!share.busy) choose(() => void share.downloadPdf())
+                  }}
+                />
+              </MenuSubmenu>
+            ) : null}
           </div>
         </>
+      ) : null}
+      {share?.error && !open ? (
+        <p className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-error">{share.error}</p>
       ) : null}
     </div>
   )

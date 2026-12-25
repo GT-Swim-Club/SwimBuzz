@@ -5,7 +5,7 @@ import { useOptimistic, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import FluidToolbar from "@/components/ui/FluidToolbar"
-import NationalsFilters from "./NationalsFilters"
+import NationalsFilters, { NationalsMenu } from "./NationalsFilters"
 import { ListLayoutToggle, useListLayout } from "@/components/ui/ListLayout"
 import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS, type JumpRailItem } from "@/components/ui/JumpRail"
 import type { QualifierAthlete } from "@/lib/qualifiers/nationals-qualifiers"
@@ -16,7 +16,7 @@ import {
 } from "@/lib/qualifiers/qualifier-events"
 import type { EventsAndCuts } from "@/lib/qualifiers/events-and-cuts"
 import EventsAndCutsModal from "./EventsAndCutsModal"
-import ShareQualifiersButton from "./ShareQualifiersButton"
+import { useQualifiersShare } from "./use-qualifiers-share"
 import UploadStandardsButton from "./UploadStandardsButton"
 import QualifiersList from "./QualifiersList"
 import QualifierGalleryCard from "./QualifierGalleryCard"
@@ -74,6 +74,7 @@ export default function QualifiersView({
   const byEvent = searchParams.get("group") === "event"
   const query = searchParams.get("q")?.trim() ?? ""
   const seasonLabel = formatSeasonLabel(season)
+  const share = useQualifiersShare({ season, gender, byEvent, query })
 
   function setParams(patch: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString())
@@ -89,6 +90,15 @@ export default function QualifiersView({
       setShownSeason(next)
       router.replace(setParams({ season: next }))
     })
+  }
+
+  const filters = {
+    gender,
+    onGenderChange: (next: typeof gender) =>
+      window.history.replaceState(null, "", setParams({ gender: next === "all" ? null : next })),
+    season: shownSeason,
+    seasons,
+    onSeasonChange: changeSeason,
   }
 
   const view = selectQualifierView(qualifiers, { gender, query, byEvent, eventRank })
@@ -220,19 +230,14 @@ export default function QualifiersView({
         controls={
           <>
             {eventsAndCuts ? <EventsAndCutsModal data={eventsAndCuts} /> : null}
-            <NationalsFilters
-              gender={gender}
-              onGenderChange={(v) => window.history.replaceState(null, "", setParams({ gender: v === "all" ? null : v }))}
-              season={shownSeason}
-              seasons={seasons}
-              onSeasonChange={changeSeason}
+            <NationalsFilters {...filters} />
+            <NationalsMenu
+              {...filters}
               byEvent={byEvent}
               onByEventChange={(on) => window.history.replaceState(null, "", setParams({ group: on ? "event" : null }))}
+              share={standards ? share : null}
             />
             <ListLayoutToggle />
-            {standards ? (
-              <ShareQualifiersButton season={season} gender={gender} byEvent={byEvent} query={query} />
-            ) : null}
             {isCoach ? <UploadStandardsButton season={season} course={standards?.course ?? "SCY"} /> : null}
           </>
         }
