@@ -3,20 +3,19 @@ import { Body, Muted, usePalette, useToast } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { Icon } from "./Icon"
 
-const UNOFFICIAL_INFO = "Times are marked with * and only 25s count toward records."
+const INTRASQUAD_INFO = "Take sign-ups here and run the meet on the website. Times are unofficial (*), and only 25s count toward records."
 
 /**
- * Staff switch for a meet setting; by default the one marking a meet unofficial (intrasquads,
- * time trials). `info` puts an info icon beside the label that shows it as a toast when tapped
- * (the touch stand-in for web's hover).
+ * Staff switch for a meet setting; by default the one making a meet an intrasquad. `info` puts an
+ * info icon beside the label that shows it as a toast when tapped (the touch stand-in for web's hover).
  */
-export function UnofficialMeetSwitch({
+export function IntrasquadSwitch({
   value,
   onChange,
   disabled,
-  label = "Unofficial Meet",
+  label = "Intrasquad",
   description = null,
-  info = UNOFFICIAL_INFO,
+  info = INTRASQUAD_INFO,
   compact = false,
 }: {
   value: boolean

@@ -12,6 +12,7 @@ export default function MeetsStackLayout() {
         { name: "new", title: "New meet", fallbackHref: "/meets", fixedHeader: true },
         { name: "edit", title: "Edit meet", fallbackHref: "/meets", fixedHeader: true },
         { name: "relays/[id]", fallbackHref: "/meets" },
+        { name: "signup/[id]", fallbackHref: "/meets" },
       ]}
     />
   )

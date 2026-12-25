@@ -18,15 +18,15 @@ const GAP_BELOW_TITLE = TITLE_SIZE * MEET_HEADER.gapBelowTitle
 const CAP_TOP = 0.24
 const DESCENT = 0.24
 const ICON_OVERSHOOT = TITLE_SIZE * MEET_HEADER.iconOvershoot
-// An unofficial meet's "UNOFFICIAL" pill after the name, in the proportions the PDFs' share.
+// An intrasquad's "INTRASQUAD" pill after the name, in the proportions the PDFs' share.
 const BADGE_TEXT_SIZE = TITLE_SIZE * MEET_HEADER.badgeTextSize
 /** As small as a long meet name shrinks to stay on one line across the export's width. */
 const TITLE_MIN_SCALE = 0.6
 
 /**
  * A PNG export's meet header, beside the meet icon as tall as its three rows. A long meet name
- * shrinks to fit the export's width rather than wrapping. An unofficial meet's name is followed by
- * an "Unofficial" pill.
+ * shrinks to fit the export's width rather than wrapping. An intrasquad's name is followed by
+ * an "Intrasquad" pill.
  */
 export function MeetExportHeader({
   eyebrow,
@@ -66,7 +66,7 @@ export function MeetExportHeader({
           </Text>
           {details.unofficial ? (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>UNOFFICIAL</Text>
+              <Text style={styles.badgeText}>INTRASQUAD</Text>
             </View>
           ) : null}
         </View>

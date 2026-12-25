@@ -29,6 +29,7 @@ import {
   type CoachHeatLane,
   type HeatLaneFields,
   type MeetHeaderDetails,
+  groupByHeat,
   type MeetSessionOrder,
   type RosterSummaryPdfRequest,
   type RosterSummaryPdfSection,
@@ -203,7 +204,8 @@ function formatHeatLane(entry: RosterSummaryEntry, round?: SessionRound | null):
   if (heat != null && heat > 0) {
     parts.push(heatTotal != null ? `H${heat}/${heatTotal}` : `H${heat}`)
   }
-  if (lane != null && lane > 0) parts.push(`L${lane}`)
+  // Some pools have a lane 0; without a heat it only means the lane isn't known.
+  if (lane != null && (lane > 0 || (lane === 0 && heat))) parts.push(`L${lane}`)
   return parts.length ? parts.join(" · ") : null
 }
 
@@ -251,6 +253,12 @@ export function importedHeatLaneFor(entry: RosterSummaryEntry, round?: SessionRo
     lane: lane ?? undefined,
     startTime: startTime || undefined,
   }
+}
+
+/** "Lane 4", for a row listed under its heat. */
+function laneLabel(entry: RosterSummaryEntry, round?: SessionRound | null): string | null {
+  const { lane } = heatLaneFor(entry, round)
+  return lane != null ? `Lane ${lane}` : null
 }
 
 /** The coach's heat & lane for that round, or (with no round) whichever round has one. */
@@ -338,7 +346,9 @@ function sortEventEntries(entries: RosterSummaryEntry[], round?: SessionRound | 
     }
     const ah = heatLaneFor(a, round)
     const bh = heatLaneFor(b, round)
-    return compareMissingLast(ah.heat, bh.heat) || compareMissingLast(ah.lane, bh.lane)
+    // Some pools have a lane 0, which goes first.
+    const lane = ({ heat, lane }: typeof ah) => (heat && lane != null ? lane + 1 : lane)
+    return compareMissingLast(ah.heat, bh.heat) || compareMissingLast(lane(ah), lane(bh))
   })
 }
 
@@ -482,7 +492,9 @@ function entryDisplay(
   entry: RosterSummaryEntry,
   mode: "athlete" | "event",
   athleteId?: string,
-  round?: SessionRound | null
+  round?: SessionRound | null,
+  /** Listed under its heat, so only the lane is named. */
+  inHeat = false
 ) {
   // A relay scratched from finals (finals NS) reads as unswum, as on the web.
   const finalsNoSwim = entry.entryType === "relay_team" && entry.relayRound === "F" && entry.resultStatus === "NS"
@@ -524,7 +536,7 @@ function entryDisplay(
   const split = swimmer?.splitTime?.trim()
   const detail = [
     swimmer ? `Leg ${swimmer.leg}${split && /\d/.test(split) ? ` ${split}` : ""}` : null,
-    formatHeatLane(entry, round),
+    inHeat ? laneLabel(entry, round) : formatHeatLane(entry, round),
     startTimeFor(entry, round)?.replace(/^0/, ""),
     entry.isSwimOff ? "Swim-off" : null,
     entry.seedTime && !isSeed ? `Seed ${entry.seedTime}` : null,
@@ -865,6 +877,15 @@ export function RosterSummarySection({
       )
   }, [filtered, activeRound])
 
+  /** An event's rows, under their heats at an intrasquad until its results are in, like a heat sheet. */
+  function eventRowGroups(list: RosterSummaryEntry[]) {
+    const heatOf = (entry: RosterSummaryEntry) => heatLaneFor(entry, activeRound)
+    const swum = list.some((entry) => entry.resultTime || entry.resultStatus)
+    return details.unofficial && !swum && list.some((entry) => heatOf(entry).heat)
+      ? groupByHeat(list, heatOf)
+      : [{ label: null, entries: list }]
+  }
+
   // Jump bar: by athlete a letter per first letter of the names listed, by event a number per
   // numbered event, each keyed to the first group it names (whose View is kept in `groupViews`).
   const groupViews = useRef(new Map<string, ViewInstance>())
@@ -958,15 +979,19 @@ export function RosterSummarySection({
           }))
         : eventGroups.map((group) => ({
             title: group.title,
-            rows: group.entries.map((entry) => ({
-              ...pdfRow(
-                entry,
-                entry.entryType === "relay_team" ? entryTitle(entry) : entry.athleteName,
-                undefined,
-                activeRound
-              ),
-              ...teamFields(entryTeam(entry)),
-            })),
+            rows: eventRowGroups(group.entries).flatMap(({ label, entries }) => [
+              ...(label ? [{ label, subheading: true }] : []),
+              ...entries.map((entry) => ({
+                ...pdfRow(
+                  entry,
+                  entry.entryType === "relay_team" ? entryTitle(entry) : entry.athleteName,
+                  undefined,
+                  activeRound
+                ),
+                ...(label ? { heatLane: laneLabel(entry, activeRound) ?? undefined } : {}),
+                ...teamFields(entryTeam(entry)),
+              })),
+            ]),
           }))
     return { heading, sections, splitSections: mode !== "athlete", ...orderOfEvents }
   }
@@ -1249,27 +1274,36 @@ export function RosterSummarySection({
               {group.eventNumber ? <Text style={{ color: c.accent }}>{`${group.eventNumber}  `}</Text> : null}
               {group.title}
             </Text>
-            <Panel>
-              {group.entries.map((entry, index) => {
-                const relay = entry.entryType === "relay_team"
-                const { name, preferred } = splitRosterName(entry.athleteName)
-                const team = entryTeam(entry)
-                const shown = entryDisplay(entry, "event", undefined, activeRound)
-                return (
-                  <PanelRow
-                    key={`${group.key}-${entry.athleteId}-${index}`}
-                    first={index === 0}
-                    title={relay ? entryTitle(entry) : preferred ? `${name} (${preferred})` : name}
-                    titleLines={2}
-                    titleAdornment={team ? <TeamPill team={team} tone={teamTones[team]} /> : undefined}
-                    highlighted={!relay && Boolean(viewerAthleteId) && entry.athleteId === viewerAthleteId}
-                    subtitle={shown.subtitle || undefined}
-                    right={<EntryTime {...shown} />}
-                    onPress={heatLanePress(entry)}
-                  />
-                )
-              })}
-            </Panel>
+            {eventRowGroups(group.entries).map(({ label, entries }) => (
+              <View key={label ?? "all"} style={label ? { marginBottom: spacing.sm } : undefined}>
+                {label ? (
+                  <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: "600", marginBottom: 6, paddingHorizontal: spacing.xxs }}>
+                    {label}
+                  </Text>
+                ) : null}
+                <Panel>
+                  {entries.map((entry, index) => {
+                    const relay = entry.entryType === "relay_team"
+                    const { name, preferred } = splitRosterName(entry.athleteName)
+                    const team = entryTeam(entry)
+                    const shown = entryDisplay(entry, "event", undefined, activeRound, label != null)
+                    return (
+                      <PanelRow
+                        key={`${group.key}-${entry.athleteId}-${index}`}
+                        first={index === 0}
+                        title={relay ? entryTitle(entry) : preferred ? `${name} (${preferred})` : name}
+                        titleLines={2}
+                        titleAdornment={team ? <TeamPill team={team} tone={teamTones[team]} /> : undefined}
+                        highlighted={!relay && Boolean(viewerAthleteId) && entry.athleteId === viewerAthleteId}
+                        subtitle={shown.subtitle || undefined}
+                        right={<EntryTime {...shown} />}
+                        onPress={heatLanePress(entry)}
+                      />
+                    )
+                  })}
+                </Panel>
+              </View>
+            ))}
           </View>
         ))
       )}

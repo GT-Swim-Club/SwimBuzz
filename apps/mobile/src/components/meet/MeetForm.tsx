@@ -18,7 +18,7 @@ import { DateSelector, TimeSelector, TimeZoneSelector } from "../DateTimeSelecto
 import { FormGroup, FormInputRow, FormRow } from "../FormRows"
 import { choiceSection } from "../HeaderMenu"
 import { TextToggle } from "../TextToggle"
-import { UnofficialMeetSwitch } from "../UnofficialMeetSwitch"
+import { IntrasquadSwitch } from "../IntrasquadSwitch"
 import { api } from "../../lib/api"
 import { usePushedHeaderInsets } from "../../lib/pushed-header"
 import { useTabBarScrollPadding } from "../../lib/tab-bar"
@@ -217,7 +217,7 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
             ]}
           />
         </FormGroup>
-        <UnofficialMeetSwitch compact value={unofficial} onChange={setUnofficial} />
+        <IntrasquadSwitch compact value={unofficial} onChange={setUnofficial} />
         <Button
           label={meet ? "Save changes" : "Create meet"}
           loading={saving}

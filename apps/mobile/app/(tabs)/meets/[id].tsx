@@ -351,8 +351,8 @@ export default function MeetDetailScreen() {
             {
               items: [
                 {
-                  label: "Unofficial meet",
-                  hint: "Times get a *; only 25s can be records",
+                  label: "Intrasquad",
+                  hint: "Take sign-ups and run the meet on the website",
                   selected: unofficial,
                   disabled: savingSetting,
                   onPress: () => void saveSetting({ unofficial: !unofficial }),
@@ -397,7 +397,18 @@ export default function MeetDetailScreen() {
     onPress: () => (link.label === SWIMPHONE ? void Linking.openURL(link.url) : setPreviewLink(link)),
   })
   // The web's Competition card, row for row.
+  const signup = asRecord(meet?.signup)
   const competitionRows = [
+    ...(signup
+      ? [
+          {
+            label: signup.signedUp ? "Your Sign-Up" : "Sign Up",
+            icon: "entries" as IconName,
+            count: null as number | null,
+            onPress: () => router.push(`/meets/signup/${id}`),
+          },
+        ]
+      : []),
     ...competition.beforeOrder.map(linkRow),
     ...(eventOrder
       ? [
@@ -471,7 +482,7 @@ export default function MeetDetailScreen() {
               <Text style={metaStyle}>
                 {course}
                 {course && unofficial ? " · " : null}
-                {unofficial ? <Text style={{ color: c.accent, fontWeight: "600" }}>Unofficial</Text> : null}
+                {unofficial ? <Text style={{ color: c.accent, fontWeight: "600" }}>Intrasquad</Text> : null}
               </Text>
             </MetaLine>
           ) : null}

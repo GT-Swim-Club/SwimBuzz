@@ -447,7 +447,7 @@ export default function AthleteDetailScreen() {
                       first
                       title={meet.name}
                       titleLines={2}
-                      subtitle={[meet.date ? formatMonthYear(meet.date) : null, meet.unofficial ? "Unofficial" : null]
+                      subtitle={[meet.date ? formatMonthYear(meet.date) : null, meet.unofficial ? "Intrasquad" : null]
                         .filter(Boolean)
                         .join(" · ")}
                       onPress={meet.meetId ? () => router.push(`/meets/${meet.meetId}`) : undefined}

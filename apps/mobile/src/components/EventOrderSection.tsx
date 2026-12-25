@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { Fragment, useMemo } from "react"
 import { StyleSheet, Text, View } from "react-native"
 import { BottomSheet, usePalette } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
@@ -8,6 +8,8 @@ export type EventOrderRow = {
   women: number | null
   event: string
   men: number | null
+  /** A break after the event (an intrasquad's). */
+  breakMinutes?: number
 }
 
 export type EventOrderSession = {
@@ -68,11 +70,18 @@ export function EventOrderSheet({
                 <Text style={[styles.headText, styles.number]}>Men</Text>
               </View>
               {session.rows.map((row, i) => (
-                <View key={i} style={[styles.row, styles.divided]}>
-                  <Text style={[styles.numberText, styles.number]}>{row.women ?? ""}</Text>
-                  <Text style={[styles.eventText, styles.event]}>{cleanEventName(row.event)}</Text>
-                  <Text style={[styles.numberText, styles.number]}>{row.men ?? ""}</Text>
-                </View>
+                <Fragment key={i}>
+                  <View style={[styles.row, styles.divided]}>
+                    <Text style={[styles.numberText, styles.number]}>{row.women ?? ""}</Text>
+                    <Text style={[styles.eventText, styles.event]}>{cleanEventName(row.event)}</Text>
+                    <Text style={[styles.numberText, styles.number]}>{row.men ?? ""}</Text>
+                  </View>
+                  {row.breakMinutes ? (
+                    <View style={[styles.row, styles.divided]}>
+                      <Text style={[styles.breakText, styles.event]}>{row.breakMinutes} Min Break</Text>
+                    </View>
+                  ) : null}
+                </Fragment>
               ))}
             </Panel>
           </View>
@@ -91,6 +100,7 @@ function makeStyles(c: ColorPalette) {
     number: { textAlign: "center", width: 56 },
     event: { flex: 1, textAlign: "center" },
     numberText: { color: c.accent, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "600" },
+    breakText: { color: c.accent, fontSize: 14, fontWeight: "600" },
     eventText: { color: c.text, fontSize: 15 },
   })
 }
