@@ -211,23 +211,48 @@ function gesturePoint(gesture: SafariGestureEvent) {
 // this long with no scroll events ends the navigation.
 const PAGE_NAVIGATION_STALL_MS = 1000
 
+// The part of the window the document shows in, and what scrolls it up and down: the preview's own
+// container, or on phones the page itself (see `pageScrolls`), under the header while it's docked.
+// The container scrolls sideways either way.
+function getScrollView(container: HTMLElement) {
+  const rect = container.getBoundingClientRect()
+  const inset = container.dataset.pageScrollInset
+  if (inset === undefined) {
+    return { scroller: container as Element, top: rect.top, bottom: rect.bottom, left: rect.left, height: container.clientHeight }
+  }
+  const top = Number(inset)
+  return {
+    scroller: document.scrollingElement ?? document.documentElement,
+    top,
+    bottom: window.innerHeight,
+    left: rect.left,
+    height: window.innerHeight - top,
+  }
+}
+
+function getMaxScrollTop(container: HTMLElement) {
+  const { scroller, height } = getScrollView(container)
+  // When the page scrolls, the docked header is part of what scrolls.
+  return scroller.scrollHeight - height - Number(container.dataset.pageScrollInset ?? 0)
+}
+
 // The current page is whichever shows the most height in the viewport. (An intersection
 // threshold can't do this: once a zoomed page is taller than the viewport, it never crosses it.)
 // Scrolled all the way down counts as the last page, which may be too short to ever be the most
 // visible one.
 function getMostVisiblePage(container: HTMLElement, pageElements: Array<HTMLDivElement | null>) {
   const pageCount = pageElements.filter(Boolean).length
-  if (pageCount && container.scrollTop + container.clientHeight >= container.scrollHeight - 1) {
+  const view = getScrollView(container)
+  if (pageCount && view.scroller.scrollTop >= getMaxScrollTop(container) - 1) {
     return pageCount
   }
-  const containerRect = container.getBoundingClientRect()
   let currentPage = 0
   let mostVisibleHeight = 0
   pageElements.forEach((pageElement, index) => {
     if (!pageElement) return
     const rect = pageElement.getBoundingClientRect()
     const visibleHeight =
-      Math.min(rect.bottom, containerRect.bottom) - Math.max(rect.top, containerRect.top)
+      Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top)
     if (visibleHeight > mostVisibleHeight) {
       mostVisibleHeight = visibleHeight
       currentPage = index + 1
@@ -253,11 +278,11 @@ type ZoomAnchor = {
 }
 
 function getRectInScrollContainer(element: HTMLElement, container: HTMLElement) {
-  const containerRect = container.getBoundingClientRect()
+  const view = getScrollView(container)
   const rect = element.getBoundingClientRect()
   return {
-    top: rect.top - containerRect.top + container.scrollTop,
-    left: rect.left - containerRect.left + container.scrollLeft,
+    top: rect.top - view.top + view.scroller.scrollTop,
+    left: rect.left - view.left + container.scrollLeft,
     width: rect.width,
     height: rect.height,
   }
@@ -267,7 +292,7 @@ function getRectInScrollContainer(element: HTMLElement, container: HTMLElement) 
 // viewport, clamped to how far the container can actually scroll.
 function getPageScrollTop(pageElement: HTMLElement, container: HTMLElement) {
   const scrollMarginTop = parseFloat(getComputedStyle(pageElement).scrollMarginTop) || 0
-  const maxScrollTop = container.scrollHeight - container.clientHeight
+  const maxScrollTop = getMaxScrollTop(container)
   return Math.round(
     Math.max(
       0,
@@ -278,14 +303,14 @@ function getPageScrollTop(pageElement: HTMLElement, container: HTMLElement) {
 
 // A client point as a position in the scroll container's viewport (its center by default).
 function getViewportPoint(container: HTMLElement, clientPoint?: { x: number; y: number }) {
-  const containerRect = container.getBoundingClientRect()
+  const view = getScrollView(container)
   return {
     viewportX: clientPoint
-      ? Math.min(container.clientWidth, Math.max(0, clientPoint.x - containerRect.left))
+      ? Math.min(container.clientWidth, Math.max(0, clientPoint.x - view.left))
       : container.clientWidth / 2,
     viewportY: clientPoint
-      ? Math.min(container.clientHeight, Math.max(0, clientPoint.y - containerRect.top))
-      : container.clientHeight / 2,
+      ? Math.min(view.height, Math.max(0, clientPoint.y - view.top))
+      : view.height / 2,
   }
 }
 
@@ -296,7 +321,7 @@ function getZoomAnchor(
 ): ZoomAnchor | null {
   const { viewportX, viewportY } = getViewportPoint(container, clientPoint)
   const centerX = container.scrollLeft + viewportX
-  const centerY = container.scrollTop + viewportY
+  const centerY = getScrollView(container).scroller.scrollTop + viewportY
   let anchor: ZoomAnchor | null = null
   let closestDistance = Infinity
   pageElements.forEach((pageElement, pageIndex) => {
@@ -328,7 +353,7 @@ function scrollToZoomAnchor(
   const pageElement = pageElements[anchor.pageIndex]
   if (!pageElement) return
   const pageRect = getRectInScrollContainer(pageElement, container)
-  container.scrollTop = pageRect.top + anchor.fractionY * pageRect.height - anchor.viewportY
+  getScrollView(container).scroller.scrollTop = pageRect.top + anchor.fractionY * pageRect.height - anchor.viewportY
   container.scrollLeft = pageRect.left + anchor.fractionX * pageRect.width - anchor.viewportX
 }
 
@@ -355,6 +380,50 @@ function touchMidpoint(touches: TouchList) {
 
 function touchDistance(touches: TouchList) {
   return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
+}
+
+// Matches the layout's phone breakpoint, below which the page scrolls as a whole (app/layout.tsx).
+function isPhoneWidth() {
+  return typeof window !== "undefined" && window.matchMedia("(width < 768px)").matches
+}
+
+/**
+ * Let the preview scroll the page itself: what's behind it is held still where it was, out of the
+ * page's height, until the returned function puts it back.
+ */
+function handPageScrollToPreview() {
+  const html = document.documentElement
+  const { body } = document
+  const scrolledTo = window.scrollY
+  const behind = ["site-nav", "page-scroll"].flatMap((id) => {
+    const element = document.getElementById(id)
+    return element ? [{ element, rect: element.getBoundingClientRect(), style: element.getAttribute("style") }] : []
+  })
+  for (const { element, rect } of behind) {
+    Object.assign(element.style, {
+      position: "fixed",
+      top: `${rect.top}px`,
+      left: "0",
+      right: "0",
+      height: `${rect.height}px`,
+    })
+  }
+  const htmlOverflow = html.style.overflow
+  const bodyOverflow = body.style.overflow
+  // Stays the page's scroll if the phone turns to a wider layout, or a dialog under this one had
+  // locked it.
+  html.style.overflow = "visible"
+  body.style.overflow = "hidden auto"
+  window.scrollTo(0, 0)
+  return () => {
+    for (const { element, style } of behind) {
+      if (style === null) element.removeAttribute("style")
+      else element.setAttribute("style", style)
+    }
+    html.style.overflow = htmlOverflow
+    body.style.overflow = bodyOverflow
+    window.scrollTo(0, scrolledTo)
+  }
 }
 
 export function FilePreviewDialog({
@@ -395,6 +464,10 @@ export function FilePreviewDialog({
   } | null>(null)
   const kind = forcePdf ? "pdf" : getPreviewKind(url, title)
   const showingPdf = kind === "pdf"
+  // On phones a PDF scrolls the page itself, since Safari only condenses its toolbar for that.
+  // Decided on opening, so turning the phone doesn't lose the reader's place.
+  const [openedOnPhone, setOpenedOnPhone] = useState(isPhoneWidth)
+  const pageScrolls = showingPdf && openedOnPhone
   // The header names the file as it downloads ("Results - CCS Nationals"), not just its label.
   const headerTitle = downloadName?.trim() || title
 
@@ -411,6 +484,7 @@ export function FilePreviewDialog({
   if (openedUrl !== shownUrl) {
     setShownUrl(openedUrl)
     if (openedUrl !== null) {
+      setOpenedOnPhone(isPhoneWidth())
       setPageNumber(1)
       setNumPages(null)
       setPageWidthAt100Percent(null)
@@ -421,14 +495,19 @@ export function FilePreviewDialog({
     }
   }
 
+  useLayoutEffect(() => {
+    if (!open || !pageScrolls) return
+    return handPageScrollToPreview()
+  }, [open, pageScrolls, url])
+
   useEffect(() => {
-    if (!open) return
+    if (!open || pageScrolls) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
     return () => {
       document.body.style.overflow = previousOverflow
     }
-  }, [open])
+  }, [open, pageScrolls])
 
   // Make the page behind the preview inert while it's open, so find-in-page (Cmd/Ctrl+F) only
   // searches the preview instead of also counting and jumping to matches hidden behind it.
@@ -458,6 +537,7 @@ export function FilePreviewDialog({
     const container = scrollContainerRef.current
     const content = container?.firstElementChild
     if (!container || !content) return
+    const { scroller } = getScrollView(container)
     const next = !fullScreen
     const wasDocked = !headerOverlaid
     clearTimeout(headerDockTimeoutRef.current)
@@ -468,9 +548,9 @@ export function FilePreviewDialog({
       setFullScreen(next)
       setHeaderOverlaid(true)
     })
-    if (wasDocked) container.scrollTop -= HEADER_HEIGHT
+    if (wasDocked) scroller.scrollTop -= HEADER_HEIGHT
     const from = topBefore - content.getBoundingClientRect().top
-    const to = next || container.scrollTop > 0 ? 0 : HEADER_HEIGHT
+    const to = next || scroller.scrollTop > 0 ? 0 : HEADER_HEIGHT
     const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FULL_SCREEN_MS
     const slide = content.animate(
       [{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
@@ -481,7 +561,7 @@ export function FilePreviewDialog({
     // Back in place, the header takes up its room again, with nothing moving on screen.
     headerDockTimeoutRef.current = setTimeout(() => {
       flushSync(() => setHeaderOverlaid(false))
-      if (to === 0) container.scrollTop += HEADER_HEIGHT
+      if (to === 0) scroller.scrollTop += HEADER_HEIGHT
       slide.cancel()
     }, duration)
   }
@@ -541,7 +621,7 @@ export function FilePreviewDialog({
     }
     const onScroll = () => {
       if (pageNavigationRef.current) {
-        onPageNavigationScroll(container.scrollTop)
+        onPageNavigationScroll(getScrollView(container).scroller.scrollTop)
         return
       }
       if (!frame) frame = requestAnimationFrame(updateCurrentPage)
@@ -550,12 +630,13 @@ export function FilePreviewDialog({
     // navigation, so the counter should follow them again right away.
     const onUserScrollIntent = () => cancelPageNavigation()
 
-    container.addEventListener("scroll", onScroll, { passive: true })
+    // Captured at the window, to hear whichever of the page and the container scrolls.
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true })
     container.addEventListener("wheel", onUserScrollIntent, { passive: true })
     container.addEventListener("touchstart", onUserScrollIntent, { passive: true })
     container.addEventListener("pointerdown", onUserScrollIntent)
     return () => {
-      container.removeEventListener("scroll", onScroll)
+      window.removeEventListener("scroll", onScroll, true)
       container.removeEventListener("wheel", onUserScrollIntent)
       container.removeEventListener("touchstart", onUserScrollIntent)
       container.removeEventListener("pointerdown", onUserScrollIntent)
@@ -789,12 +870,13 @@ export function FilePreviewDialog({
     if (!container || !pageElement) return
 
     const targetScrollTop = getPageScrollTop(pageElement, container)
-    if (Math.abs(container.scrollTop - targetScrollTop) <= 1) {
+    const { scroller } = getScrollView(container)
+    if (Math.abs(scroller.scrollTop - targetScrollTop) <= 1) {
       endPageNavigation(false)
       return
     }
     startPageNavigation(targetScrollTop)
-    container.scrollTo({ top: targetScrollTop, behavior: "smooth" })
+    scroller.scrollTo({ top: targetScrollTop, behavior: "smooth" })
   }
 
   const fetchPdfBlob = async () => {
@@ -866,7 +948,9 @@ export function FilePreviewDialog({
   return createPortal(
     <div
       ref={dialogRef}
-      className="fixed inset-0 z-[60] flex flex-col bg-background/80 text-foreground"
+      className={`z-[60] flex flex-col bg-background/80 text-foreground ${
+        pageScrolls ? "absolute inset-x-0 top-0 min-h-dvh" : "fixed inset-0"
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={`${headerTitle} preview`}
@@ -874,7 +958,11 @@ export function FilePreviewDialog({
       <header
         inert={fullScreen}
         className={`flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-3 transition-transform duration-250 ease-in-out motion-reduce:transition-none sm:px-4 ${
-          headerOverlaid ? "absolute inset-x-0 top-0 z-10" : ""
+          headerOverlaid
+            ? `${pageScrolls ? "fixed" : "absolute"} inset-x-0 top-0 z-10`
+            : pageScrolls
+              ? "sticky top-0 z-10"
+              : ""
         } ${fullScreen ? "-translate-y-full" : ""}`}
       >
         <IconButton label="Close preview" hoverLabel="Close (Esc)" onClick={onClose}>
@@ -947,6 +1035,7 @@ export function FilePreviewDialog({
 
       <main
         ref={scrollContainerRef}
+        data-page-scroll-inset={pageScrolls ? (headerOverlaid ? 0 : HEADER_HEIGHT) : undefined}
         onClick={(event) => {
           // A click on the backdrop closes the preview; a tap there toggles full screen instead
           // (below), so ignore the click a touch sends after it.
@@ -976,9 +1065,9 @@ export function FilePreviewDialog({
         onTouchCancel={() => {
           tapRef.current = null
         }}
-        className={`flex min-h-0 flex-1 items-start justify-center-safe overflow-auto bg-transparent p-4 sm:p-8 ${
-          showingPdf ? "touch-pan-x touch-pan-y [scrollbar-gutter:stable]" : ""
-        }`}
+        className={`flex items-start justify-center-safe bg-transparent p-4 sm:p-8 ${
+          pageScrolls ? "shrink-0 grow overflow-x-auto overflow-y-hidden" : "min-h-0 flex-1 overflow-auto"
+        } ${showingPdf ? "touch-pan-x touch-pan-y" : ""} ${showingPdf && !pageScrolls ? "[scrollbar-gutter:stable]" : ""}`}
       >
         {showingPdf ? (
           pdfFailed ? (
@@ -1002,6 +1091,7 @@ export function FilePreviewDialog({
               numPages={numPages}
               pageRefs={pageRefs}
               scrollContainerRef={scrollContainerRef}
+              pageScrolls={pageScrolls}
               onLoadSuccess={({ numPages: loadedPageCount, pageWidthAt100Percent: loadedPageWidth }) => {
                 setNumPages(loadedPageCount)
                 setPageWidthAt100Percent(loadedPageWidth)

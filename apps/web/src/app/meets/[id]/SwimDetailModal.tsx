@@ -1001,10 +1001,15 @@ export default function SwimDetailModal({
                 ))}
               </div>
             ) : (
-              <div className="mt-3.5 grid grid-cols-[auto_minmax(0,1fr)_auto] rounded-lg border border-border sm:grid-cols-[repeat(3,minmax(max-content,1fr))]">
-                {/* Phones: Seed and Lane take just their content's width and Heat the rest, its start
-                    time shrinking to fit (ShrinkToFit), so "3 of 3 05:24 PM" never pushes Lane out of the
-                    box. From sm, three equal columns as before. */}
+              <div
+                className={`mt-3.5 grid rounded-lg border border-border sm:grid-cols-[repeat(3,minmax(max-content,1fr))] ${
+                  last.startTime || heatLane.editing === "heat" ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-3"
+                }`}
+              >
+                {/* Three equal columns, except on phones when Heat has a start time (or its inputs are
+                    open): then Seed and Lane take just their content's width and Heat the rest, its
+                    start time shrinking to fit (ShrinkToFit), so "3 of 3 05:24 PM" never pushes Lane
+                    out of the box. */}
                 <div className="border-r border-border px-3 py-2">
                   <div className={cellLabel}>Seed</div>
                   <div className="font-mono text-sm tabular-nums">{seedCell(last)}</div>

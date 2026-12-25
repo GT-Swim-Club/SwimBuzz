@@ -31,6 +31,8 @@ type PdfDocumentViewerProps = {
   numPages: number | null
   pageRefs: MutableRefObject<Array<HTMLDivElement | null>>
   scrollContainerRef: RefObject<HTMLElement | null>
+  // The page scrolls the document rather than the container, so nearness is to the window.
+  pageScrolls: boolean
   // `pageWidthAt100Percent` is the first page's width at 100% zoom, in CSS pixels, so the viewer can
   // fit it to the window.
   onLoadSuccess: (document: { numPages: number; pageWidthAt100Percent: number }) => void
@@ -182,6 +184,7 @@ export default function PdfDocumentViewer({
   numPages,
   pageRefs,
   scrollContainerRef,
+  pageScrolls,
   onLoadSuccess,
   onLoadError,
   onRenderError,
@@ -205,13 +208,13 @@ export default function PdfDocumentViewer({
           return next
         })
       },
-      { root, rootMargin: RENDER_MARGIN }
+      { root: pageScrolls ? null : root, rootMargin: RENDER_MARGIN }
     )
     pageRefs.current.slice(0, numPages).forEach((pageElement) => {
       if (pageElement) observer.observe(pageElement)
     })
     return () => observer.disconnect()
-  }, [fileUrl, numPages, pageRefs, scrollContainerRef])
+  }, [fileUrl, numPages, pageRefs, pageScrolls, scrollContainerRef])
 
   return (
     <Document
