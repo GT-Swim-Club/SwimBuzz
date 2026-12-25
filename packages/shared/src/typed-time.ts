@@ -49,3 +49,11 @@ export function punctuateTypedTime(text: string, before: string): string {
       .replace(/^(\d{1,2}:\d{2})(\d{1,2})$/, "$1.$2")
   )
 }
+
+/** The timer's number pad, by row: a phone's own has no colon. Keys sharing a string share a space. */
+export const TIME_PAD_ROWS = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [":.", "0", "<"]] as const
+
+/** A time box's text after a key on that pad; "<" deletes. */
+export function typeTimeKey(text: string, key: string): string {
+  return punctuateTypedTime(key === "<" ? text.slice(0, -1) : text + key, text)
+}

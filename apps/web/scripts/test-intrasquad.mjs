@@ -18,7 +18,7 @@ const {
   placeRows, projectRelays, RunSession, scoreEvent, seedHeats, shortRests, splitDistances, splitIntervals, suggestBreaks, suggestChanges,
   teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, watchesDisagree,
 } = await import("../../../packages/shared/src/intrasquad/index.ts")
-const { parseTypedTime, punctuateTypedTime } = await import("../../../packages/shared/src/typed-time.ts")
+const { parseTypedTime, punctuateTypedTime, typeTimeKey } = await import("../../../packages/shared/src/typed-time.ts")
 
 // Seeding
 const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1)
@@ -69,7 +69,7 @@ for (const [text, ms] of [["2834", 28340], ["28.34", 28340], ["28.3", 28300], ["
   assert.equal(parseTypedTime(text), ms, text)
 }
 // One key at a time, "<" being backspace.
-const typeTime = (keys) => [...keys].reduce((text, key) => punctuateTypedTime(key === "<" ? text.slice(0, -1) : text + key, text), "")
+const typeTime = (keys) => [...keys].reduce(typeTimeKey, "")
 for (const [keys, shown] of [
   ["28", "28"], ["283", "2.83"], ["2834", "28.34"], ["10234", "1:02.34"], ["1705339", "17:05.33"],
   ["28.", "28."], ["28.3", "28.3"], ["28.34", "28.34"], ["1:02", "1:02"], ["1:02.3", "1:02.3"], ["1:02.34", "1:02.34"], ["17:05.33", "17:05.33"],

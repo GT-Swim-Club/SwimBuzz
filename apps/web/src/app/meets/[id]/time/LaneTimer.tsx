@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { FormError } from "@/components/ui/FormFields"
 import { formatTime } from "@/lib/utils"
-import { formatPoints, intrasquadEventName, parseTypedTime, punctuateTypedTime } from "@swimbuzz/shared"
+import { formatPoints, intrasquadEventName, parseTypedTime, punctuateTypedTime, typeTimeKey } from "@swimbuzz/shared"
 import {
   canTime,
   laneSwims,
@@ -19,6 +19,7 @@ import {
   type TimerSwim,
   type WatchEntry,
 } from "@swimbuzz/shared/intrasquad"
+import { TIME_PAD_SPACE, TimePad, useTouch } from "./TimePad"
 import { cardClass, ConfirmModal, Empty, EventBadge, primaryButtonClass, secondaryButtonClass, TeamPillToneFor } from "../run/ui"
 
 const POLL_MS = 6000
@@ -79,8 +80,21 @@ export default function LaneTimer({ meetId, userId, initial }: { meetId: string;
     }
   }, [session])
 
+  const touch = useTouch()
+  const [padOpen, setPadOpen] = useState(true)
+  // Like a keyboard: gone when the page is tapped, back with the next time box.
+  useEffect(() => {
+    if (!touch) return
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest("[data-time-pad], [data-time-form], [role=dialog], button, a")) setPadOpen(false)
+    }
+    document.addEventListener("pointerdown", onDown)
+    return () => document.removeEventListener("pointerdown", onDown)
+  }, [touch])
+
   function chooseLane(next: number) {
     setLane(next)
+    setPadOpen(true)
     setPicked(null)
     try {
       window.localStorage.setItem(laneKey, String(next))
@@ -90,10 +104,11 @@ export default function LaneTimer({ meetId, userId, initial }: { meetId: string;
   const settings = { teamOne: timing.teams[0], teamTwo: timing.teams[1] }
   const events = new Map(timing.events.map((e) => [e.id, e]))
   const { swims, next, posted } = lane == null ? { swims: [], next: null, posted: new Set<string>() } : laneSwims(timing, lane)
+  const pad = touch && padOpen
   const current = swims.find((s) => swimKey(s) === picked) ?? next
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${pad && current ? TIME_PAD_SPACE : ""}`}>
       <div className="flex items-center gap-5">
         {([1, 2] as const).map((team) => (
           <span key={team} className="flex items-center gap-2 text-lg font-semibold tabular-nums text-foreground">
@@ -135,6 +150,9 @@ export default function LaneTimer({ meetId, userId, initial }: { meetId: string;
               swim={current}
               event={events.get(current.eventId)!}
               settings={settings}
+              touch={touch}
+              pad={pad}
+              onOpenPad={() => setPadOpen(true)}
               onSave={(entry) => {
                 session.save({ eventId: current.eventId, heat: current.heat, lane: current.lane, entry })
                 setPicked(null)
@@ -156,7 +174,10 @@ export default function LaneTimer({ meetId, userId, initial }: { meetId: string;
                       type="button"
                       aria-current={on ? "step" : undefined}
                       disabled={!canTime(swim, posted.has(swim.eventId))}
-                      onClick={() => setPicked(key)}
+                      onClick={() => {
+                        setPicked(key)
+                        setPadOpen(true)
+                      }}
                       className={`flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm transition-colors ${
                         on ? "bg-primary-bg" : "enabled:hover:bg-background-hover"
                       }`}
@@ -189,12 +210,19 @@ function SwimForm({
   swim,
   event,
   settings,
+  touch,
+  pad,
+  onOpenPad,
   onSave,
   onCancel,
 }: {
   swim: TimerSwim
   event: TimerEvent
   settings: { teamOne: string; teamTwo: string }
+  /** Typing on the page's own number pad instead of a keyboard, and whether it's showing. */
+  touch: boolean
+  pad: boolean
+  onOpenPad: () => void
   onSave: (entry: WatchEntry | null) => void
   onCancel: (() => void) | null
 }) {
@@ -205,6 +233,26 @@ function SwimForm({
   /** Asking before a no-show or a disqualification is saved. */
   const [confirming, setConfirming] = useState<"NS" | "DQ" | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  /** The box being typed in: a split's place, or null for the time. */
+  const [box, setBox] = useState<number | null>(null)
+
+  // Keep the buttons above the pad.
+  useEffect(() => {
+    const top = document.querySelector("[data-time-pad]")?.getBoundingClientRect().top
+    const bottom = form.current?.getBoundingClientRect().bottom
+    if (pad && top != null && bottom != null && bottom > top - 8) window.scrollBy({ top: bottom - top + 8, behavior: "smooth" })
+  }, [pad])
+
+  function pressKey(key: string) {
+    setError(null)
+    if (box == null) setTime((before) => typeTimeKey(before, key))
+    else setSplits((prev) => prev.map((s, x) => (x === box ? typeTimeKey(s, key) : s)))
+  }
+  const focused = (place: number | null) => () => {
+    setBox(place)
+    onOpenPad()
+  }
   const ms = parseTypedTime(time)
 
   function save() {
@@ -223,6 +271,8 @@ function SwimForm({
     "rounded-lg border border-border bg-background text-right font-mono tabular-nums text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-foreground-quaternary"
   return (
     <form
+      ref={form}
+      data-time-form
       onSubmit={(e) => {
         e.preventDefault()
         save()
@@ -250,7 +300,8 @@ function SwimForm({
               <input
                 key={mark}
                 type="text"
-                inputMode="decimal"
+                onFocus={focused(i)}
+                inputMode={touch ? "none" : "decimal"}
                 autoComplete="off"
                 aria-label={`Split at ${mark}`}
                 placeholder={String(mark)}
@@ -267,8 +318,9 @@ function SwimForm({
         <div>
           <input
             ref={input}
+            onFocus={focused(null)}
             type="text"
-            inputMode="decimal"
+            inputMode={touch ? "none" : "decimal"}
             autoComplete="off"
             autoFocus
             enterKeyHint="done"
@@ -311,6 +363,7 @@ function SwimForm({
           </button>
         </div>
       </div>
+      {pad && !confirming ? <TimePad onKey={pressKey} /> : null}
       {confirming ? (
         <ConfirmModal
           title={confirming === "NS" ? `${swim.name} didn't swim?` : `Disqualify ${swim.name}?`}

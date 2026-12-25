@@ -5,7 +5,7 @@ import { useLocalSearchParams } from "expo-router"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError } from "@swimbuzz/api"
-import { formatTime, intrasquadEventName, parseTypedTime, punctuateTypedTime } from "@swimbuzz/shared"
+import { formatTime, intrasquadEventName, parseTypedTime, punctuateTypedTime, typeTimeKey } from "@swimbuzz/shared"
 import {
   canTime,
   laneSwims,
@@ -25,6 +25,7 @@ import { Button, ErrorBlock, Screen, usePalette } from "@swimbuzz/ui"
 import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../../src/components/CollapsingTabHeader"
 import { Icon } from "../../../../src/components/Icon"
 import { ButtonRow, EventBadge, Score, TeamPillFor } from "../../../../src/components/intrasquad/ui"
+import { TIME_PAD_HEIGHT, TimePad } from "../../../../src/components/intrasquad/TimePad"
 import { PageSkeleton } from "../../../../src/components/ListSkeletons"
 import { PageTitle } from "../../../../src/components/PageHeader"
 import { EmptyPanel, Panel, PanelRow } from "../../../../src/components/Panel"
@@ -42,6 +43,8 @@ export default function TimeLaneScreen() {
   const { user } = useAuth()
   const collapse = useCollapsingHeader({ largeTitle: true })
   const tabBarPad = useTabBarScrollPadding()
+  /** Types in the focused time box; null when none is. */
+  const [typeKey, setTypeKey] = useState<TypeKey | null>(null)
   const { data, isPending, error } = useQuery({
     queryKey: ["meet-timing", id] as const,
     queryFn: () => api.getIntrasquadTiming(id as string),
@@ -65,19 +68,23 @@ export default function TimeLaneScreen() {
     <Screen style={{ paddingTop: 0 }}>
       <AnimatedScrollView
         {...collapse.scrollProps}
-        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={{ gap: spacing.md, paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+        // Scrolling away puts the pad down, as it would a keyboard.
+        onScrollBeginDrag={() => TextInput.State.currentlyFocusedInput()?.blur()}
+        contentContainerStyle={{ gap: spacing.md, paddingBottom: tabBarPad + (typeKey ? TIME_PAD_HEIGHT : 0), paddingTop: collapse.paddingTop }}
       >
         <PageTitle>Time a Lane</PageTitle>
         {error ? <ErrorBlock message={error.message} /> : null}
-        {data && user ? <LaneTimer meetId={id as string} userId={user.id} initial={data} /> : null}
+        {data && user ? <LaneTimer meetId={id as string} userId={user.id} initial={data} onType={setTypeKey} /> : null}
       </AnimatedScrollView>
+      {typeKey ? <TimePad onKey={typeKey.press} /> : null}
       {header}
     </Screen>
   )
 }
+
+/** Sends the pad's keys to a time box. */
+type TypeKey = { press: (key: string) => void }
 
 function openSession(meetId: string, userId: string, initial: IntrasquadTiming) {
   const key = `swimbuzz.timerSaves:${meetId}:${userId}`
@@ -99,7 +106,17 @@ function openSession(meetId: string, userId: string, initial: IntrasquadTiming) 
   })
 }
 
-function LaneTimer({ meetId, userId, initial }: { meetId: string; userId: string; initial: IntrasquadTiming }) {
+function LaneTimer({
+  meetId,
+  userId,
+  initial,
+  onType,
+}: {
+  meetId: string
+  userId: string
+  initial: IntrasquadTiming
+  onType: (typeKey: TypeKey | null) => void
+}) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const [session] = useState(() => openSession(meetId, userId, initial))
@@ -161,6 +178,7 @@ function LaneTimer({ meetId, userId, initial }: { meetId: string; userId: string
               swim={current}
               event={events.get(current.eventId)!}
               settings={settings}
+              onType={onType}
               onSave={(entry) => {
                 session.save({ eventId: current.eventId, heat: current.heat, lane: current.lane, entry })
                 setPicked(null)
@@ -216,12 +234,14 @@ function SwimForm({
   swim,
   event,
   settings,
+  onType,
   onSave,
   onCancel,
 }: {
   swim: TimerSwim
   event: TimerEvent
   settings: { teamOne: string; teamTwo: string }
+  onType: (typeKey: TypeKey | null) => void
   onSave: (entry: WatchEntry | null) => void
   onCancel: (() => void) | null
 }) {
@@ -234,6 +254,25 @@ function SwimForm({
   const { time, splits, error } = draft
   const input = useRef<TextInputInstance>(null)
   const ms = parseTypedTime(time)
+  const { key: shownKey } = draft
+  // Each swim starts at its time, even straight after typing a split.
+  useEffect(() => input.current?.focus(), [shownKey])
+  useEffect(() => () => onType(null), [onType])
+
+  /** A box the pad types in, with no keyboard: a split by its place, or null for the time. */
+  const padInput = (place: number | null) => ({
+    showSoftInputOnFocus: false,
+    onBlur: () => onType(null),
+    onFocus: () =>
+      onType({
+        press: (key) =>
+          setDraft((d) =>
+            place == null
+              ? { ...d, time: typeTimeKey(d.time, key), error: null }
+              : { ...d, splits: d.splits.map((s, x) => (x === place ? typeTimeKey(s, key) : s)), error: null }
+          ),
+      }),
+  })
   const fail = (message: string) => setDraft((d) => ({ ...d, error: message }))
 
   function save() {
@@ -289,6 +328,7 @@ function SwimForm({
             {event.splits.map((mark, i) => (
               <TextInput
                 key={mark}
+                {...padInput(i)}
                 accessibilityLabel={`Split at ${mark}`}
                 placeholder={String(mark)}
                 placeholderTextColor={c.textQuaternary}
@@ -306,6 +346,7 @@ function SwimForm({
           <View style={styles.timeRow}>
             <TextInput
               ref={input}
+              {...padInput(null)}
               autoFocus
               accessibilityLabel="Time"
               placeholder="Time"
