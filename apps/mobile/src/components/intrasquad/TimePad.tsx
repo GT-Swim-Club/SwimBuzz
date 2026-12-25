@@ -7,12 +7,12 @@ import { usePalette } from "@swimbuzz/ui"
 import { Icon } from "../Icon"
 
 /** How much of the screen the keys take, above the tab bar. */
-export const TIME_PAD_HEIGHT = 4 * 48 + 3 * 6 + 2 * 6
+export const TIME_PAD_HEIGHT = 40 + 4 * 48 + 3 * 6 + 6
 
 const LABELS: Record<string, string> = { "<": "Delete", ":": "Colon", ".": "Decimal point" }
 
 /** A number pad with a colon, which the phone's own doesn't have, along the bottom of the screen in its place. */
-export function TimePad({ onKey }: { onKey: (key: string) => void }) {
+export function TimePad({ onKey, onDone }: { onKey: (key: string) => void; onDone: () => void }) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const insets = useSafeAreaInsets()
@@ -22,6 +22,14 @@ export function TimePad({ onKey }: { onKey: (key: string) => void }) {
   const paddingBottom = Platform.OS === "ios" ? insets.bottom + 6 : 6
   return (
     <View style={[styles.pad, { paddingBottom }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Done"
+        onPress={onDone}
+        style={({ pressed }) => [styles.done, pressed && styles.pressed]}
+      >
+        <Icon name="check" size={24} color={c.accent} />
+      </Pressable>
       {TIME_PAD_ROWS.map((row) => (
         <View key={row.join("")} style={styles.row}>
           {row.map((shared) => (
@@ -63,10 +71,12 @@ function makeStyles(c: ColorPalette) {
       bottom: 0,
       gap: 6,
       left: 0,
-      padding: 6,
+      paddingHorizontal: 6,
       position: "absolute",
       right: 0,
     },
+    // The gap to the keys is its own, so it's pulled back out.
+    done: { alignItems: "center", alignSelf: "flex-end", borderRadius: 8, height: 40, justifyContent: "center", marginBottom: -6, width: 56 },
     row: { flexDirection: "row", gap: 6 },
     space: { flex: 1, flexDirection: "row", gap: 6 },
     key: {

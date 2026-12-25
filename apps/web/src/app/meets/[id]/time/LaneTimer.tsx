@@ -152,7 +152,7 @@ export default function LaneTimer({ meetId, userId, initial }: { meetId: string;
               settings={settings}
               touch={touch}
               pad={pad}
-              onOpenPad={() => setPadOpen(true)}
+              onPad={setPadOpen}
               onSave={(entry) => {
                 session.save({ eventId: current.eventId, heat: current.heat, lane: current.lane, entry })
                 setPicked(null)
@@ -212,7 +212,7 @@ function SwimForm({
   settings,
   touch,
   pad,
-  onOpenPad,
+  onPad,
   onSave,
   onCancel,
 }: {
@@ -222,7 +222,7 @@ function SwimForm({
   /** Typing on the page's own number pad instead of a keyboard, and whether it's showing. */
   touch: boolean
   pad: boolean
-  onOpenPad: () => void
+  onPad: (open: boolean) => void
   onSave: (entry: WatchEntry | null) => void
   onCancel: (() => void) | null
 }) {
@@ -249,9 +249,20 @@ function SwimForm({
     if (box == null) setTime((before) => typeTimeKey(before, key))
     else setSplits((prev) => prev.map((s, x) => (x === box ? typeTimeKey(s, key) : s)))
   }
+  function clear() {
+    onSave(null)
+    // The same swim can still be the one to time, so the boxes empty with it.
+    setTime("")
+    setSplits(event.splits.map(() => ""))
+    setError(null)
+    // Ready to type again, with the pad open even if the box was already focused.
+    input.current?.focus()
+    setBox(null)
+    onPad(true)
+  }
   const focused = (place: number | null) => () => {
     setBox(place)
-    onOpenPad()
+    onPad(true)
   }
   const ms = parseTypedTime(time)
 
@@ -344,7 +355,7 @@ function SwimForm({
           ) : null}
           {mine ? (
             event.posted ? null : (
-              <button type="button" onClick={() => onSave(null)} className={`${secondaryButtonClass} h-12 flex-1 whitespace-nowrap !px-2`}>
+              <button type="button" onClick={clear} className={`${secondaryButtonClass} h-12 flex-1 whitespace-nowrap !px-2`}>
                 Clear
               </button>
             )
@@ -363,7 +374,16 @@ function SwimForm({
           </button>
         </div>
       </div>
-      {pad && !confirming ? <TimePad onKey={pressKey} /> : null}
+      {pad && !confirming ? (
+        <TimePad
+          onKey={pressKey}
+          onDone={() => {
+            // Out of the box too, so tapping it again brings the pad back.
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+            onPad(false)
+          }}
+        />
+      ) : null}
       {confirming ? (
         <ConfirmModal
           title={confirming === "NS" ? `${swim.name} didn't swim?` : `Disqualify ${swim.name}?`}

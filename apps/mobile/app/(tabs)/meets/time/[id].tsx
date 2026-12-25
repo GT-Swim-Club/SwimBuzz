@@ -70,18 +70,21 @@ export default function TimeLaneScreen() {
         {...collapse.scrollProps}
         keyboardShouldPersistTaps="handled"
         // Scrolling away puts the pad down, as it would a keyboard.
-        onScrollBeginDrag={() => TextInput.State.currentlyFocusedInput()?.blur()}
+        onScrollBeginDrag={closePad}
         contentContainerStyle={{ gap: spacing.md, paddingBottom: tabBarPad + (typeKey ? TIME_PAD_HEIGHT : 0), paddingTop: collapse.paddingTop }}
       >
         <PageTitle>Time a Lane</PageTitle>
         {error ? <ErrorBlock message={error.message} /> : null}
         {data && user ? <LaneTimer meetId={id as string} userId={user.id} initial={data} onType={setTypeKey} /> : null}
       </AnimatedScrollView>
-      {typeKey ? <TimePad onKey={typeKey.press} /> : null}
+      {typeKey ? <TimePad onKey={typeKey.press} onDone={closePad} /> : null}
       {header}
     </Screen>
   )
 }
+
+/** The pad shows while a time box is focused. */
+const closePad = () => TextInput.State.currentlyFocusedInput()?.blur()
 
 /** Sends the pad's keys to a time box. */
 type TypeKey = { press: (key: string) => void }
@@ -287,6 +290,13 @@ function SwimForm({
     onSave({ ms, splitMs: splitMs as number[] })
   }
 
+  function clear() {
+    onSave(null)
+    // The same swim can still be the one to time, so the boxes empty with it.
+    setDraft((d) => ({ ...d, time: "", splits: d.splits.map(() => ""), error: null }))
+    input.current?.focus()
+  }
+
   function noShow() {
     Alert.alert(`${swim.name} didn't swim?`, undefined, [
       { text: "Cancel", style: "cancel" },
@@ -365,7 +375,7 @@ function SwimForm({
           {onCancel ? <Button label="Cancel" variant="secondary" onPress={onCancel} style={styles.button} /> : null}
           {swim.mine ? (
             event.posted ? null : (
-              <Button label="Clear" variant="secondary" onPress={() => onSave(null)} style={styles.button} />
+              <Button label="Clear" variant="secondary" onPress={clear} style={styles.button} />
             )
           ) : (
             <Button label="No Show" variant="secondary" onPress={noShow} style={styles.button} />
