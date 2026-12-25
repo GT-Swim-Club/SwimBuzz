@@ -15,7 +15,7 @@ import { useTabBarScrollPadding } from "../../../../src/lib/tab-bar"
 
 export default function MeetSignupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const collapse = useCollapsingHeader()
+  const collapse = useCollapsingHeader({ largeTitle: true })
   const tabBarPad = useTabBarScrollPadding()
   const { data, isPending, error } = useQuery({
     queryKey: ["meet-signup", id] as const,
@@ -152,14 +152,14 @@ function SignupForm({ meetId, signup }: { meetId: string; signup: IntrasquadSign
                                 <Text style={styles.usePb}>Use PB</Text>
                               </Pressable>
                             ) : null}
-                            <TextField
+                            <View style={styles.inputWrap}><TextField
                               accessibilityLabel={`${event.event} time`}
                               placeholder="Time"
                               keyboardType="numbers-and-punctuation"
                               value={picked[event.id]}
                               onChangeText={(value) => setPicked((prev) => ({ ...prev, [event.id]: value }))}
                               style={styles.input}
-                            />
+                            /></View>
                           </View>
                         ) : (
                           <Text style={styles.fixed}>{picked[event.id]}</Text>
@@ -212,6 +212,8 @@ function makeStyles(c: ColorPalette) {
     time: { alignItems: "center", flexDirection: "row", gap: spacing.sm },
     usePb: { color: c.accent, fontSize: 13, fontWeight: "600" },
     input: { minWidth: 92, textAlign: "right" },
+    // TextField leaves room below for a form, which sets it too high in a row.
+    inputWrap: { marginBottom: -spacing.sm },
     fixed: { color: c.textSecondary, fontSize: 15, fontVariant: ["tabular-nums"] },
     actions: { gap: spacing.sm },
   })

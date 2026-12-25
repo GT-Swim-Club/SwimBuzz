@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from "react-native"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { QueryClient, focusManager } from "@tanstack/react-query"
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister"
+import { defaultShouldDehydrateQuery } from "@tanstack/react-query"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 
 const PERSIST_KEY = "swimbuzz.query-cache"
@@ -49,7 +50,12 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, maxAge: 24 * 60 * 60_000 }}
+      persistOptions={{
+        persister,
+        maxAge: 24 * 60 * 60_000,
+        // A meet being run is only right live: `meta: { persist: false }` keeps it off the device.
+        dehydrateOptions: { shouldDehydrateQuery: (query) => query.meta?.persist !== false && defaultShouldDehydrateQuery(query) },
+      }}
     >
       {children}
     </PersistQueryClientProvider>

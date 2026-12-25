@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ActivityIndicator, Modal, Text, View } from "react-native"
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
+import * as Sharing from "expo-sharing"
 import { WebView } from "react-native-webview"
 import { spacing } from "@swimbuzz/tokens"
 import { usePalette } from "@swimbuzz/ui"
@@ -16,6 +17,8 @@ type FilePreviewModalProps = {
 export function FilePreviewModal({ open, title, url, onClose }: FilePreviewModalProps) {
   const palette = usePalette()
   const [loading, setLoading] = useState(true)
+  // A file made for this device, which can be printed or sent on from here.
+  const local = url.startsWith("file:")
 
   useEffect(() => {
     if (open) setLoading(true)
@@ -39,11 +42,20 @@ export function FilePreviewModal({ open, title, url, onClose }: FilePreviewModal
             <Text numberOfLines={1} style={{ color: palette.text, flex: 1, fontSize: 17, fontWeight: "600" }}>
               {title}
             </Text>
+            {local ? (
+              <ToolbarButton
+                icon="share"
+                label="Share"
+                variant="header"
+                onPress={() => void Sharing.shareAsync(url, { mimeType: "application/pdf", UTI: "com.adobe.pdf" }).catch(() => {})}
+              />
+            ) : null}
             <ToolbarButton icon="x" label="Close file preview" variant="header" onPress={onClose} />
           </View>
           <View style={{ flex: 1 }}>
             <WebView
               source={{ uri: url }}
+              {...(local ? { originWhitelist: ["*"], allowFileAccess: true } : {})}
               onLoadEnd={() => setLoading(false)}
               onError={() => setLoading(false)}
               setSupportMultipleWindows={false}

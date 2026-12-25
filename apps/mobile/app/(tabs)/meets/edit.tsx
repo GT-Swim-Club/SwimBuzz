@@ -15,9 +15,9 @@ export default function EditMeetScreen() {
     queryFn: () => api.getMeet(id),
     enabled: Boolean(id),
   })
-  // The list already has every field the form needs, so it can open filled in.
-  const meet: MeetSummary | undefined =
-    data ?? queryClient.getQueryData<MeetSummary[]>(["meets"])?.find((item) => item.id === id)
+  // The list already has every field the form needs, so it can open filled in; not an intrasquad's setup, though.
+  const listed = queryClient.getQueryData<MeetSummary[]>(["meets"])?.find((item) => item.id === id)
+  const meet: MeetSummary | undefined = data ?? (listed?.unofficial ? undefined : listed)
 
   if (meet) return <MeetForm key={meet.id} meet={meet} />
   return (

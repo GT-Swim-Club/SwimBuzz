@@ -3,7 +3,7 @@ import { Body, Muted, usePalette, useToast } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
 import { Icon } from "./Icon"
 
-const INTRASQUAD_INFO = "Take sign-ups here and run the meet on the website. Times are unofficial (*), and only 25s count toward records."
+const INTRASQUAD_INFO = "Take sign-ups and run the meet here. Times are unofficial (*), and only 25s count toward records."
 
 /**
  * Staff switch for a meet setting; by default the one making a meet an intrasquad. `info` puts an

@@ -1,17 +1,21 @@
-import { useState } from "react"
-import { Alert } from "react-native"
+import { useMemo, useState } from "react"
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native"
 import { useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Button, Screen, ScrollView } from "@swimbuzz/ui"
-import { spacing } from "@swimbuzz/tokens"
+import { Button, Screen, ScrollView, usePalette } from "@swimbuzz/ui"
+import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
 import type { UpdateMeetBody } from "@swimbuzz/api"
 import {
+  DEFAULT_INTRASQUAD_SETTINGS,
   defaultSeason,
   formatSeasonLabel,
   getViewerTimeZone,
+  INTRASQUAD_LANE_CHOICES,
   latestSeason,
   seasonFromDate,
   utcToZonedParts,
+  zonedDayKey,
+  type IntrasquadSettings,
   type MeetSummary,
 } from "@swimbuzz/shared"
 import { DateSelector, TimeSelector, TimeZoneSelector } from "../DateTimeSelector"
@@ -38,6 +42,14 @@ function scheduleOf(meet: MeetSummary) {
   }
 }
 
+/** An intrasquad's setup as the meet comes with it; null for one that isn't run in the app. */
+function setupOf(meet: MeetSummary | undefined): IntrasquadSettings | null {
+  const row = (meet as { intrasquad?: IntrasquadSettings | null } | undefined)?.intrasquad
+  if (!row) return null
+  const { lanes, watches, splits, phoneTiming, teamOne, teamTwo } = row
+  return { lanes, watches, splits, phoneTiming, teamOne, teamTwo }
+}
+
 /** New meet, or with `meet`, editing its details (only what changed is saved). */
 export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
   // As it was when the form opened, so a refetch while typing never counts as a change to save.
@@ -56,6 +68,7 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
   const [course, setCourse] = useState<Course>((meet?.course as Course | undefined) ?? "SCY")
   const [seasonChoice, setSeasonChoice] = useState<string | null>(meet?.season ?? null)
   const [unofficial, setUnofficial] = useState(meet?.unofficial === true)
+  const [setup, setSetup] = useState<IntrasquadSettings | null>(() => setupOf(meet))
   const [saving, setSaving] = useState(false)
 
   const { data: listed = [] } = useQuery({ queryKey: ["seasons"], queryFn: () => api.listSeasons() })
@@ -68,6 +81,8 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
   const courses: Course[] = meet?.course === "SCM" ? ["SCY", "LCM", "SCM"] : ["SCY", "LCM"]
   // An end on the start's own day is just a one-day meet.
   const lastDay = endDate && endDate !== startDate ? endDate : ""
+  /** Over already: there's nothing to set up. */
+  const over = Boolean(lastDay || startDate) && (lastDay || startDate) < zonedDayKey(new Date(), timeZone)
 
   /** Only what changed; the dates, time and zone go together, as they make up the start and end. */
   function changes(from: MeetSummary): UpdateMeetBody {
@@ -85,6 +100,7 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
     if (course !== from.course) body.course = course
     if (season !== from.season) body.season = season
     if (unofficial !== (from.unofficial === true)) body.unofficial = unofficial
+    if (unofficial && setup && JSON.stringify(setup) !== JSON.stringify(setupOf(from))) body.intrasquad = setup
     return body
   }
   const changed = !meet || Object.keys(changes(meet)).length > 0
@@ -115,6 +131,7 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
         timeZone,
         course,
         unofficial,
+        ...(unofficial && setup ? { intrasquad: setup } : null),
         season,
         ...(startTime ? { startTime } : null),
         ...(lastDay ? { endDate: lastDay } : null),
@@ -217,14 +234,122 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
             ]}
           />
         </FormGroup>
-        <IntrasquadSwitch compact value={unofficial} onChange={setUnofficial} />
+        <IntrasquadSwitch
+          compact
+          value={unofficial}
+          onChange={(on) => {
+            setUnofficial(on)
+            setSetup(on && !over ? (setupOf(meet) ?? DEFAULT_INTRASQUAD_SETTINGS) : null)
+          }}
+        />
+        {unofficial && setup ? <IntrasquadSetup settings={setup} onChange={setSetup} /> : null}
         <Button
           label={meet ? "Save changes" : "Create meet"}
           loading={saving}
-          disabled={!name.trim() || !startDate || !changed}
+          disabled={!name.trim() || !startDate || !changed || (unofficial && setup != null && !(setup.teamOne.trim() && setup.teamTwo.trim()))}
           onPress={() => void (meet ? onSave(meet) : onCreate())}
         />
       </ScrollView>
     </Screen>
   )
+}
+
+const TIMING = [
+  { value: "phones", label: "Timers type on their phones" },
+  { value: "sheets", label: "Printed timer sheets" },
+] as const
+
+/** An intrasquad's teams, lanes and timing. */
+function IntrasquadSetup({ settings, onChange }: { settings: IntrasquadSettings; onChange: (settings: IntrasquadSettings) => void }) {
+  const c = usePalette()
+  const styles = useMemo(() => makeStyles(c), [c])
+  const { lanes, watches, splits, phoneTiming } = settings
+  const update = (change: Partial<IntrasquadSettings>) => onChange({ ...settings, ...change })
+  return (
+    <FormGroup flush>
+      <FormInputRow
+        first
+        label="Team 1 (Odd Lanes)"
+        value={settings.teamOne}
+        onChangeText={(teamOne) => update({ teamOne })}
+        maxLength={24}
+        autoCapitalize="words"
+      />
+      <FormInputRow
+        label="Team 2 (Even Lanes)"
+        value={settings.teamTwo}
+        onChangeText={(teamTwo) => update({ teamTwo })}
+        maxLength={24}
+        autoCapitalize="words"
+      />
+      <View style={styles.lanes}>
+        <Text style={styles.label}>Lanes</Text>
+        <View style={styles.laneButtons}>
+          {INTRASQUAD_LANE_CHOICES.map((lane) => {
+            const on = lanes.includes(lane)
+            return (
+              <Pressable
+                key={lane}
+                accessibilityRole="button"
+                accessibilityLabel={`Lane ${lane}`}
+                accessibilityState={{ selected: on }}
+                // Two teams need a lane each.
+                disabled={on && lanes.length <= 2}
+                onPress={() => update({ lanes: on ? lanes.filter((l) => l !== lane) : [...lanes, lane].sort((a, b) => a - b) })}
+                style={[styles.lane, on && styles.laneOn]}
+              >
+                <Text style={[styles.laneText, on && { color: c.accent }]}>{lane}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+      <FormRow
+        label="Watches per Lane"
+        value={String(watches)}
+        menu={[choiceSection(["1", "2", "3"].map((n) => ({ value: n, label: n })), String(watches), (n) => update({ watches: Number(n) }))]}
+      />
+      <FormRow
+        label="Timing"
+        value={TIMING[phoneTiming ? 0 : 1].label}
+        menu={[choiceSection(TIMING, phoneTiming ? "phones" : "sheets", (value) => update({ phoneTiming: value === "phones" }))]}
+      />
+      <FormRow label="Take Splits">
+        <Switch
+          accessibilityLabel="Take Splits"
+          value={splits}
+          onValueChange={(on) => update({ splits: on })}
+          trackColor={{ false: c.switchTrack, true: c.primary }}
+          thumbColor={c.switchThumb}
+        />
+      </FormRow>
+    </FormGroup>
+  )
+}
+
+function makeStyles(c: ColorPalette) {
+  return StyleSheet.create({
+    lanes: {
+      borderTopColor: c.borderSecondary,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      gap: spacing.xs,
+      // Lines up with the rows' labels.
+      marginLeft: spacing.sm + 26 + spacing.xs,
+      paddingRight: spacing.sm,
+      paddingVertical: 10,
+    },
+    label: { color: c.text, fontSize: 16 },
+    laneButtons: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+    lane: {
+      alignItems: "center",
+      borderColor: c.border,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      height: 40,
+      justifyContent: "center",
+      width: 42,
+    },
+    laneOn: { backgroundColor: c.primaryBg, borderColor: c.primary },
+    laneText: { color: c.textTertiary, fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "600" },
+  })
 }

@@ -1,7 +1,7 @@
 import type { ScrollViewInstance } from "react-native"
-import { useCallback, useRef, useState } from "react"
-import { Linking, Alert, Dimensions, RefreshControl, StyleSheet, Text, View } from "react-native"
-import { useLocalSearchParams, useRouter } from "expo-router"
+import { useCallback, useMemo, useRef, useState } from "react"
+import { ActivityIndicator, Linking, Alert, Dimensions, RefreshControl, StyleSheet, Text, View } from "react-native"
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import {
   coerceMeetHighlights,
@@ -27,6 +27,8 @@ import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
 import { htmlPreview } from "../../../src/lib/html-preview"
 import { FormattedText } from "../../../src/components/FormattedText"
+import { INTRASQUAD_SHEETS, type IntrasquadSheet } from "../../../src/lib/intrasquad-pdf"
+import { useIntrasquadSheet } from "../../../src/lib/use-intrasquad-sheet"
 import { useMeetActions } from "../../../src/lib/item-actions"
 import { TextToggle } from "../../../src/components/TextToggle"
 import { HeaderMenu } from "../../../src/components/HeaderMenu"
@@ -178,6 +180,20 @@ function travelIconName(label: string): IconName {
   return "fileText"
 }
 
+/** The roster summary's rows. An intrasquad's times are all marked "*22.31" (they're display-only here). */
+function rosterEntriesOf(meet: Record<string, unknown> | undefined): Array<Record<string, unknown>> {
+  const entries = asRecord(meet?.rosterSummary)?.entries
+  if (!Array.isArray(entries)) return []
+  if (meet?.unofficial !== true) return entries
+  const markTime = (value: unknown) => (typeof value === "string" && /\d/.test(value) ? `*${value}` : value)
+  return entries.map((entry) => ({
+    ...entry,
+    resultTime: markTime(entry.resultTime),
+    prelimTime: markTime(entry.prelimTime),
+    finalTime: markTime(entry.finalTime),
+  }))
+}
+
 /** Roughly the floating header's height: where the page rests before it's first scrolled. */
 const HEADER_ESTIMATE = 100
 
@@ -227,6 +243,8 @@ export default function MeetDetailScreen() {
   /** The travel note being read. */
   const [travelNote, setTravelNote] = useState<{ label: string; html: string } | null>(null)
 
+  const focused = useIsFocused()
+  const sheet = useIntrasquadSheet(id ?? "")
   const meetActions = useMeetActions()
   const {
     data: meet,
@@ -237,7 +255,12 @@ export default function MeetDetailScreen() {
     queryKey: ["meet", id] as const,
     queryFn: () => api.getMeet(id as string),
     enabled: Boolean(id),
+    // Results come in while timers type.
+    refetchInterval: (query) => (focused && query.state.data?.timing === true ? 12_000 : false),
   })
+  // Kept while the meet is the same: the summary sets the jump rail whenever its rows change.
+  const rosterEntries = useMemo(() => rosterEntriesOf(meet), [meet])
+  const athleteTeams = useMemo(() => asStringRecord(meet?.athleteTeams), [meet])
   const load = useCallback(() => refetch(), [refetch])
   const pull = usePullRefresh(load)
   const pageHeader = <CollapsingTabHeader title={meet?.name ?? ""} header={collapse.header} back={{ fallbackHref: "/meets" }} />
@@ -274,20 +297,6 @@ export default function MeetDetailScreen() {
   const photos = photoLinksFromMeet(meet)
   const highlights = coerceMeetHighlights(meet.highlights)
   const details = meetHeaderDetails({ location, school, startsAt, endsAt, timeZone, unofficial })
-  const rosterSummary = asRecord(meet.rosterSummary)
-  const rawRosterEntries: Array<Record<string, unknown>> = Array.isArray(rosterSummary?.entries)
-    ? rosterSummary.entries
-    : []
-  // An unofficial meet's times are all marked "*22.31" (the times are display-only here).
-  const markTime = (value: unknown) => (typeof value === "string" && /\d/.test(value) ? `*${value}` : value)
-  const rosterEntries = unofficial
-    ? rawRosterEntries.map((entry) => ({
-        ...entry,
-        resultTime: markTime(entry.resultTime),
-        prelimTime: markTime(entry.prelimTime),
-        finalTime: markTime(entry.finalTime),
-      }))
-    : rawRosterEntries
   const eventOrder = isEventOrder(meet.eventOrder) && meet.eventOrder.sessions.length > 0 ? meet.eventOrder : null
   const relayCount = Array.isArray(meet.relayLineups) ? meet.relayLineups.length : 0
 
@@ -352,7 +361,7 @@ export default function MeetDetailScreen() {
               items: [
                 {
                   label: "Intrasquad",
-                  hint: "Take sign-ups and run the meet on the website",
+                  hint: "Take sign-ups and run the meet here",
                   selected: unofficial,
                   disabled: savingSetting,
                   onPress: () => void saveSetting({ unofficial: !unofficial }),
@@ -398,17 +407,15 @@ export default function MeetDetailScreen() {
   })
   // The web's Competition card, row for row.
   const signup = asRecord(meet?.signup)
+  const row = (label: string, icon: IconName, onPress: () => void) => ({ label, icon, count: null as number | null, onPress })
+  // And its Intrasquad card.
+  const intrasquadRows = [
+    ...(signup ? [row(signup.signedUp ? "Your Sign-Up" : "Sign Up", "entries", () => router.push(`/meets/signup/${id}`))] : []),
+    ...(meet.timing === true ? [row("Time a Lane", "stopwatch", () => router.push(`/meets/time/${id}`))] : []),
+    ...(isStaff && meet.intrasquad ? [row("Run Meet", "waves", () => router.push(`/meets/run/${meet.id}`))] : []),
+  ]
+  const sheets = (Array.isArray(meet.intrasquadSheets) ? meet.intrasquadSheets : []) as IntrasquadSheet[]
   const competitionRows = [
-    ...(signup
-      ? [
-          {
-            label: signup.signedUp ? "Your Sign-Up" : "Sign Up",
-            icon: "entries" as IconName,
-            count: null as number | null,
-            onPress: () => router.push(`/meets/signup/${id}`),
-          },
-        ]
-      : []),
     ...competition.beforeOrder.map(linkRow),
     ...(eventOrder
       ? [
@@ -420,6 +427,10 @@ export default function MeetDetailScreen() {
           },
         ]
       : []),
+    ...sheets.map((kind) => ({
+      ...row(INTRASQUAD_SHEETS[kind], resourceIconName(INTRASQUAD_SHEETS[kind]), () => sheet.open(kind)),
+      busy: sheet.opening === kind,
+    })),
     ...competition.afterOrder.map(linkRow),
     ...(relayCount > 0
       ? [
@@ -433,7 +444,7 @@ export default function MeetDetailScreen() {
       : []),
   ]
   const hasInfo =
-    competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0
+    intrasquadRows.length > 0 || competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0
   const view = viewChoice ?? (highlights || !hasInfo ? "team" : "info")
 
   const rowIcon = (icon: IconName) => <Icon name={icon} size={19} color={c.textSecondary} />
@@ -503,24 +514,35 @@ export default function MeetDetailScreen() {
 
           {view === "info" ? (
             <View style={styles.view}>
-              {competitionRows.length > 0 ? (
-                <View>
-                  <GroupLabel>Competition</GroupLabel>
-                  <Panel>
-                    {competitionRows.map((row, index) => (
-                      <PanelRow
-                        key={`${row.label}-${index}`}
-                        first={index === 0}
-                        left={rowIcon(row.icon)}
-                        title={row.label}
-                        right={row.count != null ? <Text style={metaStyle}>{row.count}</Text> : undefined}
-                        chevron
-                        onPress={row.onPress}
-                      />
-                    ))}
-                  </Panel>
-                </View>
-              ) : null}
+              {[
+                { label: "Intrasquad", rows: intrasquadRows },
+                { label: "Competition", rows: competitionRows },
+              ].map(({ label, rows }) =>
+                rows.length > 0 ? (
+                  <View key={label}>
+                    <GroupLabel>{label}</GroupLabel>
+                    <Panel>
+                      {rows.map((row, index) => (
+                        <PanelRow
+                          key={`${row.label}-${index}`}
+                          first={index === 0}
+                          left={rowIcon(row.icon)}
+                          title={row.label}
+                          right={
+                            "busy" in row && row.busy ? (
+                              <ActivityIndicator size="small" color={c.textSecondary} />
+                            ) : row.count != null ? (
+                              <Text style={metaStyle}>{row.count}</Text>
+                            ) : undefined
+                          }
+                          chevron
+                          onPress={row.onPress}
+                        />
+                      ))}
+                    </Panel>
+                  </View>
+                ) : null
+              )}
 
               {travelNotes.length > 0 || travelLinks.length > 0 ? (
                 <View>
@@ -612,7 +634,7 @@ export default function MeetDetailScreen() {
                   onHeatLaneSaved={() => void load()}
                   scrollRef={scrollRef}
                   scrollInset={{ top: collapse.progressViewOffset, rest: collapse.restOffset }}
-                  athleteTeams={asStringRecord(meet.athleteTeams)}
+                  athleteTeams={athleteTeams}
                 />
               </View>
             ) : (
@@ -640,6 +662,7 @@ export default function MeetDetailScreen() {
         url={previewLink?.url ?? ""}
         onClose={() => setPreviewLink(null)}
       />
+      <FilePreviewModal {...sheet.preview} />
       {eventOrder ? (
         <EventOrderSheet order={eventOrder} visible={eventOrderOpen} onClose={() => setEventOrderOpen(false)} />
       ) : null}
