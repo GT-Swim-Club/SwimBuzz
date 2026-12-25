@@ -16,7 +16,8 @@ const MIN_SCALE = 0.5
 
 /**
  * Shrinks its content to fit the modal body's available height so the whole order of events
- * shows without scrolling. Must be the modal body's only child.
+ * shows without scrolling. On a phone it keeps the full width and scrolls instead. Must be the
+ * modal body's only child.
  */
 function FitToHeight({ children }: { children: ReactNode }) {
   const outerRef = useRef<HTMLDivElement>(null)
@@ -33,7 +34,8 @@ function FitToHeight({ children }: { children: ReactNode }) {
     const available =
       body.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
     const natural = inner.offsetHeight
-    const scale = natural > available ? Math.max(MIN_SCALE, available / natural) : 1
+    const phone = !window.matchMedia("(min-width: 40rem)").matches
+    const scale = !phone && natural > available ? Math.max(MIN_SCALE, available / natural) : 1
     setFit({ scale, height: natural * scale })
   }, [fit])
 
