@@ -1,7 +1,9 @@
 import Link from "next/link"
 import Image from "next/image"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import SignInMethods from "@/components/auth/SignInMethods"
+import { callbackPath } from "@/lib/auth/callback-path"
 import { getSession } from "@/lib/auth/session"
 import {
   STAFF_ONLY_SIGNIN_ERROR,
@@ -14,11 +16,9 @@ export default async function SignInPage({
   searchParams}: {
   searchParams: Promise<{ callbackUrl?: string; error?: string }>
 }) {
-  const session = await getSession()
-  if (session) redirect("/athletes")
-
-  const { callbackUrl, error } = await searchParams
-  const destination = callbackUrl?.startsWith("/") ? callbackUrl : "/athletes"
+  const [session, { callbackUrl, error }, requestHeaders] = await Promise.all([getSession(), searchParams, headers()])
+  const destination = callbackPath(callbackUrl, requestHeaders.get("host"))
+  if (session) redirect(destination)
 
   return (
     <>

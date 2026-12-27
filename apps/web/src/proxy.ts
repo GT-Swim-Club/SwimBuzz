@@ -18,6 +18,8 @@ const authProxy = withAuth(
     return NextResponse.next()
   },
   {
+    // Straight to our own page, which goes on to where they were headed (`callbackUrl`).
+    pages: { signIn: "/signin" },
     callbacks: {
       authorized: ({ token }) => !!token, // must be logged in
     },
@@ -38,11 +40,17 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
+  // Every page that needs signing in, so a link opened signed out comes back to it afterwards.
   matcher: [
     "/dashboard/:path*",
     "/admin/:path*",
     "/athletes/:path*",
+    "/meets/:path*",
+    "/nationals-qualifiers/:path*",
+    "/practices/:path*",
+    "/records/:path*",
     "/relays/:path*",
+    "/settings/:path*",
     "/api/:path*",
   ],
 }

@@ -68,7 +68,7 @@ export default function EmailSignInForm({
         )
         return
       }
-      router.push(result?.url || callbackUrl)
+      router.push(callbackUrl)
       router.refresh()
     } catch {
       setError("Sign in failed. Please try again.")
