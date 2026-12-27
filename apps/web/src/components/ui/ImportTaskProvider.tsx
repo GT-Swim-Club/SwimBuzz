@@ -17,7 +17,8 @@ export type ImportTask = {
   id: string
   /** Short human-readable label shown while running, e.g. "Importing roster…" */
   label: string
-  status: "running" | "done" | "error"
+  /** "info" is a plain message (see `showNotice`), not an import. */
+  status: "running" | "done" | "error" | "info"
   /** Short summary shown on success, e.g. "Imported 12 athletes" */
   summary?: string
   /** Error message shown on failure */
@@ -65,6 +66,8 @@ type ImportTaskContextValue = {
     promise: Promise<string> | ((report: (progress: ImportTaskProgress) => void) => Promise<string>),
     options?: ImportTaskOptions
   ) => void
+  /** Show a plain message as a toast; a later one with the same `id` replaces it. */
+  showNotice: (id: string, message: string) => void
   dismissTask: (id: string) => void
 }
 
@@ -153,6 +156,14 @@ export default function ImportTaskProvider({
     }
     delete pendingDismissRef.current[id]
     setTasks((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
+  const showNotice = useCallback((id: string, message: string) => {
+    pendingDismissRef.current[id] = { doneAt: Date.now(), remainingMs: AUTO_DISMISS_MS }
+    setTasks((prev) => {
+      const task: ImportTask = { id, label: message, status: "info" }
+      return prev.some((t) => t.id === id) ? prev.map((t) => (t.id === id ? task : t)) : [...prev, task]
+    })
   }, [])
 
   useEffect(() => {
@@ -318,7 +329,7 @@ export default function ImportTaskProvider({
   )
 
   return (
-    <ImportTaskContext.Provider value={{ tasks, startTask, dismissTask }}>
+    <ImportTaskContext.Provider value={{ tasks, startTask, showNotice, dismissTask }}>
       {children}
     </ImportTaskContext.Provider>
   )

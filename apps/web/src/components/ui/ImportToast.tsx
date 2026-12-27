@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
+import { AppIcon } from "@/components/ui/AppIcon"
 import { useImportTask } from "@/components/ui/ImportTaskProvider"
 import { useIsClient } from "@/lib/use-is-client"
 
@@ -172,12 +173,12 @@ export default function ImportToast() {
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       aria-live="polite"
-      aria-label="Import status"
+      aria-label="Status messages"
     >
       {tasks.map((task) => (
         <div
           key={task.id}
-          className={`pointer-events-auto flex max-w-md touch-none items-start ${task.status === "running" ? "w-96" : ""} gap-4 rounded-2xl border px-5 py-4 shadow-xl transition-all duration-300 animate-in ${
+          className={`pointer-events-auto flex max-w-[min(28rem,calc(100vw-2rem))] touch-none items-start ${task.status === "running" ? "w-96" : ""} gap-4 rounded-2xl border px-5 py-4 shadow-xl transition-all duration-300 animate-in ${
             corner.endsWith("left") ? "slide-in-from-left-4" : "slide-in-from-right-4"
           } ${dragging ? "cursor-grabbing select-none" : "cursor-grab"} ${
             task.status === "error"
@@ -195,6 +196,7 @@ export default function ImportToast() {
             <div className="mt-0.5 shrink-0">
               {task.status === "done" && <CheckIcon />}
               {task.status === "error" && <ErrorIcon />}
+              {task.status === "info" && <AppIcon name="info" className="h-5 w-5 text-foreground-secondary" />}
             </div>
           )}
 
@@ -228,7 +230,7 @@ export default function ImportToast() {
               </p>
             )}
 
-            {task.status === "error" && (
+            {(task.status === "error" || task.status === "info") && (
               <p data-toast-text className={`${TEXT_CLASS} text-base font-medium text-foreground leading-snug`}>
                 {task.label}
               </p>

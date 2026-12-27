@@ -43,6 +43,7 @@ import RelaySummary, {
 import PublishAllRelaysButton from "./PublishAllRelaysButton"
 import { planPublishAll } from "./publish-all"
 import ShareRelaysButton from "./ShareRelaysButton"
+import { useImportTask } from "@/components/ui/ImportTaskProvider"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import {
   RELAY_EDIT_LOCK_HEARTBEAT_MS,
@@ -56,6 +57,9 @@ import {
 import { editorLabel, isLiveBuilderLineup, locksChanged, slotSignature, unpublishedLineupPhrase } from "./relay-workspace"
 import { relayRoundsKey } from "@/lib/meet/relay-rounds"
 import { getPageScrollArea } from "@/lib/page-scroll"
+
+/** The toast saying why the builder closed on its own. */
+const SESSION_TOAST_ID = "relay-edit-session"
 
 type LockResponse = Partial<RelayEditLockInfo> & { error?: string; lock?: RelayEditLockInfo }
 
@@ -303,8 +307,9 @@ export default function MeetRelaysWorkspace({
   const [takeoverBy, setTakeoverBy] = useState<{ name: string; self: boolean } | null>(null)
   /** Who is editing which event, for the summary and Publish all. */
   const [locks, setLocks] = useState<RelayEditLockInfo[]>([])
-  /** Why the builder closed on its own (taken over, idle, lock lost). */
-  const [notice, setNotice] = useState<string | null>(null)
+  const { showNotice, dismissTask } = useImportTask()
+  /** Say why the builder closed on its own (taken over, idle, lock lost). */
+  const sayWhyClosed = (message: string) => showNotice(SESSION_TOAST_ID, message)
   /** Read by the heartbeat, which outlives renders. */
   const builderDirtyRef = useRef(builderDirty)
   useEffect(() => {
@@ -390,7 +395,7 @@ export default function MeetRelaysWorkspace({
     })
     setBuilderDirty(restore != null)
     setTakeover(null)
-    setNotice(null)
+    dismissTask(SESSION_TOAST_ID)
     go(slug, replace)
   }
 
@@ -541,15 +546,15 @@ export default function MeetRelaysWorkspace({
           : `${takeoverBy?.name ?? "Another coach"} took over editing ${label}.`
     setTakeoverBy(null)
     if (!draft) {
-      setNotice(why)
+      sayWhyClosed(why)
       leave(replace)
       return
     }
     // Saving a draft takes down what's published; say so, since nobody chose to unpublish.
     const takenDown = unpublishedLineupPhrase(data.published, data.rounds?.on === true)
-    setNotice(`${why} Saving your changes as a draft…`)
+    sayWhyClosed(`${why} Saving your changes as a draft…`)
     void commit(data, draft, replace).then((error) =>
-      setNotice(
+      sayWhyClosed(
         error
           ? `${why} Your changes couldn't be saved as a draft.`
           : `${why} Your changes were saved as a draft${takenDown ? `, which takes down ${takenDown} until it's published again` : ""}.`
@@ -699,7 +704,7 @@ export default function MeetRelaysWorkspace({
       setHeld(null)
       setOpened(null)
       go(null, true)
-      setNotice(
+      sayWhyClosed(
         body.lock?.locked
           ? body.lock.lockedByMe
             ? `You opened ${slotLabel(lock.slug)} in another tab, so it closed here.${unsaved}`
@@ -904,60 +909,41 @@ export default function MeetRelaysWorkspace({
   </Modal>
   )
 
-  // Background saves and session notices show over the builder too, not only on the summary.
-  const banners =
-    saveError || notice ? (
-      <div className="flex flex-col gap-3">
-        {saveError ? (
-          <div
-            role="alert"
-            className="flex items-start justify-between gap-3 rounded-lg border border-error-border bg-error-bg px-4 py-3 text-sm text-error"
-          >
-            <p>{saveError}</p>
-            <span className="flex shrink-0 items-center gap-3">
-              {/* From the summary only: opening it from a builder would drop that builder's changes. */}
-              {failed && !held ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const { slug, change } = failed
-                    setSaveError(null)
-                    setFailed(null)
-                    void openEvent(slug, { restore: change })
-                  }}
-                  className="font-medium hover:underline"
-                >
-                  Reopen
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  setSaveError(null)
-                  setFailed(null)
-                }}
-                className="font-medium hover:underline"
-              >
-                Dismiss
-              </button>
-            </span>
-          </div>
-        ) : null}
-        {notice ? (
-          <div
-            role="status"
-            className="flex items-start justify-between gap-3 rounded-lg border border-border bg-fill-secondary px-4 py-3 text-sm text-foreground"
-          >
-            <p>{notice}</p>
+  // A failed background save shows over the builder too, not only on the summary.
+  const saveBanner =
+    saveError ? (
+      <div
+        role="alert"
+        className="flex items-start justify-between gap-3 rounded-lg border border-error-border bg-error-bg px-4 py-3 text-sm text-error"
+      >
+        <p>{saveError}</p>
+        <span className="flex shrink-0 items-center gap-3">
+          {/* From the summary only: opening it from a builder would drop that builder's changes. */}
+          {failed && !held ? (
             <button
               type="button"
-              onClick={() => setNotice(null)}
-              className="shrink-0 font-medium hover:underline"
+              onClick={() => {
+                const { slug, change } = failed
+                setSaveError(null)
+                setFailed(null)
+                void openEvent(slug, { restore: change })
+              }}
+              className="font-medium hover:underline"
             >
-              Dismiss
+              Reopen
             </button>
-          </div>
-        ) : null}
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setSaveError(null)
+              setFailed(null)
+            }}
+            className="font-medium hover:underline"
+          >
+            Dismiss
+          </button>
+        </span>
       </div>
     ) : null
 
@@ -998,7 +984,7 @@ export default function MeetRelaysWorkspace({
           onDeleteDraft={(unpublish) => deleteDraft(selected, unpublish)}
           onDeleteVersion={(versionId) => deleteVersion(selected, versionId)}
           restore={current?.restore ?? null}
-          banner={banners}
+          banner={saveBanner}
         />
         {takeoverModal}
       </>
@@ -1149,7 +1135,7 @@ export default function MeetRelaysWorkspace({
           </>
         }
       />
-      {banners}
+      {saveBanner}
       <RelaySummary events={editingEvents} onOpen={(slug) => void openEvent(slug)} />
       {takeoverModal}
     </main>
