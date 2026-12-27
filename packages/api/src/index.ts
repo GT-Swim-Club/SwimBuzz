@@ -20,6 +20,8 @@ import type {
   PracticeSummary,
   PracticeVisibility,
   RecordGender,
+  RosterCsvImportKind,
+  RosterCsvImportResult,
   SetHeatLaneInput,
   SessionUser,
   TeamAllRecordHistoryResponse,
@@ -629,6 +631,19 @@ export function createApiClient(options: ApiClientOptions = {}) {
       return request<ClearanceListResponse>(`/api/clearance?season=${encodeURIComponent(season)}`)
     },
 
+    /**
+     * Staff: one of the roster "+" menu's CSV imports. `form` holds `file`, and on the re-run after
+     * pairing names `nameMappings`, `rejectedNames` (JSON) and `paired`.
+     */
+    importRosterCsv(kind: RosterCsvImportKind, season: string, form: FormData) {
+      const sp = new URLSearchParams({ season })
+      if (kind !== "ccs") sp.set("kind", kind)
+      return request<RosterCsvImportResult>(
+        `${kind === "ccs" ? "/api/roster/ccs-import" : "/api/clearance/import"}?${sp}`,
+        { method: "POST", body: form }
+      )
+    },
+
     requestTimesImport(athleteId: string) {
       return request(`/api/athletes/${athleteId}/request-times-import`, {
         method: "POST",
@@ -844,6 +859,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
       gender?: string
       relayCount?: number
       athleteIds?: string[]
+      /** Times given at an intrasquad's sign-ups, by athlete id then stroke. */
+      signupTimes?: Record<string, Record<string, number>>
       lockedSwimmerIds?: string[]
       withinDays?: number | null
       /** Swims older than this are left out. */
@@ -859,8 +876,6 @@ export function createApiClient(options: ApiClientOptions = {}) {
     },
 
     saveRelayTeam(meetId: string, body: Record<string, unknown>) {
-      /** Times given at an intrasquad's sign-ups, by athlete id then stroke. */
-      signupTimes?: Record<string, Record<string, number>>
       return request(`/api/meets/${meetId}/relays`, {
         method: "POST",
         body: JSON.stringify(body),

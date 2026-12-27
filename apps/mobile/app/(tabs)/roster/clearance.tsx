@@ -30,7 +30,7 @@ type Show = "uncleared" | "all"
 /**
  * Staff: physical & concussion clearance (one-and-done) for a season's roster — defaults to the
  * athletes still missing one. Corrections happen on the athlete's screen; the
- * sheet import is on the web roster (Clearance → Import).
+ * imports are in the roster's "+" menu.
  */
 export default function ClearanceScreen() {
   const router = useRouter()
@@ -85,7 +85,7 @@ export default function ClearanceScreen() {
           ? "Physical and concussion baseline test, each completed once."
           : uncleared.length === 0
             ? `All ${athletes.length} athletes are cleared.`
-            : `${uncleared.length} of ${athletes.length} not cleared. Import the clearance sheet from the web roster.`}
+            : `${uncleared.length} of ${athletes.length} not cleared.`}
       </Muted>
       <View style={styles.filters}>
         <SearchField value={query} onChange={setQuery} placeholder="Search by name" />

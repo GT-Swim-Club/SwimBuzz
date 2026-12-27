@@ -1,4 +1,4 @@
-import { formatAcademicYear, formatClockTime } from "@swimbuzz/shared"
+import { athleteAge, formatAcademicYear, formatClockTime } from "@swimbuzz/shared"
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -151,20 +151,7 @@ export function toTitleCase(str: string): string {
 }
 
 /** Shared with mobile so both clients label a year the same way. */
-export { formatAcademicYear }
-
-export function athleteAge(dob: Date | string | null | undefined): number | null {
-  if (!dob) return null
-  const birth = typeof dob === "string" ? new Date(dob) : dob
-  if (Number.isNaN(birth.getTime())) return null
-
-  const today = new Date()
-  let age = today.getUTCFullYear() - birth.getUTCFullYear()
-  const monthDiff = today.getUTCMonth() - birth.getUTCMonth()
-  const dayDiff = today.getUTCDate() - birth.getUTCDate()
-  if (monthDiff < 0 || (monthDiff === 0 && dayDiff < 0)) age--
-  return age >= 0 ? age : null
-}
+export { athleteAge, formatAcademicYear }
 
 export function formatAthleteYearAndAge(
   year: string | null | undefined,

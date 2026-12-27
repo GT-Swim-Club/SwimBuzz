@@ -152,7 +152,7 @@ export function HeaderMenu({
   active?: boolean
   /** A spinner in place of the icon while something picked from the menu is running. */
   busy?: boolean
-  variant?: "default" | "header"
+  variant?: "default" | "header" | "headerPrimary"
   sections: MenuSection[]
 }) {
   const c = usePalette()

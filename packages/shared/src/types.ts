@@ -72,6 +72,11 @@ export type AthleteSummary = {
   preferredName: string | null
   gender: "M" | "F"
   seasons: string[]
+  /** Latest academic year; `athleteYearForSeason` gives a given season's. */
+  year?: string | null
+  yearBySeason?: unknown
+  /** Sent to everyone, as the web roster shows it; the birth date itself is private. */
+  age?: number | null
   /** Main profile first; up to MAX_SWIMCLOUD_IDS. */
   swimCloudIds: number[]
   /** When SwimCloud times were last imported; null if never. */

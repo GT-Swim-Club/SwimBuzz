@@ -6,11 +6,16 @@ import * as Sharing from "expo-sharing"
 import { File, Paths } from "expo-file-system"
 import {
   athleteDisplayName,
+  athleteMetaLine,
+  athleteYearForSeason,
+  defaultSeason,
   formatSeasonLabel,
   isStaffRole,
   rosterCsvFilename,
   rosterPdfFilename,
+  ROSTER_CSV_IMPORTS,
   type AthleteSummary,
+  type RosterCsvImportKind,
 } from "@swimbuzz/shared"
 import { EmptyState, Screen, SheetPresence } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
@@ -31,12 +36,10 @@ import { StaffBadge } from "../../../src/components/StaffBadge"
 import { AthleteStatusRowIcons } from "../../../src/components/AthleteStatusIcons"
 import { GroupLabel, PanelRow } from "../../../src/components/Panel"
 import { SearchField } from "../../../src/components/SearchField"
-import { HeaderMenu, LongPressMenu, type MenuSection } from "../../../src/components/HeaderMenu"
+import { choiceSection, HeaderMenu, LongPressMenu, type MenuSection } from "../../../src/components/HeaderMenu"
 import { LogSwimSheet } from "../../../src/components/LogSwimSheet"
 import { useAthleteActions } from "../../../src/lib/item-actions"
-import { FilterPill } from "../../../src/components/SheetOptions"
-import { TabToolbar, ToolbarButton } from "../../../src/components/TabToolbar"
-import { TextToggle } from "../../../src/components/TextToggle"
+import { TabToolbar } from "../../../src/components/TabToolbar"
 import { UserAvatar } from "../../../src/components/UserAvatar"
 
 type GenderFilter = "ALL" | "M" | "F"
@@ -49,6 +52,12 @@ const GENDERS = [
 
 /** The season picker's "All seasons" (a season itself is never empty). */
 const ALL_SEASONS = ""
+
+const CSV_IMPORTS: ReadonlyArray<{ kind: RosterCsvImportKind; symbol: string }> = [
+  { kind: "ccs", symbol: "checklist" },
+  { kind: "physical", symbol: "stethoscope" },
+  { kind: "concussion", symbol: "brain" },
+]
 
 type ExportFormat = "pdf" | "csv"
 
@@ -92,10 +101,10 @@ export default function RosterScreen() {
     onScroll: ({ nativeEvent }) => trackLetter.current(nativeEvent.contentOffset.y),
   })
   const gallery = galleryView === "gallery"
+  /** Null until one is picked: the current season. */
   const [seasonState, setSeasonState] = useState<string | null>(null)
   const [gender, setGender] = useState<GenderFilter>("ALL")
   const [query, setQuery] = useState("")
-  const [syncing, setSyncing] = useState(false)
   const athleteActions = useAthleteActions()
   /** The athlete a swim is being logged for, from their long-press menu. */
   const [loggingFor, setLoggingFor] = useState<string | null>(null)
@@ -124,7 +133,10 @@ export default function RosterScreen() {
       : fromAthletes
   }, [athletes, seasonList])
 
-  const season = seasonState && seasons.includes(seasonState) ? seasonState : null
+  const currentSeason = defaultSeason(seasons) ?? null
+  /** Null = every season. */
+  const season =
+    seasonState === ALL_SEASONS ? null : seasonState && seasons.includes(seasonState) ? seasonState : currentSeason
   const load = useCallback(
     () => Promise.all([refetchAthletes(), refetchSeasons()]),
     [refetchAthletes, refetchSeasons]
@@ -176,39 +188,6 @@ export default function RosterScreen() {
     railPosition.set(index < 0 || !filtered[index] ? null : jumpLetter(filtered[index].lastName))
   }
 
-  async function syncSeasonTimes() {
-    if (!season) {
-      Alert.alert("Pick a season", "Choose a season next to the gender filter, then sync its times.")
-      return
-    }
-    const ids = filtered.map((a) => a.id).filter(Boolean)
-    if (ids.length === 0) {
-      Alert.alert("No athletes", "No athletes match the current filters.")
-      return
-    }
-    setSyncing(true)
-    try {
-      const result = (await api.syncTimes({
-        season,
-        athleteIds: ids,
-        gender: gender === "ALL" ? "all" : gender,
-      })) as { message?: string; athletesSynced?: number; imported?: number }
-      Alert.alert(
-        "Sync finished",
-        result.message ??
-          `Synced ${result.athletesSynced ?? 0} athletes · ${result.imported ?? 0} new swims`
-      )
-      await load()
-    } catch (err) {
-      Alert.alert(
-        "Sync failed",
-        err instanceof Error ? err.message : "Something went wrong"
-      )
-    } finally {
-      setSyncing(false)
-    }
-  }
-
   async function shareExport(format: ExportFormat) {
     const type = EXPORT_TYPES[format]
     setShareBusy(format)
@@ -226,17 +205,15 @@ export default function RosterScreen() {
     }
   }
 
-  function goTo(path: "/roster/clearance" | "/roster/import-sheet") {
-    router.push(
-      path === "/roster/clearance" && season ? `${path}?season=${encodeURIComponent(season)}` : path
-    )
+  /** With the season showing, when there's one. */
+  function goTo(path: "/roster/clearance" | "/roster/import-csv", params: Record<string, string> = {}) {
+    router.push({ pathname: path, params: season ? { ...params, season } : params })
   }
 
+  /** The year they were in the season showing, like the web's roster. */
   function subtitleFor(athlete: AthleteSummary) {
-    const word = athlete.gender === "F" ? "Women" : "Men"
-    // With one season picked, naming it on every row says nothing.
-    const latest = season ? null : athlete.seasons?.[0]
-    return latest ? `${word} · ${formatSeasonLabel(latest)}` : word
+    const year = season ? athleteYearForSeason(athlete, season) : athlete.year
+    return athleteMetaLine({ year, age: athlete.age, gender: athlete.gender }, gender === "ALL")
   }
 
   const showsStatus = (athlete: AthleteSummary) => isStaff || (!!user && athlete.userId === user.id)
@@ -308,7 +285,8 @@ export default function RosterScreen() {
   const settingsMenu = (
     <HeaderMenu
       label="Roster options"
-      busy={syncing || shareBusy !== null}
+      active={gender !== "ALL" || season !== currentSeason}
+      busy={shareBusy !== null}
       sections={[
         {
           items: [
@@ -327,28 +305,31 @@ export default function RosterScreen() {
           ],
         },
         {
+          title: gender === "ALL" ? "Gender" : `Gender: ${GENDERS.find((g) => g.value === gender)?.label}`,
+          submenu: { symbol: "person.2" },
+          ...choiceSection(GENDERS, gender, setGender),
+        },
+        {
+          title: `Season: ${season ? formatSeasonLabel(season) : "All seasons"}`,
+          submenu: { symbol: "calendar" },
+          ...choiceSection(
+            seasons.length > 0
+              ? [
+                  { value: ALL_SEASONS, label: "All seasons" },
+                  ...seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) })),
+                ]
+              : [],
+            season ?? ALL_SEASONS,
+            setSeasonState
+          ),
+        },
+        {
           items: isStaff
             ? [
                 {
-                  label: "Physical & concussion clearance",
+                  label: "Clearance",
                   symbol: "stethoscope",
                   onPress: () => goTo("/roster/clearance"),
-                },
-                {
-                  label: "Import from Google Sheets",
-                  symbol: "tablecells",
-                  onPress: () => goTo("/roster/import-sheet"),
-                },
-                {
-                  label: "Sync SwimCloud times",
-                  symbol: "stopwatch",
-                  hint: syncing
-                    ? "Syncing…"
-                    : season
-                      ? `${formatSeasonLabel(season)} · ${filtered.length} shown`
-                      : "Pick a season first",
-                  disabled: syncing,
-                  onPress: () => void syncSeasonTimes(),
                 },
               ]
             : [],
@@ -360,6 +341,36 @@ export default function RosterScreen() {
             disabled: shareBusy !== null,
             onPress: () => void shareExport(format),
           })),
+        },
+      ]}
+    />
+  )
+
+  /** The web roster's "+" menu, without Import times: that needs the scraper on a computer. */
+  const addMenu = (
+    <HeaderMenu
+      icon="plus"
+      label="Add"
+      variant="headerPrimary"
+      sections={[
+        {
+          items: [
+            {
+              label: "Import roster",
+              symbol: "square.and.arrow.down",
+              onPress: () => router.push("/roster/import-sheet"),
+            },
+            ...CSV_IMPORTS.map(({ kind, symbol }) => ({
+              label: ROSTER_CSV_IMPORTS[kind].itemLabel,
+              symbol,
+              onPress: () => goTo("/roster/import-csv", { kind }),
+            })),
+            {
+              label: "Add athlete",
+              symbol: "person.badge.plus",
+              onPress: () => router.push("/roster/new"),
+            },
+          ],
         },
       ]}
     />
@@ -395,22 +406,6 @@ export default function RosterScreen() {
             <TabToolbar>
               <SearchField value={query} onChange={setQuery} placeholder="Search roster" />
             </TabToolbar>
-            <View style={styles.filters}>
-              <TextToggle options={GENDERS} value={gender} onChange={setGender} style={styles.gender} />
-              {seasons.length > 0 ? (
-                <FilterPill
-                  label={season ? formatSeasonLabel(season) : "All seasons"}
-                  accessibilityLabel={`Season: ${season ? formatSeasonLabel(season) : "all"}`}
-                  active={season != null}
-                  options={[
-                    { value: ALL_SEASONS, label: "All seasons" },
-                    ...seasons.map((s) => ({ value: s, label: formatSeasonLabel(s) })),
-                  ]}
-                  value={season ?? ALL_SEASONS}
-                  onPick={(value) => setSeasonState(value || null)}
-                />
-              ) : null}
-            </View>
             {!isPending && filtered.length > 0 ? (
               <GroupLabel>{`${filtered.length} ${filtered.length === 1 ? "athlete" : "athletes"}`}</GroupLabel>
             ) : null}
@@ -484,16 +479,7 @@ export default function RosterScreen() {
         header={collapse.header}
         leftAction={isStaff ? settingsMenu : undefined}
         rightAction={isStaff ? undefined : settingsMenu}
-        rightPrimary={
-          isStaff ? (
-            <ToolbarButton
-              icon="plus"
-              label="Add athlete"
-              variant="headerPrimary"
-              onPress={() => router.push("/roster/new")}
-            />
-          ) : undefined
-        }
+        rightPrimary={isStaff ? addMenu : undefined}
       />
       <SheetPresence open={loggingFor !== null}>
         {loggingFor ? (
@@ -510,8 +496,6 @@ const NO_SEASONS: string[] = []
 const styles = StyleSheet.create({
   // Tab home screen: the floating header and tab bar inset the content.
   screen: { paddingBottom: 0, paddingTop: 0 },
-  filters: { alignItems: "center", flexDirection: "row", gap: spacing.xs, marginBottom: spacing.md },
-  gender: { flex: 1, minWidth: 0 },
   tileRow: { marginHorizontal: -spacing.xxs },
   tile: { flex: 1 },
   tileSpacer: { flex: 1, marginHorizontal: spacing.xxs },

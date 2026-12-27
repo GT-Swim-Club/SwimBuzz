@@ -173,3 +173,31 @@ export function athleteSeasonInView(seasons: readonly string[], preferred?: stri
   if (seasons.includes(current)) return current
   return newestSeason(seasons)
 }
+
+/** Whole years old today, from a birth date; null without one. */
+export function athleteAge(dob: Date | string | null | undefined): number | null {
+  if (!dob) return null
+  const birth = typeof dob === "string" ? new Date(dob) : dob
+  if (Number.isNaN(birth.getTime())) return null
+
+  const today = new Date()
+  let age = today.getUTCFullYear() - birth.getUTCFullYear()
+  const monthDiff = today.getUTCMonth() - birth.getUTCMonth()
+  const dayDiff = today.getUTCDate() - birth.getUTCDate()
+  if (monthDiff < 0 || (monthDiff === 0 && dayDiff < 0)) age--
+  return age >= 0 ? age : null
+}
+
+/** "2nd Year · 19 · Men": the roster's line under a name. `gender` is left out when only one is listed. */
+export function athleteMetaLine(
+  { year, age, gender }: { year: string | null | undefined; age: number | null | undefined; gender: string },
+  showGender: boolean
+): string {
+  return [
+    year ? formatAcademicYear(year) : null,
+    age != null ? String(age) : null,
+    showGender ? (gender === "F" ? "Women" : "Men") : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}

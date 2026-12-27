@@ -12,7 +12,7 @@ import {
 import { uniqueAthleteSlug } from "@/lib/slug"
 import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
-import { isStaffRole } from "@swimbuzz/shared"
+import { athleteAge, isStaffRole } from "@swimbuzz/shared"
 import { redactAthleteForViewer } from "@/lib/athlete/athlete-privacy"
 import { clearanceSummary, clearanceSummarySelect } from "@/lib/athlete/athlete-clearance"
 import { newPlaceholderEmail } from "@/lib/auth/gatech-email"
@@ -32,6 +32,8 @@ export async function GET() {
   return NextResponse.json(
     athletes.map(({ clearance, ...athlete }) => ({
       ...withLegacySwimCloudId(redactAthleteForViewer(athlete, session)),
+      // Shown on the roster to everyone; the birth date stays private.
+      age: athleteAge(athlete.dob),
       // Completion only (status icons beside the name) — staff, or the athlete themself.
       ...(isStaffRole(session.user.role) || athlete.userId === session.user.id
         ? { clearance: clearanceSummary(clearance) }

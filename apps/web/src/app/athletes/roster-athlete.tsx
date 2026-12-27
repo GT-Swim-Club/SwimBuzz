@@ -1,4 +1,4 @@
-import { athleteStatusIcons, type AthleteClearanceSummary, type StaffTitle } from "@swimbuzz/shared"
+import { athleteMetaLine, athleteStatusIcons, type AthleteClearanceSummary, type StaffTitle } from "@swimbuzz/shared"
 import { athleteAge, formatAcademicYear } from "@/lib/utils"
 import StaffBadge from "@/components/ui/StaffBadge"
 import { AthleteStatusIcons } from "@/components/athlete/StatusIcon"
@@ -32,10 +32,7 @@ export function athleteYear(athlete: RosterAthlete) {
 
 /** "2nd Year · 19 · Men" — the details shown under a name when there are no columns for them. */
 export function athleteMeta(athlete: RosterAthlete, showGender: boolean) {
-  const age = athleteAge(athlete.dob)
-  return [athleteYear(athlete), age != null ? String(age) : null, showGender ? genderLabel(athlete.gender) : null]
-    .filter(Boolean)
-    .join(" · ")
+  return athleteMetaLine({ ...athlete, age: athleteAge(athlete.dob) }, showGender)
 }
 
 export function AthleteAvatar({ athlete, className }: { athlete: RosterAthlete; className: string }) {
