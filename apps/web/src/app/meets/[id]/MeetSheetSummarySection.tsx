@@ -2050,11 +2050,13 @@ export default function MeetSheetSummarySection({
       for (const group of sortedEventGroups) {
         if (group.eventNumber <= 0) continue
         const number = String(group.eventNumber)
-        if (railItems.some((item) => item.key === number)) continue
+        // A mixed event scored by gender has a women's and a men's list under one number.
+        const key = `${number}-${group.gender}`
+        if (railItems.some((item) => item.key === key)) continue
         const targetId = cardId(group.key)
         jumpIds.set(group.key, targetId)
         railItems.push({
-          key: number,
+          key,
           label: number,
           ariaLabel: `Event ${number}, ${group.title}`,
           hoverLabel: group.title,

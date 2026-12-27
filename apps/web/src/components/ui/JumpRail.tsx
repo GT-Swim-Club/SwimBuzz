@@ -43,6 +43,9 @@ const LIFT_PX = 1000
 /** Slack when deciding a section has reached the top of the page area (its scroll margin). */
 const CURRENT_TOLERANCE_PX = 4
 
+/** How far a press moves before it's a drag, so a tap that wobbles picks one entry. */
+const DRAG_PX = 3
+
 /** The entry at a pointer's height, clamped to the first/last above or below the rail. */
 function railIndexAt(nav: HTMLElement | null, clientY: number): number | null {
   const buttons = nav?.querySelectorAll<HTMLElement>("[data-rail-entry]")
@@ -62,7 +65,8 @@ function railIndexAt(nav: HTMLElement | null, clientY: number): number | null {
  *
  * When the entries have names (`hoverLabel`), hovering or pressing the rail expands it to the left
  * into a card with every name beside its label, all of it clickable and draggable like the rail. A
- * women's and men's event side by side share one name across their two rows.
+ * women's and men's event side by side share one name across their two rows, and one number when
+ * it's the same event scored by gender (which takes a single row until the rail expands).
  * With a mouse it stays expanded while the pointer is on it; by touch, a drag collapses it on
  * release and a tap leaves it expanded to pick from.
  *
@@ -81,15 +85,37 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   const hoverYRef = useRef(0)
   // The pending hover expand or collapse.
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [itemPx, setItemPx] = useState(ITEM_MAX_PX)
+  // An entry's height, collapsed and expanded.
+  const [fitPx, setFitPx] = useState({ closed: ITEM_MAX_PX, open: ITEM_MAX_PX })
   // Sticky offset that centers the rail in the page area once scrolled into place.
   const [stickyTopPx, setStickyTopPx] = useState(EDGE_GAP_PX)
 
   // Expanded to show every entry's name, by hovering or pressing.
   const [expanded, setExpanded] = useState(false)
   // For the press under way: whether the rail was already expanded, and whether it became a drag.
-  const pressRef = useRef({ wasOpen: false, dragged: false })
+  const pressRef = useRef({ wasOpen: false, dragged: false, y: 0 })
   const showNames = expanded && items.some((item) => item.hoverLabel)
+  const itemPx = showNames ? fitPx.open : fitPx.closed
+
+  const groups = groupEventTitles(items.map((item) => item.hoverLabel ?? "")).map((group) => {
+    const { label } = items[group.start]
+    const size = group.genders.length
+    return { ...group, sharedLabel: size > 1 && items[group.start + size - 1].label === label ? label : null }
+  })
+
+  // The entry the rail is opened from, and its middle in the window: it stays put as the rows spread out.
+  const anchorRef = useRef<{ row: HTMLElement; middle: number } | null>(null)
+  const middleOf = (row: HTMLElement) => {
+    const rect = row.getBoundingClientRect()
+    return rect.top + rect.height / 2
+  }
+  const expandAt = (clientY: number) => {
+    const index = railIndexAt(navRef.current, clientY)
+    const entry = index == null ? null : navRef.current?.querySelectorAll<HTMLElement>("[data-rail-entry]")[index]
+    const row = entry?.closest<HTMLElement>("[data-rail-row]")
+    anchorRef.current = row ? { row, middle: middleOf(row) } : null
+    setExpanded(true)
+  }
 
   // Where the rail is held while expanded, as sticky offsets that keep it exactly in place however
   // the page scrolls. That's where it was when it opened, moved up if it ran off the bottom (near
@@ -104,8 +130,10 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
     if (!showNames || !area || !nav) return
     const rect = nav.getBoundingClientRect()
     const lowest = area.height - EDGE_GAP_PX - rect.height
-    const top = Math.max(EDGE_GAP_PX, Math.min(rect.top - area.top, lowest))
-    slideFromRef.current = rect.top
+    const anchor = anchorRef.current
+    const from = rect.top + (anchor ? anchor.middle - middleOf(anchor.row) : 0)
+    const top = Math.max(EDGE_GAP_PX, Math.min(from - area.top, lowest))
+    slideFromRef.current = from
     setPin({ top: top + area.stickyOffset, bottom: area.height - top - rect.height })
     // Only a new width counts: Safari's toolbar condensing changes the height mid-scroll.
     const openWidth = window.innerWidth
@@ -212,16 +240,20 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
     }
   }, [itemsKey])
 
-  const count = items.length
+  const openCount = items.length
+  const closedCount = groups.reduce((sum, group) => sum + (group.sharedLabel ? 1 : group.genders.length), 0)
   useLayoutEffect(() => {
     const scroller = document.getElementById("page-scroll")
     const fit = () => {
       const area = getPageScrollArea()
       const height = area?.height ?? window.innerHeight
-      const fits = (height - WINDOW_GAP_PX - NAV_PADDING_PX) / Math.max(1, count)
-      const nextItemPx = Math.max(ITEM_MIN_PX, Math.min(ITEM_MAX_PX, Math.floor(fits)))
-      setItemPx(nextItemPx)
-      const railPx = nextItemPx * count + NAV_PADDING_PX
+      const fitting = (count: number) => {
+        const fits = (height - WINDOW_GAP_PX - NAV_PADDING_PX) / Math.max(1, count)
+        return Math.max(ITEM_MIN_PX, Math.min(ITEM_MAX_PX, Math.floor(fits)))
+      }
+      const closed = fitting(closedCount)
+      setFitPx({ closed, open: fitting(openCount) })
+      const railPx = closed * closedCount + NAV_PADDING_PX
       setStickyTopPx((area?.stickyOffset ?? 0) + Math.max(EDGE_GAP_PX, Math.floor((height - railPx) / 2)))
     }
     fit()
@@ -232,7 +264,7 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
       observer?.disconnect()
       window.removeEventListener("resize", fit)
     }
-  }, [count])
+  }, [closedCount, openCount])
 
   if (!items.some((item) => item.targetId)) return null
 
@@ -253,7 +285,9 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   }
 
   const scrubTo = (clientY: number, behavior: ScrollBehavior) => {
-    const index = railIndexAt(navRef.current, clientY)
+    let index = railIndexAt(navRef.current, clientY)
+    // Collapsed, a shared number stands for the first of its entries.
+    if (!showNames) index = groups.findLast((g) => g.sharedLabel && index != null && index >= g.start && index < g.start + g.genders.length)?.start ?? index
     if (index == null || index === scrubIndexRef.current) return
     if (scrubIndexRef.current != null) pressRef.current.dragged = true
     scrubIndexRef.current = index
@@ -272,10 +306,12 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
   /** Expands or collapses after a moment, replacing any change still pending. */
   const setExpandedSoon = (next: boolean) => {
     clearTimeout(hoverTimerRef.current ?? undefined)
-    hoverTimerRef.current = setTimeout(() => setExpanded(next), next ? HOVER_OPEN_MS : HOVER_CLOSE_MS)
+    hoverTimerRef.current = setTimeout(
+      () => (next ? expandAt(hoverYRef.current) : setExpanded(false)),
+      next ? HOVER_OPEN_MS : HOVER_CLOSE_MS
+    )
   }
 
-  const groups = groupEventTitles(items.map((item) => item.hoverLabel ?? ""))
   // Names grow to about the longest one's width, so the rail expands at an even pace.
   const nameWidth = `${Math.max(0, ...groups.map((group) => group.event.length)) + 3}ch`
   const activeIndex = scrubIndex ?? currentIndex
@@ -302,20 +338,26 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
           if (e.button !== 0) return
           // Keep receiving moves when the pointer drifts off the rail mid-drag.
           e.currentTarget.setPointerCapture(e.pointerId)
-          pressRef.current = { wasOpen: showNames, dragged: false }
-          setExpanded(true)
+          pressRef.current = { wasOpen: showNames, dragged: false, y: e.clientY }
+          if (!showNames) expandAt(e.clientY)
           scrubTo(e.clientY, "smooth")
         }}
         onPointerMove={(e) => {
           // Jump instantly while dragging so the list keeps up with the pointer.
-          if (scrubIndexRef.current != null) scrubTo(e.clientY, "auto")
-          else if (e.pointerType === "mouse") {
+          if (scrubIndexRef.current != null) {
+            const { dragged, y } = pressRef.current
+            if (dragged || Math.abs(e.clientY - y) > DRAG_PX) scrubTo(e.clientY, "auto")
+          } else if (e.pointerType === "mouse") {
             hoverYRef.current = e.clientY
             setHoverIndex(railIndexAt(navRef.current, e.clientY))
           }
         }}
         onPointerEnter={(e) => {
-          if (e.pointerType === "mouse") setExpandedSoon(true)
+          if (e.pointerType !== "mouse") return
+          hoverYRef.current = e.clientY
+          // Already open (back from a slip off the edge): just stay that way.
+          if (showNames) clearTimeout(hoverTimerRef.current ?? undefined)
+          else setExpandedSoon(true)
         }}
         onPointerLeave={(e) => {
           setHoverIndex(null)
@@ -352,12 +394,18 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
           {groups.map((group) => {
             const has = (index: number | null) =>
               index != null && index >= group.start && index < group.start + group.genders.length
+            const { sharedLabel } = group
+            const rowPx = sharedLabel && !showNames ? itemPx : itemPx * group.genders.length
+            const entryPx = rowPx / group.genders.length
             return (
               <div
                 key={items[group.start].key}
-                className={`relative flex cursor-pointer justify-end rounded transition-colors ${
+                data-rail-row
+                className={`group/rail relative flex cursor-pointer justify-end rounded transition-colors ${
                   !showNames
-                    ? ""
+                    ? sharedLabel && scrubIndex == null && has(currentIndex)
+                      ? "bg-primary-bg"
+                      : ""
                     : has(activeIndex)
                       ? "bg-primary-bg"
                       : has(hoveredIndex)
@@ -378,8 +426,8 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
                     aria-hidden
                     style={{
                       maxWidth: showNames ? nameWidth : 0,
-                      fontSize: Math.max(9, Math.min(13, itemPx * group.genders.length - 3)),
-                      lineHeight: `${itemPx * group.genders.length}px`,
+                      fontSize: Math.max(9, Math.min(13, rowPx - 3)),
+                      lineHeight: `${rowPx}px`,
                     }}
                     className={`grow text-left font-medium ${expandClass} ${
                       has(activeIndex) ? "text-accent" : "text-foreground"
@@ -403,7 +451,7 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
                         onClick={(e) => {
                           if (e.detail === 0) jumpTo(index)
                         }}
-                        style={{ height: itemPx, fontSize: fontPx, lineHeight: `${itemPx}px` }}
+                        style={{ height: entryPx, fontSize: fontPx, lineHeight: `${entryPx}px` }}
                         className={`flex w-full cursor-pointer justify-end rounded font-semibold tabular-nums transition-colors ${
                           showNames
                             ? activeIndex === index
@@ -414,7 +462,7 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
                             : scrubIndex === index
                               ? "text-primary"
                               : currentIndex === index
-                                ? "bg-primary-bg text-accent"
+                                ? `text-accent ${sharedLabel ? "" : "bg-primary-bg"}`
                                 : "text-foreground-secondary hover:text-primary"
                         }`}
                       >
@@ -427,11 +475,26 @@ export default function JumpRail({ label, items }: { label: string; items: JumpR
                             <span className="pr-1.5">{gender}</span>
                           </span>
                         ) : null}
-                        <span className="w-(--jump-rail-width) shrink-0 text-center">{item.label}</span>
+                        <span className="w-(--jump-rail-width) shrink-0 text-center">{sharedLabel ? null : item.label}</span>
                       </button>
                     )
                   })}
                 </div>
+                {sharedLabel ? (
+                  <span
+                    aria-hidden
+                    style={{ fontSize: fontPx }}
+                    className={`pointer-events-none absolute inset-y-0 right-0 flex w-(--jump-rail-width) items-center justify-center font-semibold tabular-nums transition-colors ${
+                      has(activeIndex)
+                        ? "text-accent"
+                        : showNames && has(hoveredIndex)
+                          ? "text-foreground"
+                          : `text-foreground-secondary ${showNames ? "" : "group-hover/rail:text-primary"}`
+                    }`}
+                  >
+                    {sharedLabel}
+                  </span>
+                ) : null}
               </div>
             )
           })}

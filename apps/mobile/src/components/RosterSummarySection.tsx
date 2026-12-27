@@ -1267,10 +1267,12 @@ export function RosterSummarySection({
     }
     const items: JumpRailItem[] = []
     for (const group of eventGroups) {
-      const number = group.eventNumber ? String(group.eventNumber) : null
-      if (!number || groupKeys.has(number)) continue
-      groupKeys.set(number, group.key)
-      items.push({ key: number, label: number, dragLabel: group.title })
+      if (!group.eventNumber) continue
+      // A mixed event scored by gender has a women's and a men's list under one number.
+      const key = `${group.eventNumber}-${group.gender}`
+      if (groupKeys.has(key)) continue
+      groupKeys.set(key, group.key)
+      items.push({ key, label: String(group.eventNumber), dragLabel: group.title })
     }
     return { groupKeys, items }
   }, [mode, athleteGroups, eventGroups, viewerAthleteId])

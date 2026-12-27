@@ -69,6 +69,8 @@ const TOUCH_WIDTH = 28
 /** How far the names slide out from the labels, and for how long. */
 const EXPAND_SLIDE = 32
 const EXPAND_MS = 180
+/** How far a press moves before it's a drag, so a tap that wobbles picks one entry. */
+const DRAG_SLOP = 3
 
 /**
  * The web's jump rail: letters (or event numbers) down the right edge of a long list. Tap one, or
@@ -78,7 +80,8 @@ const EXPAND_MS = 180
  *
  * When the entries have names (`dragLabel`), touching the rail expands it to the left into a card
  * with every name beside its label (a women's and men's event side by side share one name across
- * their two rows), instead of the bubble. A drag collapses it on release; a tap
+ * their two rows, and one number when it's the same event scored by gender, which
+ * takes a single row until then), instead of the bubble. A drag collapses it on release; a tap
  * leaves it expanded to pick from.
  */
 export function JumpRail({
@@ -102,14 +105,40 @@ export function JumpRail({
   const [expanded, setExpanded] = useState(false)
   const scrolledTo = useSyncExternalStore(position.subscribe, position.get)
 
-  const itemHeight = Math.max(ITEM_MIN, Math.min(ITEM_MAX, space / Math.max(1, items.length)))
-  const height = Math.min(space, itemHeight * items.length)
-  // Draw every nth label once they no longer fit at the smallest size.
-  const every = Math.max(1, Math.ceil((items.length * ITEM_MIN) / Math.max(1, height)))
-
+  // Neighbors with the same label (a mixed event's women and men) share it.
+  const labels = useMemo(() => {
+    const out: { key: string; label: string; start: number; size: number }[] = []
+    items.forEach((item, index) => {
+      const last = out.at(-1)
+      if (last?.label === item.label) last.size += 1
+      else out.push({ key: item.key, label: item.label, start: index, size: 1 })
+    })
+    return out
+  }, [items])
   const showNames = expanded && items.some((item) => item.dragLabel)
-  const latest = useRef({ items, height, onJump, showNames })
-  latest.current = { items, height, onJump, showNames }
+  // A row per label, or per entry once expanded.
+  const closedHeight = Math.min(space, Math.max(ITEM_MIN, Math.min(ITEM_MAX, space / Math.max(1, labels.length))) * labels.length)
+  const closedTop = (space - closedHeight) / 2
+  const openHeight = Math.min(space, ITEM_MAX * items.length)
+  // The label the rail was opened from stays put as the rows spread out, as far as there's room.
+  const [anchor, setAnchor] = useState(0)
+  const from = labels[Math.min(anchor, labels.length - 1)]
+  const openTop = from
+    ? Math.max(
+        0,
+        Math.min(
+          space - openHeight,
+          closedTop + ((anchor + 0.5) / labels.length) * closedHeight - ((from.start + from.size / 2) / items.length) * openHeight
+        )
+      )
+    : 0
+  const height = showNames ? openHeight : closedHeight
+  const top = showNames ? openTop : closedTop
+  // Draw every nth label once they no longer fit at the smallest size.
+  const every = Math.max(1, Math.ceil((labels.length * ITEM_MIN) / Math.max(1, height)))
+
+  const latest = useRef({ items, labels, height, top, onJump, showNames })
+  latest.current = { items, labels, height, top, onJump, showNames }
   // For the touch under way: whether the rail was already expanded, and whether it became a drag.
   const press = useRef({ wasOpen: false, dragged: false })
   const [slide] = useState(() => new Animated.Value(0))
@@ -126,12 +155,18 @@ export function JumpRail({
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e) => {
-        startY.current = e.nativeEvent.locationY
-        press.current = { wasOpen: latest.current.showNames, dragged: false }
+        const { labels: rows, height: railHeight, top: railTop, showNames: open } = latest.current
+        const y = e.nativeEvent.locationY
+        // From the top of the whole area: the rail moves as it expands.
+        startY.current = railTop + y
+        press.current = { wasOpen: open, dragged: false }
+        if (!open) setAnchor(Math.max(0, Math.min(rows.length - 1, Math.floor((y / Math.max(1, railHeight)) * rows.length))))
         setExpanded(true)
         moveTo(startY.current, true)
       },
-      onPanResponderMove: (_, g) => moveTo(startY.current + g.dy, false),
+      onPanResponderMove: (_, g) => {
+        if (press.current.dragged || Math.abs(g.dy) > DRAG_SLOP) moveTo(startY.current + g.dy, false)
+      },
       onPanResponderRelease: () => {
         end()
         // A drag has arrived where it was going; a first tap leaves the names up to pick from.
@@ -145,9 +180,11 @@ export function JumpRail({
   ).current
 
   function moveTo(y: number, animated: boolean) {
-    const { items: list, height: railHeight, onJump: jump } = latest.current
+    const { items: list, labels: rows, height: railHeight, top: railTop, onJump: jump, showNames: open } = latest.current
     if (list.length === 0 || railHeight <= 0) return
-    const index = Math.max(0, Math.min(list.length - 1, Math.floor((y / railHeight) * list.length)))
+    const at = (count: number) => Math.max(0, Math.min(count - 1, Math.floor(((y - railTop) / railHeight) * count)))
+    // Collapsed, a shared label stands for the first of its entries.
+    const index = open ? at(list.length) : rows[at(rows.length)]!.start
     if (index === activeRef.current) return
     if (activeRef.current != null) press.current.dragged = true
     activeRef.current = index
@@ -170,11 +207,11 @@ export function JumpRail({
   const scrolledIndex = scrolledTo == null ? -1 : items.findIndex((item) => item.key === scrolledTo)
   const highlighted = active ?? scrolledIndex
   // With only some labels drawn, the nearest one above stands for it.
-  const highlightedLabel = highlighted < 0 ? -1 : highlighted - (highlighted % every)
+  const labelAt = labels.findIndex(({ start, size }) => highlighted >= start && highlighted < start + size)
+  const highlightedLabel = labelAt < 0 || showNames ? labelAt : labelAt - (labelAt % every)
 
-  // Expanded, every entry is drawn, so each gets exactly its share of the rail.
-  const rowHeight = height / items.length
-  const labelSize = Math.max(8, Math.min(11, (showNames ? rowHeight : itemHeight) - 5))
+  const rowHeight = height / (showNames ? items.length : labels.length)
+  const labelSize = Math.max(8, Math.min(11, Math.max(showNames ? 0 : ITEM_MIN, rowHeight) - 5))
 
   const groups = groupEventTitles(items.map((item) => item.dragLabel ?? ""))
 
@@ -193,7 +230,7 @@ export function JumpRail({
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={label}
-          style={[styles.rail, showNames && styles.railExpanded, { height }]}
+          style={[styles.rail, showNames && styles.railExpanded, { height, marginTop: top }]}
           {...responder.panHandlers}
         >
           {showNames ? (
@@ -247,23 +284,19 @@ export function JumpRail({
           ) : null}
           {/* Not touch targets themselves, so a touch's position is relative to the rail. */}
           <View pointerEvents="none" style={styles.labels}>
-            {items.map((item, index) =>
-              showNames || index % every === 0 ? (
-                <Text
-                  key={item.key}
-                  allowFontScaling={false}
-                  numberOfLines={1}
-                  style={[
-                    styles.label,
-                    { fontSize: labelSize },
-                    showNames && { lineHeight: rowHeight },
-                    index === (showNames ? highlighted : highlightedLabel) && styles.labelActive,
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              ) : null
-            )}
+            {labels.map((item, index) => (
+              <View key={item.key} style={{ height: rowHeight * (showNames ? item.size : 1), justifyContent: "center" }}>
+                {showNames || index % every === 0 ? (
+                  <Text
+                    allowFontScaling={false}
+                    numberOfLines={1}
+                    style={[styles.label, { fontSize: labelSize }, index === highlightedLabel && styles.labelActive]}
+                  >
+                    {item.label}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
           </View>
           {activeItem && active != null && !showNames ? (
             <View
@@ -285,10 +318,10 @@ const BUBBLE_HEIGHT = 44
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    area: { alignItems: "flex-end", justifyContent: "center", left: 0, position: "absolute", right: 0 },
+    area: { alignItems: "flex-end", left: 0, position: "absolute", right: 0 },
     rail: { alignItems: "flex-end", width: TOUCH_WIDTH },
     railExpanded: { width: "auto" },
-    labels: { bottom: 0, justifyContent: "space-around", position: "absolute", right: 0, top: 0, width: RAIL_WIDTH },
+    labels: { bottom: 0, position: "absolute", right: 0, top: 0, width: RAIL_WIDTH },
     label: { color: c.textSecondary, fontVariant: ["tabular-nums"], fontWeight: "600", textAlign: "center" },
     labelActive: { color: c.accent, fontWeight: "800" },
     bubble: {
