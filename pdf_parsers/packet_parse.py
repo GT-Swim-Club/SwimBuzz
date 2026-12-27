@@ -105,6 +105,13 @@ EVENT_ROW_MEN_ONLY = re.compile(r"^(.+?)\s+(\d+)\s*$")
 # event name must lead with a distance ("200 ...", "4x50 ...").
 EVENT_STARTS_WITH_DISTANCE = re.compile(r"^\d+\s*(x\s*\d+)?\s+[a-z]", re.I)
 
+# A break printed on a row of its own: "10 Minute Break", "15-min. break", "Break (10 minutes)".
+BREAK_ROW = re.compile(
+    r"^\W*(?:(\d{1,3})\s*-?\s*min(?:ute)?s?\.?\s*(?:break|intermission)"
+    r"|(?:break|intermission)\W*(\d{1,3})\s*-?\s*min(?:ute)?s?\b\.?)\W*$",
+    re.I,
+)
+
 EVENT_KEYWORDS = re.compile(
     r"("
     r"relay|freestyle|free|backstroke|back|breaststroke|breastroke|breast|"
@@ -160,6 +167,32 @@ def _is_event_label(text: str) -> bool:
     if len(cleaned) < 3:
         return False
     return bool(EVENT_KEYWORDS.search(cleaned))
+
+
+def _parse_break(text: str) -> dict[str, Any] | None:
+    """A break's row, held in the session's rows until `_fold_breaks` puts it on the event before it."""
+    match = BREAK_ROW.match(text.strip())
+    minutes = int(match.group(1) or match.group(2)) if match else 0
+    return {"break": minutes} if minutes else None
+
+
+def _fold_breaks(sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Put each break on the event before it. One with no event on either side in its session is dropped."""
+    folded = []
+    for session in sessions:
+        rows: list[dict[str, Any]] = []
+        pending = 0
+        for row in session["rows"]:
+            if "break" in row:
+                pending = row["break"] if rows else 0
+                continue
+            if pending:
+                rows[-1]["breakMinutes"] = pending
+                pending = 0
+            rows.append(row)
+        if rows:
+            folded.append({"label": session["label"], "rows": rows})
+    return folded
 
 
 def _parse_event_row(line: str) -> dict[str, Any] | None:
@@ -232,7 +265,7 @@ def _parse_order_page_lines(lines: list[str]) -> list[dict[str, Any]]:
             sessions.append(current)
             continue
 
-        parsed = _parse_event_row(line)
+        parsed = _parse_break(line) or _parse_event_row(line)
         if not parsed:
             continue
 
@@ -241,7 +274,7 @@ def _parse_order_page_lines(lines: list[str]) -> list[dict[str, Any]]:
             sessions.append(current)
         current["rows"].append(parsed)
 
-    return [s for s in sessions if s["rows"]]
+    return [s for s in sessions if any("event" in row for row in s["rows"])]
 
 
 def _merge_sessions(sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -330,6 +363,11 @@ def _parse_table_fallback(pdf: Any) -> list[dict[str, Any]]:
             data_rows = table[1:] if _is_table_header_row(table[0]) else table
 
             for row in data_rows:
+                # The cell a break is in varies: its row is often one merged cell.
+                pause = _parse_break(" ".join(" ".join(str(c) for c in row if c).split()))
+                if pause:
+                    current["rows"].append(pause)
+                    continue
                 if len(row) < 3:
                     continue
                 women_raw = str(row[0] or "").strip()
@@ -353,7 +391,7 @@ def _parse_table_fallback(pdf: Any) -> list[dict[str, Any]]:
                     "men": men_val,
                 })
 
-    return [s for s in sessions if s["rows"]]
+    return [s for s in sessions if any("event" in row for row in s["rows"])]
 
 
 def parse_packet_pdf_bytes(content: bytes) -> dict[str, Any]:
@@ -381,6 +419,7 @@ def parse_packet_pdf_bytes(content: bytes) -> dict[str, Any]:
                 sessions = _parse_order_page_lines(all_lines)
                 sessions = _merge_sessions(sessions)
 
+    sessions = _fold_breaks(sessions)
     if not sessions:
         raise ValueError("No order of events found in PDF")
 
