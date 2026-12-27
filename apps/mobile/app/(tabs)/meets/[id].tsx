@@ -412,14 +412,15 @@ export default function MeetDetailScreen() {
   // The web's Competition card, row for row.
   const signup = asRecord(meet?.signup)
   const row = (label: string, icon: IconName, onPress: () => void) => ({ label, icon, count: null as number | null, onPress })
-  // And its Intrasquad card.
-  const intrasquadRows = [
-    ...(signup ? [row(signup.signedUp ? "Your Sign-Up" : "Sign Up", "entries", () => router.push(`/meets/signup/${id}`))] : []),
-    ...(meet.timing === true ? [row("Time a Lane", "stopwatch", () => router.push(`/meets/time/${id}`))] : []),
-    ...(isStaff && meet.intrasquad ? [row("Run Meet", "waves", () => router.push(`/meets/run/${meet.id}`))] : []),
-  ]
   const sheets = (Array.isArray(meet.intrasquadSheets) ? meet.intrasquadSheets : []) as IntrasquadSheet[]
+  const sheetRows = (kinds: IntrasquadSheet[]) =>
+    kinds.map((kind) => ({
+      ...row(INTRASQUAD_SHEETS[kind], resourceIconName(INTRASQUAD_SHEETS[kind]), () => sheet.open(kind)),
+      busy: sheet.opening === kind,
+    }))
   const competitionRows = [
+    ...(isStaff && meet.intrasquad ? [row("Run Meet", "waves", () => router.push(`/meets/run/${meet.id}`))] : []),
+    ...(signup ? [row(signup.signedUp ? "Your Sign-Up" : "Sign Up", "entries", () => router.push(`/meets/signup/${id}`))] : []),
     ...competition.beforeOrder.map(linkRow),
     ...(eventOrder
       ? [
@@ -431,10 +432,9 @@ export default function MeetDetailScreen() {
           },
         ]
       : []),
-    ...sheets.map((kind) => ({
-      ...row(INTRASQUAD_SHEETS[kind], resourceIconName(INTRASQUAD_SHEETS[kind]), () => sheet.open(kind)),
-      busy: sheet.opening === kind,
-    })),
+    ...sheetRows(sheets.filter((kind) => kind !== "results")),
+    ...(meet.timing === true ? [row("Time a Lane", "stopwatch", () => router.push(`/meets/time/${id}`))] : []),
+    ...sheetRows(sheets.filter((kind) => kind === "results")),
     ...competition.afterOrder.map(linkRow),
     // Staff always have it: the relay builder is in there.
     ...(relayCount > 0 || isStaff
@@ -449,7 +449,7 @@ export default function MeetDetailScreen() {
       : []),
   ]
   const hasInfo =
-    intrasquadRows.length > 0 || competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0
+    competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0
   const view = viewChoice ?? (highlights || hasInfo ? "overview" : "team")
 
   const rowIcon = (icon: IconName) => <Icon name={icon} size={19} color={c.textSecondary} />
@@ -468,7 +468,7 @@ export default function MeetDetailScreen() {
         refreshControl={<RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />}
       >
         <View style={styles.titleRow}>
-          {iconUrl ? <MeetIcon url={iconUrl} size={60} /> : null}
+          <MeetIcon url={iconUrl} size={60} />
           <View style={styles.titleCopy}>
             <PageTitle>{name}</PageTitle>
           </View>
@@ -533,35 +533,30 @@ export default function MeetDetailScreen() {
                 />
               ) : null}
 
-              {[
-                { label: "Intrasquad", rows: intrasquadRows },
-                { label: "Competition", rows: competitionRows },
-              ].map(({ label, rows }) =>
-                rows.length > 0 ? (
-                  <View key={label}>
-                    <GroupLabel>{label}</GroupLabel>
-                    <Panel clear>
-                      {rows.map((row, index) => (
-                        <PanelRow
-                          key={`${row.label}-${index}`}
-                          first={index === 0}
-                          left={rowIcon(row.icon)}
-                          title={row.label}
-                          right={
-                            "busy" in row && row.busy ? (
-                              <ActivityIndicator size="small" color={c.textSecondary} />
-                            ) : row.count != null ? (
-                              <Text style={[metaStyle, { fontSize: 14 }]}>{row.count}</Text>
-                            ) : undefined
-                          }
-                          chevron
-                          onPress={row.onPress}
-                        />
-                      ))}
-                    </Panel>
-                  </View>
-                ) : null
-              )}
+              {competitionRows.length > 0 ? (
+                <View>
+                  <GroupLabel>Competition</GroupLabel>
+                  <Panel clear>
+                    {competitionRows.map((row, index) => (
+                      <PanelRow
+                        key={`${row.label}-${index}`}
+                        first={index === 0}
+                        left={rowIcon(row.icon)}
+                        title={row.label}
+                        right={
+                          "busy" in row && row.busy ? (
+                            <ActivityIndicator size="small" color={c.textSecondary} />
+                          ) : row.count != null ? (
+                            <Text style={[metaStyle, { fontSize: 14 }]}>{row.count}</Text>
+                          ) : undefined
+                        }
+                        chevron
+                        onPress={row.onPress}
+                      />
+                    ))}
+                  </Panel>
+                </View>
+              ) : null}
 
               {travelNotes.length > 0 || travelLinks.length > 0 ? (
                 <View>

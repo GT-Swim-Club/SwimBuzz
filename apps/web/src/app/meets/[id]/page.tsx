@@ -70,9 +70,8 @@ import {
 } from "@swimbuzz/shared"
 import LoadingComponent from "./loading"
 import { loadSignupStatus } from "@/lib/intrasquad/signup"
-import { timingIsOn } from "@/lib/intrasquad/watches"
+import { TIMED_EVENT_SELECT, timingIsNeeded } from "@/lib/intrasquad/watches"
 import LiveResultsRefresh from "./LiveResultsRefresh"
-import { LedgerCard, LedgerRow } from "@/components/meet/Ledger"
 import { parseSummaryView, searchParamsString } from "@/lib/meet/roster-summary-view"
 import { meetPageMetadata } from "@/lib/page-title"
 import { isNationalsMeet } from "@/lib/qualifiers/nationals-meet"
@@ -138,7 +137,7 @@ async function MeetPageContent({
     prisma.meet.findFirst({
     where: isCuid(param) ? { OR: [{ id: param }, { slug: param }] } : { slug: param },
     include: {
-      intrasquad: { include: { events: { select: { postedAt: true } } } },
+      intrasquad: { include: { events: { select: TIMED_EVENT_SELECT } } },
       swims: {
         include: { athlete: { select: { id: true, firstName: true, lastName: true, gender: true } } }}}}),
     resolveViewerAthleteId(session.user.id),
@@ -384,17 +383,10 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
           {/* The icon sits beside the name only on phones, with the date and location running the
               full width underneath; from sm up it stands beside the whole block. A grid, so the
               details can sit under the icon on phones and beside it from sm without a duplicate. */}
-          <div
-            className={
-              "mt-1 grid items-center gap-x-4 sm:gap-x-5 " +
-              (meet.iconUrl ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]")
-            }
-          >
-            {meet.iconUrl && (
-              <div className="sm:row-span-2">
-                <MeetListThumb iconUrl={meet.iconUrl} bannerUrl={null} sizeClassName="size-14 sm:size-20" label={`${meet.name} icon`} />
-              </div>
-            )}
+          <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 sm:gap-x-5">
+            <div className="sm:row-span-2">
+              <MeetListThumb iconUrl={meet.iconUrl} bannerUrl={null} sizeClassName="size-14 sm:size-20" label={`${meet.name} icon`} />
+            </div>
             <div className="min-w-0 sm:self-end">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -414,10 +406,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
               </div>
             </div>
             <div
-              className={
-                "mt-1.5 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 self-start text-lg text-foreground-secondary sm:text-xl " +
-                (meet.iconUrl ? "col-span-2 sm:col-span-1 sm:col-start-2" : "")
-              }
+              className="col-span-2 mt-1.5 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 self-start text-lg text-foreground-secondary sm:col-span-1 sm:col-start-2 sm:text-xl"
             >
                 <span className="flex items-center gap-1.5">
                   <InfoIcon kind="calendar" className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
@@ -495,9 +484,17 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
     count: number,
     base: string
   ) => link.name?.trim() || (count > 1 ? `${base} ${index + 1}` : base)
-  const linksBeforeOrder: CompetitionLink[] = meet.packetUrl
-    ? [{ key: "packet", label: "Meet Packet", url: meet.packetUrl, icon: "file", forcePdf: true, downloadName: fileName("Meet Packet") }]
-    : []
+  const linksBeforeOrder: CompetitionLink[] = [
+    ...(intrasquad && isCoach
+      ? [{ key: "run", label: "Run Meet", url: `${meetPublicPath}/run`, icon: "swim", page: true } as const]
+      : []),
+    ...(signup
+      ? [{ key: "signup", label: signup.signedUp ? "Your Sign-Up" : "Sign Up", url: `${meetPublicPath}/signup`, icon: "clipboardCheck", page: true } as const]
+      : []),
+    ...(meet.packetUrl
+      ? [{ key: "packet", label: "Meet Packet", url: meet.packetUrl, icon: "file", forcePdf: true, downloadName: fileName("Meet Packet") } as const]
+      : []),
+  ]
   const postedEvents = intrasquad?.events.filter((e) => e.postedAt).length ?? 0
   const intrasquadPdf = (kind: string, label: string, icon: CompetitionLink["icon"]): CompetitionLink => ({
     key: `intrasquad-${kind}`,
@@ -511,6 +508,9 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
   const linksAfterOrder: CompetitionLink[] = [
     ...(intrasquad?.heatSheetFinalAt
       ? [intrasquadPdf("psych", "Psych Sheet", "chart"), intrasquadPdf("heats", "Heat Sheet", "lanes")]
+      : []),
+    ...(timingIsNeeded(intrasquad) && !meetHasEnded
+      ? [{ key: "time", label: "Time a Lane", url: `${meetPublicPath}/time`, icon: "stopwatch", page: true } as const]
       : []),
     ...(postedEvents > 0 ? [intrasquadPdf("results", "Results", "trophy")] : []),
     ...(meet.entriesSheetUrl
@@ -584,25 +584,10 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
       rosterCount={isMeetFinalRoster(meet.finalRoster) ? meet.finalRoster.athleteIds.length : null}
     />
   ) : null
-  const canTime = timingIsOn(intrasquad) && !meetHasEnded
-  const intrasquadCard =
-    intrasquad && (isCoach || signup || canTime) ? (
-      <LedgerCard title="Intrasquad">
-        {signup ? (
-          <LedgerRow
-            icon="clipboardCheck"
-            label={signup.signedUp ? "Your Sign-Up" : "Sign Up"}
-            href={`${meetPublicPath}/signup`}
-          />
-        ) : null}
-        {canTime ? <LedgerRow icon="stopwatch" label="Time a Lane" href={`${meetPublicPath}/time`} /> : null}
-        {isCoach ? <LedgerRow icon="swim" label="Run Meet" href={`${meetPublicPath}/run`} /> : null}
-      </LedgerCard>
-    ) : null
   const resultsLive =
     intrasquad?.heatSheetFinalAt != null && !meetHasEnded && isBeforeOrToday && heatSummary?.resultsInProgress === true
   const renderCompetitionCard = () =>
-    hasResources || isCoach || relaysHref ? (
+    hasResources || isCoach || relaysHref || linksBeforeOrder.length + linksAfterOrder.length > 0 ? (
       <MeetCompetitionCard
         isCoach={isCoach}
         meetId={meet.id}
@@ -654,7 +639,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
               ledger={
                 <>
                   {countdownCard}
-                  {intrasquadCard}
                   {signupCard}
                   {renderCompetitionCard()}
                   {travelCard}

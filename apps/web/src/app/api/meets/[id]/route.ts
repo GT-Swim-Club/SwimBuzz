@@ -45,7 +45,7 @@ import { athleteRosterNameLastFirst, athleteTeamSides, utcDayKey, isStaffRole } 
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
 import { applyMeetIntrasquad, assertIntrasquadChange } from "@/lib/intrasquad/settings"
 import { loadSignupStatus } from "@/lib/intrasquad/signup"
-import { timingIsOn } from "@/lib/intrasquad/watches"
+import { TIMED_EVENT_SELECT, timingIsNeeded } from "@/lib/intrasquad/watches"
 import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
 export const runtime = "nodejs"
@@ -62,7 +62,7 @@ export async function GET(
   const meet = await prisma.meet.findFirst({
     where: isCuid(param) ? { OR: [{ id: param }, { slug: param }] } : { slug: param },
     include: {
-      intrasquad: { include: { _count: { select: { events: { where: { postedAt: { not: null } } } } } } },
+      intrasquad: { include: { events: { select: TIMED_EVENT_SELECT } } },
       swims: {
         include: {
           athlete: {
@@ -198,12 +198,12 @@ export async function GET(
     relayLineups: meet.intrasquad ? [] : buildRelayLineups(meet, seasonRoster),
     meetHasEnded: ended,
     signup: await loadSignupStatus(meet, session.user.id),
-    /** Whether anyone can time a lane now. */
-    timing: timingIsOn(meet.intrasquad) && !ended,
+    /** Whether there are lanes left to time. */
+    timing: timingIsNeeded(meet.intrasquad) && !ended,
     /** The intrasquad printouts anyone can open by now. */
     intrasquadSheets: [
       ...(meet.intrasquad?.heatSheetFinalAt ? ["psych", "heats"] : []),
-      ...(meet.intrasquad?._count.events ? ["results"] : []),
+      ...(meet.intrasquad?.events.some((e) => e.postedAt) ? ["results"] : []),
     ],
     viewer: {
       athleteId: viewerAthleteId,

@@ -31,6 +31,8 @@ export type CompetitionLink = {
   icon: LedgerIconName
   /** Opens in a new tab instead of the in-app preview. */
   external?: boolean
+  /** One of the app's own pages, not a resource staff add. */
+  page?: boolean
   forcePdf?: boolean
   downloadName?: string
 }
@@ -85,13 +87,13 @@ export function MeetCompetitionCard({
   const visibleEventOrder = packetUrl && hiddenUrls.has(packetUrl) ? null : eventOrder
 
   const hasResources =
-    visibleBeforeOrder.length + visibleAfterOrder.length > 0 ||
+    [...visibleBeforeOrder, ...visibleAfterOrder].some((link) => !link.page) ||
     (visibleEventOrder?.sessions.length ?? 0) > 0
-  const hasRows = hasResources || Boolean(relaysHref)
+  const hasRows = hasResources || Boolean(relaysHref) || visibleBeforeOrder.length + visibleAfterOrder.length > 0
 
   const renderLink = (link: CompetitionLink) =>
-    link.external ? (
-      <LedgerRow key={link.key} icon={link.icon} label={link.label} href={link.url} external />
+    link.external || link.page ? (
+      <LedgerRow key={link.key} icon={link.icon} label={link.label} href={link.url} external={link.external} />
     ) : (
       <FilePreviewButton
         key={link.key}

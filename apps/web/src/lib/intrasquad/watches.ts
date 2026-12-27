@@ -37,6 +37,16 @@ export function timingIsOn(run: { phoneTiming: boolean; heatSheetFinalAt: Date |
   return Boolean(run?.phoneTiming && run.heatSheetFinalAt)
 }
 
+/** What `timingIsNeeded` goes by, for an intrasquad's events. */
+export const TIMED_EVENT_SELECT = { postedAt: true, _count: { select: { lanes: true } } } satisfies Prisma.IntrasquadEventSelect
+
+/** Whether to send timers there: not once every event being swum has its results up. */
+export function timingIsNeeded(
+  run: (NonNullable<Parameters<typeof timingIsOn>[0]> & { events: { postedAt: Date | null; _count: { lanes: number } }[] }) | null
+): boolean {
+  return timingIsOn(run) && run!.events.some((e) => !e.postedAt && e._count.lanes > 0)
+}
+
 /** The athletes scratched from an event, or from the whole meet: their lanes are empty. */
 export async function scratchedFrom(intrasquadId: string, eventId: string): Promise<Set<string>> {
   const swimmers = await prisma.intrasquadSwimmer.findMany({
