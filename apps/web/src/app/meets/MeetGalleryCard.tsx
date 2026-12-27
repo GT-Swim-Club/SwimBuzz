@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react"
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { AppIcon } from "@/components/ui/AppIcon"
 
 /**
@@ -124,39 +124,41 @@ function CardIcon({ src, textEl, className = "" }: { src: string; textEl: HTMLDi
 }
 
 /**
- * True when the actions wouldn't fit beside the text block and would wrap onto
- * their own line under it — the card then pins them to its top right instead.
- * Mirrors the flex-wrap rule (text block's min width + gap + actions width vs.
- * the row's content width) rather than detecting the wrap, since moving the
- * actions out of the row would undo the wrap and flip it straight back.
+ * Where the actions go when they wouldn't fit beside the text block and would wrap onto their own
+ * line under it: pinned to the card's top right, this many px down so they clear the badge there.
+ * Null when they fit. Mirrors the flex-wrap rule (text block's min width + gap + actions width vs.
+ * the row's content width) rather than detecting the wrap, since moving the actions out of the row
+ * would undo the wrap and flip it straight back. Takes the elements themselves (not refs), as the
+ * actions can turn up after the card does.
  */
-function useActionsOnTop(
-  rowRef: RefObject<HTMLDivElement | null>,
-  textBlockRef: RefObject<HTMLDivElement | null>,
-  actionsRef: RefObject<HTMLDivElement | null>
-): boolean {
-  const [onTop, setOnTop] = useState(false)
+function useActionsTop(
+  row: HTMLElement | null,
+  text: HTMLElement | null,
+  actions: HTMLElement | null,
+  badge: HTMLElement | null
+): number | null {
+  const [top, setTop] = useState<number | null>(null)
 
   useLayoutEffect(() => {
-    const row = rowRef.current
-    const text = textBlockRef.current
-    const actions = actionsRef.current
     if (!row || !text || !actions) return
     const check = () => {
       const rowStyle = getComputedStyle(row)
       const content = row.clientWidth - parseFloat(rowStyle.paddingLeft) - parseFloat(rowStyle.paddingRight)
       const needed = parseFloat(getComputedStyle(text).minWidth) + parseFloat(rowStyle.columnGap) + actions.offsetWidth
-      setOnTop(needed > content + 0.5)
+      const badgeBottom = badge?.offsetHeight ? badge.offsetTop + badge.offsetHeight + CORNER_GAP_PX : 0
+      setTop(needed > content + 0.5 ? badgeBottom : null)
     }
     check()
     const observer = new ResizeObserver(check)
-    observer.observe(row)
-    observer.observe(actions)
+    for (const el of [row, actions, badge]) if (el) observer.observe(el)
     return () => observer.disconnect()
-  }, [rowRef, textBlockRef, actionsRef])
+  }, [row, text, actions, badge])
 
-  return onTop
+  return actions ? top : null
 }
+
+/** Between the badge and the actions under it. */
+const CORNER_GAP_PX = 8
 
 /**
  * Full-bleed banner card with the meet details on a dark scrim. The whole card
@@ -191,11 +193,11 @@ export default function MeetGalleryCard({
   actions?: ReactNode
 }) {
   const [textEl, setTextEl] = useState<HTMLDivElement | null>(null)
-  const rowRef = useRef<HTMLDivElement>(null)
-  const textBlockRef = useRef<HTMLDivElement>(null)
-  const actionsRef = useRef<HTMLDivElement>(null)
-  const actionsOnTop = useActionsOnTop(rowRef, textBlockRef, actionsRef)
-  const actionsInCorner = !!actions && actionsOnTop
+  const [rowEl, setRowEl] = useState<HTMLDivElement | null>(null)
+  const [textBlockEl, setTextBlockEl] = useState<HTMLDivElement | null>(null)
+  const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null)
+  const [badgeEl, setBadgeEl] = useState<HTMLDivElement | null>(null)
+  const actionsTop = useActionsTop(rowEl, textBlockEl, actionsEl, badgeEl)
   const metaStyle = { fontSize: TYPE.meta }
   const dateMeta = (
     <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
@@ -237,23 +239,10 @@ export default function MeetGalleryCard({
         <div className="pointer-events-none absolute inset-0 -z-[5] hidden bg-linear-to-br @max-[480px]:block from-black/90 via-black/78 via-15% to-transparent to-40%" />
       )}
 
-      {/* With the icon in the top-left corner, the badge takes the top-right one —
-          unless actions sit there (moved up from beside the text: `actionsOnTop`; a
-          staff card's actions beside the text leave the corner free), when it stays beside the icon, centered on it, and
-          wraps under it when the row would run into them (the max width leaves room
-          for one action button: 2.57em at the action size, plus a gap). On wider
-          cards the corner icon is hidden, so the badge alone sits top-left. */}
+      {/* With the icon in the top-left corner, or actions moved up under it, the badge takes the
+          top-right one. On wider cards the corner icon is hidden, so the badge alone sits top-left. */}
       {(badge || iconUrl) && (
-        <div
-          className={`pointer-events-none absolute left-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-wrap gap-2 *:pointer-events-auto ${
-            actionsInCorner ? "items-center" : "right-[clamp(12px,1.3cqw,16px)] items-start justify-between"
-          }`}
-          style={
-            actionsInCorner
-              ? { maxWidth: `calc(100% - 2 * clamp(12px, 1.3cqw, 16px) - 2.57 * ${TYPE.action} - 8px)` }
-              : undefined
-          }
-        >
+        <div className="pointer-events-none absolute inset-x-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] z-[2] flex flex-wrap items-start justify-between gap-2 *:pointer-events-auto">
           {iconUrl && (
             <img
               src={iconUrl}
@@ -261,14 +250,18 @@ export default function MeetGalleryCard({
               className="hidden aspect-square @max-[480px]:block w-[clamp(52px,22cqw,72px)] object-contain drop-shadow-lg drop-shadow-black/45"
             />
           )}
-          {badge}
+          {badge ? (
+            <div ref={setBadgeEl} className={actionsTop != null ? "ml-auto" : ""}>
+              {badge}
+            </div>
+          ) : null}
         </div>
       )}
 
       {/* Not positioned, so actions moved to the top right anchor to the card
           (the card's `isolate` + the banner's negative z keep this row above it). */}
-      <div ref={rowRef} className="flex flex-wrap items-center gap-4 bg-gradient-to-t from-black/90 via-black/78 via-55% to-transparent px-[clamp(16px,2.2cqw,28px)] pb-[clamp(16px,1.9cqw,24px)] pt-16 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]">
-        <div ref={textBlockRef} className="flex min-w-[220px] flex-1 items-center gap-[clamp(10px,1.1cqw,16px)]">
+      <div ref={setRowEl} className="flex flex-wrap items-center gap-4 bg-gradient-to-t from-black/90 via-black/78 via-55% to-transparent px-[clamp(16px,2.2cqw,28px)] pb-[clamp(16px,1.9cqw,24px)] pt-16 text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]">
+        <div ref={setTextBlockEl} className="flex min-w-[220px] flex-1 items-center gap-[clamp(10px,1.1cqw,16px)]">
           {iconUrl && <CardIcon src={iconUrl} textEl={textEl} className="@max-[480px]:hidden" />}
           <div ref={setTextEl} className="flex min-w-0 flex-1 flex-col gap-1">
             {eyebrow}
@@ -286,13 +279,16 @@ export default function MeetGalleryCard({
         </div>
         {actions && (
           <div
-            ref={actionsRef}
+            ref={setActionsEl}
             className={`z-[2] flex shrink-0 items-center gap-[0.86em] ${
-              actionsOnTop
-                ? "absolute right-[clamp(12px,1.3cqw,16px)] top-[clamp(12px,1.3cqw,16px)] *:bg-black/70 *:backdrop-blur-md"
+              actionsTop != null
+                ? "absolute right-[clamp(12px,1.3cqw,16px)] *:bg-black/70 *:backdrop-blur-md"
                 : "relative"
             }`}
-            style={{ fontSize: TYPE.action }}
+            style={{
+              fontSize: TYPE.action,
+              ...(actionsTop != null ? { top: `calc(clamp(12px, 1.3cqw, 16px) + ${actionsTop}px)` } : {}),
+            }}
           >
             {actions}
           </div>
