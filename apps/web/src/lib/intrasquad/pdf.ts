@@ -320,14 +320,23 @@ export function buildIntrasquadPdf({ kind, meetName, details, iconPng, state }: 
     })
   }
 
+  /** An event as it's listed: a mixed one scored by gender is its women's event, then its men's. */
+  function listedEvents(event: IntrasquadEventItem): { event: IntrasquadEventItem; lists: (entry: EventEntry) => boolean }[] {
+    if (event.gender !== "X" || event.isRelay || !state.scoreByGender) return [{ event, lists: () => true }]
+    return (["F", "M"] as const).map((gender) => ({ event: { ...event, gender }, lists: (entry) => entry.gender === gender }))
+  }
+
   function psych() {
     const blocks = events.flatMap(({ event }) => {
-      const entries = eventEntries(state, event)
-      const ranks = seedRanks(entries)
-      return listBlocks(
-        event,
-        entries.map((entry) => ({ mark: String(ranks.get(entry.key)), entry, time: entryTime(entry) }))
-      )
+      const entered = eventEntries(state, event)
+      return listedEvents(event).flatMap(({ event: listed, lists }) => {
+        const entries = entered.filter(lists)
+        const ranks = seedRanks(entries)
+        return listBlocks(
+          listed,
+          entries.map((entry) => ({ mark: String(ranks.get(entry.key)), entry, time: entryTime(entry) }))
+        )
+      })
     })
     flow(blocks, drawHeader(INTRASQUAD_PDFS.psych))
   }
@@ -414,13 +423,12 @@ export function buildIntrasquadPdf({ kind, meetName, details, iconPng, state }: 
       .flatMap(({ event, rows }) => {
         const placed = eventResults(state, event, rows)
         const order = (r: LaneRow) => placed.get(r.entry.key)?.place ?? (r.status === "DQ" ? 1000 : 1001)
-        const split = event.gender === "X" && !event.isRelay && state.scoreByGender
-        const listed = rows.filter((r) => r.timeMs != null || r.status)
-        const groups = split ? (["F", "M"] as const).map((g) => ({ gender: g, rows: listed.filter((r) => r.entry.gender === g) })) : [{ gender: event.gender, rows: listed }]
-        return groups.flatMap((group) =>
+        const swum = rows.filter((r) => r.timeMs != null || r.status)
+        return listedEvents(event).flatMap(({ event: listed, lists }) =>
           listBlocks(
-            { ...event, gender: group.gender },
-            group.rows
+            listed,
+            swum
+              .filter((r) => lists(r.entry))
               .sort((a, b) => order(a) - order(b) || a.entry.name.localeCompare(b.entry.name))
               .map((r) => {
                 const result = placed.get(r.entry.key)
