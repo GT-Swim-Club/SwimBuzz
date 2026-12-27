@@ -39,7 +39,7 @@ async function main() {
     .replace(/\bJson\b/g, "String")
   for (const name of enums) schema = schema.replace(new RegExp(`\\b${name}\\b`, "g"), "String")
   schema = schema.replace(/@default\(([A-Z][A-Z_]+)\)/g, '@default("$1")')
-    .replace(/^(\s*\w+\s+)(?:String|Int)\[\]([^\n]*)/gm, (_, prefix, rest) => `${prefix}String ${rest.includes("@default") ? rest.replace(/@default\(\[\]\)/, '@default("")') : '@default("")' + rest}`)
+    .replace(/^(\s*\w+\s+)(?:String|Int)\[\]([^\n]*)/gm, (_, prefix, rest) => `${prefix}String ${rest.includes("@default") ? rest.replace(/@default\(\[[^\]]*\]\)/, '@default("")') : '@default("")' + rest}`)
   const schemaPath = path.join(tmp, "schema.prisma")
   fs.writeFileSync(schemaPath, schema)
   const cli = require.resolve("prisma/build/index.js")
@@ -180,7 +180,8 @@ async function main() {
 
     // Private practices: owner-only (coaches included), capped, never in Trash, gone with their owner.
     const isStaffRole = role => ["COACH", "EXEC"].includes(role)
-    const access = loadTS("src/lib/practice/practice-access.ts", { "@/lib/prisma": { prisma }, "@swimbuzz/shared": { isStaffRole } })
+    // With the feature on, whatever the app's switch says.
+    const access = loadTS("src/lib/practice/practice-access.ts", { "@/lib/prisma": { prisma }, "@swimbuzz/shared": { isStaffRole, PRIVATE_PRACTICES_ENABLED: true } })
     const owner = await prisma.user.create({ data: { email: "owner@example.test" } })
     const me = { userId: owner.id, isStaff: false }
     const coach = { userId: user.id, isStaff: true }
@@ -214,15 +215,16 @@ async function main() {
 
     let session = null
     const routes = loadTS("src/app/api/recently-deleted/route.ts", {
-      "next/cache": { revalidatePath() {} }, "@/lib/auth/session": { getSession: async () => session },
+      "next/cache": { revalidatePath() {} }, "@/lib/auth/denied": loadTS("src/lib/auth/denied.ts", {}), "@/lib/auth/session": { getSession: async () => session },
       "@swimbuzz/shared": { isStaffRole: role => ["COACH", "EXEC"].includes(role) }, "@/lib/recovery/recovery": service,
     })
     const request = body => new Request("http://localhost/api/recently-deleted", { method: "POST", body: JSON.stringify(body) })
     for (const role of [null, "ATHLETE"]) {
       session = role ? { user: { role } } : null
-      assert.equal((await routes.GET()).status, 403)
-      assert.equal((await routes.POST(request({ kind: "meet", id: "missing" }))).status, 403)
-      assert.equal((await routes.DELETE(request({ kind: "meet", id: "missing" }))).status, 403)
+      const refused = role ? 403 : 401
+      assert.equal((await routes.GET()).status, refused)
+      assert.equal((await routes.POST(request({ kind: "meet", id: "missing" }))).status, refused)
+      assert.equal((await routes.DELETE(request({ kind: "meet", id: "missing" }))).status, refused)
     }
     for (const role of ["COACH", "EXEC"]) {
       session = { user: { role } }
