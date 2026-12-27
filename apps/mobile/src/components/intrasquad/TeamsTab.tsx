@@ -4,11 +4,13 @@ import { formatPoints } from "@swimbuzz/shared"
 import {
   balanceRelays,
   balanceSwimmers,
+  pointsApart,
   projectedTotals,
   suggestChanges,
   teamName,
   teamsBalanced,
   type BalanceSwimmer,
+  type TeamChange,
 } from "@swimbuzz/shared/intrasquad"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { usePalette } from "@swimbuzz/ui"
@@ -34,17 +36,17 @@ export function TeamsTab({ state, run, pending, buildingRelays, goTo }: RunProps
 
   if (swimmers.length === 0) return <Empty action={{ label: "Go to Entries", onPress: () => goTo("entries") }}>No sign-ups yet.</Empty>
 
-  /** What a change leaves: the points apart, and the women and men on each team when that changes. */
-  function after(ids: string[], gap: number): string {
+  /** What a change leaves: how far apart the points are, and the women and men on each team when that changes. */
+  function after(change: TeamChange): string {
     const counts = ([["women", "F"], ["men", "M"]] as const).flatMap(([label, gender]) => {
       const count = (moved: boolean) =>
         ([1, 2] as const).map(
-          (team) => swimmers.filter((s) => s.gender === gender && (moved && ids.includes(s.id) ? other(s.team) : s.team) === team).length
+          (team) => swimmers.filter((s) => s.gender === gender && (moved && change.ids.includes(s.id) ? other(s.team) : s.team) === team).length
         )
       const [now, then] = [count(false), count(true)]
       return now[0] === then[0] ? [] : [`${then[0]}–${then[1]} ${label}`]
     })
-    return [...counts, gap === 0 ? "Even points" : `${formatPoints(gap)} points apart`].join(" · ")
+    return [...counts, pointsApart(change)].join(" · ")
   }
 
   async function balance() {
@@ -130,7 +132,7 @@ export function TeamsTab({ state, run, pending, buildingRelays, goTo }: RunProps
                           ? change.ids.map((id) => names.get(id)).join(" ⇄ ")
                           : `${names.get(change.ids[0]!)} → ${teamName(state, other(teamOf.get(change.ids[0]!) ?? null))}`}
                       </Text>
-                      <Text style={styles.after}>{after(change.ids, change.gap)}</Text>
+                      <Text style={styles.after}>{after(change)}</Text>
                     </View>
                     <SmallButton
                       label={change.ids.length === 2 ? "Swap" : "Move"}

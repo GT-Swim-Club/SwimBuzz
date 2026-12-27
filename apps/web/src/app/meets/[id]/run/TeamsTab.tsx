@@ -15,7 +15,16 @@ import {
   TeamPillToneFor,
   type RunProps,
 } from "./ui"
-import { balanceRelays, balanceSwimmers, projectedTotals, suggestChanges, teamName, teamsBalanced } from "@swimbuzz/shared/intrasquad"
+import {
+  balanceRelays,
+  balanceSwimmers,
+  pointsApart,
+  projectedTotals,
+  suggestChanges,
+  teamName,
+  teamsBalanced,
+  type TeamChange,
+} from "@swimbuzz/shared/intrasquad"
 
 export default function TeamsTab({ state, run, pending, buildingRelays, goTo }: RunProps) {
   const [balancing, setBalancing] = useState(false)
@@ -45,18 +54,18 @@ export default function TeamsTab({ state, run, pending, buildingRelays, goTo }: 
     )
   }
 
-  /** What a change leaves: the points apart, and the women and men on each team when that changes. */
-  function after(ids: string[], gap: number): string {
+  /** What a change leaves: how far apart the points are, and the women and men on each team when that changes. */
+  function after(change: TeamChange): string {
     const counts = ([["women", "F"], ["men", "M"]] as const).flatMap(([label, gender]) => {
       const count = (moved: boolean) =>
         ([1, 2] as const).map((team) => {
-          const on = (s: (typeof swimmers)[number]) => (moved && ids.includes(s.id) ? (s.team === 1 ? 2 : 1) : s.team)
+          const on = (s: (typeof swimmers)[number]) => (moved && change.ids.includes(s.id) ? (s.team === 1 ? 2 : 1) : s.team)
           return swimmers.filter((s) => s.gender === gender && on(s) === team).length
         })
       const [now, then] = [count(false), count(true)]
       return now[0] === then[0] ? [] : [`${then[0]}–${then[1]} ${label}`]
     })
-    return [...counts, gap === 0 ? "Even points" : `${formatPoints(gap)} points apart`].join(" · ")
+    return [...counts, pointsApart(change)].join(" · ")
   }
 
   async function balance() {
@@ -147,7 +156,7 @@ export default function TeamsTab({ state, run, pending, buildingRelays, goTo }: 
                           ? change.ids.map((id) => names.get(id)).join(" ⇄ ")
                           : `${names.get(change.ids[0])} → ${teamName(state, teamOf.get(change.ids[0]) === 1 ? 2 : 1)}`}
                       </span>
-                      <span className="tabular-nums text-foreground-secondary">{after(change.ids, change.gap)}</span>
+                      <span className="tabular-nums text-foreground-secondary">{after(change)}</span>
                     </span>
                     <button
                       type="button"

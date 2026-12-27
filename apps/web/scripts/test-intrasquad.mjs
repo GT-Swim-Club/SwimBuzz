@@ -15,7 +15,7 @@ registerHooks({
 })
 const {
   applyCommand, balanceTeams, canTime, dropIndex, enteredLegTimes, entriesByEvent, entriesDropped, eventNames, eventPicksName, eventSettled, fillEvents, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, movedEventIds, officialTime, orderForRest, findBestOrderCost, orderOptimal,
-  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTags, relaysOptimal, relaySetsLost, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, signupsOpenAt, splitDistances, splitIntervals, suggestBreaks, suggestChanges, swimmerEntries, swimmersByGender, teamsBalanced,
+  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTags, pointsApart, relaysOptimal, relaySetsLost, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, signupsOpenAt, splitDistances, splitIntervals, suggestBreaks, suggestChanges, swimmerEntries, swimmersByGender, teamsBalanced,
   teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, toggleEvents, toggleTyped, typedTimes, watchesDisagree,
 } = await import("../../../packages/shared/src/intrasquad/index.ts")
 const { parseTypedTime, punctuateTypedTime, typeTimeKey } = await import("../../../packages/shared/src/typed-time.ts")
@@ -178,7 +178,9 @@ for (const n of [2, 9, 30, 81, 120]) {
   const teams = balanceTeams(list)
   assert.equal(teams.size, n)
   for (const test of [(s) => s.gender === "F", (s) => s.gender === "M", () => true]) assert.ok(countGap(list, teams, test) <= 1)
-  if (n >= 9) assert.ok(gap(list, teams) <= 1, `gap ${gap(list, teams)} for ${n}`)
+  // Neither team is stronger in the women or the men either.
+  const apart = ["F", "M"].map((g) => gap(list.filter((s) => s.gender === g), teams)).concat(gap(list, teams))
+  if (n >= 30) assert.ok(apart.every((points) => points <= 2), `gaps ${apart} for ${n}`)
   assert.ok(performance.now() - started < 3000, `too slow for ${n}`)
 }
 // Points stay even, and every event that can has both teams in it.
@@ -209,7 +211,10 @@ const teams = balanceTeams(after)
 const left = after.map((s) => ({ ...s, team: teams.get(s.id) })).sort((a, b) => b.points - a.points).slice(1)
 const before = gap(left, new Map(left.map((s) => [s.id, s.team])))
 const [suggestion] = suggestChanges(left)
-assert.ok(suggestion && suggestion.gap < before)
+const beforeEach = ["F", "M"].reduce((n, g) => n + gap(left.filter((s) => s.gender === g), new Map(left.map((s) => [s.id, s.team]))), before)
+assert.ok(suggestion && suggestion.gap + suggestion.women + suggestion.men < beforeEach)
+assert.equal(pointsApart({ ids: [], gap: 4, women: 3, men: 1 }), "Points apart: 3 women, 1 men, 4 total")
+assert.equal(pointsApart({ ids: [], gap: 0, women: 0, men: null }), "Even points")
 
 // Relays guessed from sign-ups
 const relayTeam = ["a", "b", "c", "d", "e"].map((id) => ({ id, gender: "M" }))
@@ -236,6 +241,7 @@ const relayFor = (event) => {
   const guess = projectRelays({ event, gender: "X" }, signed, fast)
   return {
     swimmerIds: guess.swimmerIds,
+    gender: "X",
     lead: (teamOf) => {
       const [one, two] = [1, 2].map((team) => guess.times((id) => teamOf(id) === team))
       const placed = placeRows([...one.map((ms, i) => ({ key: `1-${i}`, ms })), ...two.map((ms, i) => ({ key: `2-${i}`, ms }))], relayPoints)

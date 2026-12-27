@@ -197,6 +197,7 @@ export function balanceRelays(state: IntrasquadState): BalanceRelay[] {
       const guess = relayGuess(state, event)
       return {
         swimmerIds: guess.swimmerIds,
+        gender: event.gender,
         lead: (teamOf) => {
           const [one, two] = ([1, 2] as const).map((team) => guess.times((id) => teamOf(id) === team))
           const placed = placeRows([...guessedRows(1, one), ...guessedRows(2, two)], state.scoring.relay)
