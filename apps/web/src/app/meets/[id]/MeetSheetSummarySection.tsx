@@ -6,6 +6,7 @@ import Link from "next/link"
 import {
   alternateLabel,
   eventGenderWord,
+  formatPoints,
   rosterNameFirstLast,
   rosterNamePreferred,
   splitRosterName,
@@ -700,6 +701,7 @@ function AthleteCardHeader({
   mine = false,
   team,
   teamTone,
+  points,
   remove,
 }: {
   href: string
@@ -709,6 +711,8 @@ function AthleteCardHeader({
   mine?: boolean
   team?: string
   teamTone?: ComponentProps<typeof TeamPill>["tone"]
+  /** Their individual points at the meet, at the right end of the header. */
+  points?: number
   remove?: ReactNode
 }) {
   return (
@@ -723,6 +727,11 @@ function AthleteCardHeader({
           <RosterName name={name} />
           {team ? <TeamPill team={team} tone={teamTone} /> : null}
         </span>
+        {points ? (
+          <span className="ml-auto shrink-0 whitespace-nowrap pr-[5px] text-xs tabular-nums text-foreground-secondary">
+            {formatPoints(points)} pts
+          </span>
+        ) : null}
       </Link>
       {remove ? <span className="flex shrink-0 pr-3">{remove}</span> : null}
     </div>
@@ -936,12 +945,14 @@ function summaryRowPdf(
   const relayLetter = displayRelayLetter(entry.relayLetter)
   const relayName = eventView ? view.label : relayDisplayName(entry.event, relayLetter, true, entry.gender)
   const relayFullName = eventView ? undefined : relayDisplayName(entry.event, relayLetter, false, entry.gender)
-  const startTime = (display.showHeatLane && entry.startTime) || undefined
+  // As on screen: once the result is in, the heat & lane are only in the swim's detail.
+  const posted = view.result.kind === "done"
+  const startTime = (!posted && entry.startTime) || undefined
   // As on screen, a relay athlete's leg follows the name ("200 Medley A (4th)") and their split
   // sits under the time; the round rides beside the name (then any result tags). Under the name go
   // the leg's own 50s when the results time them, in columns like an individual swim's splits.
   const legs = view.isRelay ? relayLegs(entry) : []
-  const heatLane = inHeat ? (view.lane != null ? `Lane ${view.lane}` : null) : display.showHeatLane ? view.heatLane : null
+  const heatLane = inHeat ? (view.lane != null ? `Lane ${view.lane}` : null) : posted ? null : view.heatLane
   return {
     eventNumber: view.badgeNumber,
     label: (view.isRelay ? relayName : view.label) ?? "",
@@ -1382,7 +1393,7 @@ function SummaryEntryRow({
 }
 
 /** The settings menu's flyouts. */
-type SettingsSubmenu = "session" | "rounds" | "gender" | "rows" | "show" | "share"
+type SettingsSubmenu = "session" | "rounds" | "gender" | "rows" | "share"
 
 const DENSITY_KEY = "swimbuzz-summary-row-density"
 const ROWINFO_KEY = "swimbuzz-summary-row-info"
@@ -1593,7 +1604,6 @@ export default function MeetSheetSummarySection({
   const [mineOnly, setMineOnly] = useState(initialView.mine)
   const [density, setDensity] = useState<RowDensity>("cozy")
   const [showRound, setShowRound] = useState(true)
-  const [showHeatLane, setShowHeatLane] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settingsMenu = useMenuPresence(settingsOpen)
   /** The settings menu's open flyout, if any. */
@@ -1611,7 +1621,7 @@ export default function MeetSheetSummarySection({
   const rosterJumpRef = useRef(false)
 
   useEffect(() => {
-    let saved: { density?: RowDensity; round?: boolean; hl?: boolean } = {}
+    let saved: { density?: RowDensity; round?: boolean } = {}
     // The URL's view wins; without one, the saved view — unless the page was opened on one swim,
     // which a saved filter or the roster view would hide (its row opens from the URL hash).
     const view = viewFromUrl || linkedToSwim() ? null : readSavedView(viewKey)
@@ -1621,13 +1631,11 @@ export default function MeetSheetSummarySection({
       saved = {
         density: d === "cozy" || d === "compact" ? d : undefined,
         round: info ? info.round !== false : undefined,
-        hl: info ? info.hl !== false : undefined,
       }
     } catch {}
     const frame = requestAnimationFrame(() => {
       if (saved.density) setDensity(saved.density)
       if (saved.round != null) setShowRound(saved.round)
-      if (saved.hl != null) setShowHeatLane(saved.hl)
       if (view) {
         setViewMode(view.viewMode)
         setViewByEvent(view.viewByEvent)
@@ -1736,16 +1744,12 @@ export default function MeetSheetSummarySection({
     setSettingsOpen(false)
   }
 
-  function toggleRowInfo(which: "round" | "hl") {
-    const round = which === "round" ? !showRound : showRound
-    const hl = which === "hl" ? !showHeatLane : showHeatLane
-    setShowRound(round)
-    setShowHeatLane(hl)
-    persist(ROWINFO_KEY, JSON.stringify({ round, hl }))
+  function toggleRound() {
+    setShowRound(!showRound)
+    persist(ROWINFO_KEY, JSON.stringify({ round: !showRound }))
   }
 
-  // Points stay off the rows; the swim's detail modal shows them.
-  const display: RowDisplay = { density, showRound, showHeatLane }
+  const display: RowDisplay = { density, showRound }
 
   const athleteGenders = new Map(
     athletes
@@ -1794,6 +1798,14 @@ export default function MeetSheetSummarySection({
         .filter((entry) => !entry.isRelayLeadoff)
         .map(applyCoachHeatLane)
     : []
+  // Each athlete's points across the meet, whatever the filters show. Individual swims only, as in the
+  // highlights' top scorers: relay points stay with the relay.
+  const pointsByAthlete = new Map<string, number>()
+  for (const entry of displayEntries) {
+    if (entry.entryType === "relay_team") continue
+    const points = rowRoundResult(entry, displayEntries).points
+    if (points) pointsByAthlete.set(entry.athleteId, (pointsByAthlete.get(entry.athleteId) ?? 0) + points)
+  }
   // By athlete: each relay sits in the section of every swimmer on it (relay-only swimmers get
   // a section too), so there's no separate relays list.
   const grouped = (() => {
@@ -2480,35 +2492,13 @@ export default function MeetSheetSummarySection({
                       onClick={() => pickDensity("compact")}
                     />
                   </MenuSubmenu>
-                  <MenuSubmenu
-                    icon="lanes"
-                    label="Show"
-                    value={
-                      showRound && showHeatLane
-                        ? "All"
-                        : showRound
-                          ? "Round"
-                          : showHeatLane
-                            ? "Heat & lane"
-                            : "None"
-                    }
-                    {...submenuProps("show")}
-                  >
-                    <MenuItem
-                      role="menuitemcheckbox"
-                      icon="flag"
-                      label="Round"
-                      selected={showRound}
-                      onClick={() => toggleRowInfo("round")}
-                    />
-                    <MenuItem
-                      role="menuitemcheckbox"
-                      icon="lanes"
-                      label="Heat & lane"
-                      selected={showHeatLane}
-                      onClick={() => toggleRowInfo("hl")}
-                    />
-                  </MenuSubmenu>
+                  <MenuItem
+                    role="menuitemcheckbox"
+                    icon="flag"
+                    label="Show round"
+                    selected={showRound}
+                    onClick={toggleRound}
+                  />
                   {meetId ? (
                     <MenuSubmenu icon="share" label="Share" {...submenuProps("share")} onOpenChange={openShare}>
                       <MenuItem
@@ -2757,6 +2747,7 @@ export default function MeetSheetSummarySection({
                           avatarName={athleteNames.get(viewerAthleteId!) || "My Profile"}
                           team={athleteTeams[viewerAthleteId!]}
                           teamTone={teamTones[athleteTeams[viewerAthleteId!]]}
+                          points={pointsByAthlete.get(viewerAthleteId!)}
                           remove={isAttendingOnly(filteredMyEntries) ? removeAttending(filteredMyEntries[0]) : null}
                         />
                         {isAttendingOnly(filteredMyEntries) ? null : (
@@ -2792,6 +2783,7 @@ export default function MeetSheetSummarySection({
                           name={athleteGroup.name}
                           team={athleteTeams[athleteGroup.athleteId]}
                           teamTone={teamTones[athleteTeams[athleteGroup.athleteId]]}
+                          points={pointsByAthlete.get(athleteGroup.athleteId)}
                           remove={attending ? removeAttending(events[0]) : null}
                         />
                         {attending ? null : (

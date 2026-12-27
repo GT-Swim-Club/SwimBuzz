@@ -26,6 +26,7 @@ import {
   ErrorBlock,
   Muted,
   Screen,
+  SheetPresence,
   usePalette,
   useToast,
 } from "@swimbuzz/ui"
@@ -38,6 +39,7 @@ import { HeaderMenu } from "../../../../src/components/HeaderMenu"
 import { PageSkeleton } from "../../../../src/components/ListSkeletons"
 import { PageTitle } from "../../../../src/components/PageHeader"
 import { GroupLabel } from "../../../../src/components/Panel"
+import { RelayBuilderSheet } from "../../../../src/components/meet/RelayBuilderSheet"
 import { RelaysExportCapture } from "../../../../src/components/RelaysExportCapture"
 import { RelayPngPickerSheet } from "../../../../src/components/RelayPngPickerSheet"
 
@@ -53,6 +55,7 @@ export default function MeetRelaysScreen() {
   const tabBarPad = useTabBarScrollPadding()
   const collapse = useCollapsingHeader()
   const pageHeader = <CollapsingTabHeader title="Relays" header={collapse.header} back={{ fallbackHref: "/meets" }} />
+  const [builderOpen, setBuilderOpen] = useState(false)
   const [removingKey, setRemovingKey] = useState<string | null>(null)
 
   // Same query key as the meet screen, so opening Relays from there is instant.
@@ -195,6 +198,11 @@ export default function MeetRelaysScreen() {
             <PageTitle>{meetName}</PageTitle>
           </View>
         </View>
+        {isStaff ? (
+          <View style={styles.builder}>
+            <Button label="Relay builder" onPress={() => setBuilderOpen(true)} />
+          </View>
+        ) : null}
 
         {error ? (
           <ErrorBlock message={error instanceof Error ? error.message : "Failed to load relays"} />
@@ -366,7 +374,14 @@ export default function MeetRelaysScreen() {
         saving={shareBusy === "photos"}
         onSave={() => void saveToPhotos(pickedCaptureRef, () => setPngPicks(null))}
       />
-
+      <SheetPresence open={isStaff && builderOpen}>
+        <RelayBuilderSheet
+          meetId={id}
+          course={meet?.course ? String(meet.course) : "SCY"}
+          onClose={() => setBuilderOpen(false)}
+          onSaved={() => refetch()}
+        />
+      </SheetPresence>
     </Screen>
   )
 }
@@ -374,6 +389,7 @@ export default function MeetRelaysScreen() {
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
     titleRow: { alignItems: "center", flexDirection: "row", gap: spacing.sm, marginBottom: spacing.lg, marginTop: spacing.xs },
+    builder: { marginBottom: spacing.lg },
     genderGroup: { marginBottom: spacing.lg },
     eventGroup: { marginBottom: spacing.md, gap: spacing.xs },
     eventTitle: { color: c.text, fontSize: 15, fontWeight: "600" },

@@ -41,7 +41,6 @@ export type RowResult =
 export type RowDisplay = {
   density: RowDensity
   showRound: boolean
-  showHeatLane: boolean
 }
 
 export const PODIUM_PILL: Record<number, string> = {
@@ -345,7 +344,8 @@ export default function SummaryRow({
   // Beside the label rides the round; a relay leg & split goes under the time (SummaryRowResult).
   const besideLabel = display.showRound && round ? round : undefined
   const showRound = Boolean(besideLabel)
-  const showHL = display.showHeatLane && Boolean(heatLane || startTime)
+  // Once the result is in, the heat & lane are only in the row's detail.
+  const showHL = result.kind !== "done" && Boolean(heatLane || startTime)
   // How much of the row's detail has moved under the label (see RowFold): what this row needs to
   // keep its label whole, measured since it depends on the row's width (a phone has little room
   // beside the result columns), and shared with the other rows in a SummaryRowFold so they all

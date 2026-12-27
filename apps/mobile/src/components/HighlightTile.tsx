@@ -1,7 +1,7 @@
 import { Text, View } from "react-native"
 import type { StatCounter } from "@swimbuzz/shared"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { usePalette } from "@swimbuzz/ui"
+import { usePalette, withAlpha } from "@swimbuzz/ui"
 
 function isDropValue(value: string | number) {
   return typeof value === "string" && /^[-−]/.test(value)
@@ -18,16 +18,19 @@ export function medalColor(c: ColorPalette, place: number | undefined): string |
 /**
  * One highlight: its value (a drop in green), caps label, hint and detail. Also drawn in the Results
  * PNG, which passes `hintBesideLabel` to set a counter's hint after its label ("BUSIEST · 12 races").
- * The carousel passes `medalPlaces` to color a team score's 1st–3rd place gold, silver or bronze.
+ * The carousel passes `medalPlaces` to color a team score's 1st–3rd place gold, silver or bronze,
+ * and `clear` to let the page show through instead of a solid card.
  */
 export function HighlightTile({
   counter,
   hintBesideLabel = false,
   medalPlaces = false,
+  clear = false,
 }: {
   counter: StatCounter
   hintBesideLabel?: boolean
   medalPlaces?: boolean
+  clear?: boolean
 }) {
   const c = usePalette()
   const medal = medalPlaces ? medalColor(c, counter.place) : null
@@ -44,8 +47,8 @@ export function HighlightTile({
         paddingVertical: spacing.sm,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: c.borderSecondary,
-        backgroundColor: c.bgContainer,
+        borderColor: clear ? withAlpha(c.text, 0.08) : c.borderSecondary,
+        backgroundColor: clear ? undefined : c.bgContainer,
       }}
     >
       <Text

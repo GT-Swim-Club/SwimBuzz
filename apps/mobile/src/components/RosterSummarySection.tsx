@@ -1,6 +1,7 @@
 import type { ViewInstance, ScrollViewInstance } from "react-native"
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react"
-import { Alert, Pressable, Text, View } from "react-native"
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react"
+import { Alert, Animated, Image, Pressable, StyleSheet, Text, View } from "react-native"
+import { isLiquidGlassAvailable } from "expo-glass-effect"
 import * as Clipboard from "expo-clipboard"
 import * as Sharing from "expo-sharing"
 import AsyncStorage from "@react-native-async-storage/async-storage"
@@ -46,8 +47,8 @@ import {
   EmptyState,
   Muted,
   Section,
-  SectionHeader,
   usePalette,
+  SheetPresence,
   useToast,
 } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
@@ -55,13 +56,20 @@ import { api } from "../lib/api"
 import { CAPTURE_LAYOUT_MS, rosterSummaryPdfFile, saveCaptureToPhotos } from "../lib/roster-summary-share"
 import { HeatLaneSheet, type HeatLaneSlot } from "./HeatLaneSheet"
 import { RosterSummaryExportCapture } from "./RosterSummaryExportCapture"
+import { Icon } from "./Icon"
+import { ExpandingSearch } from "./ExpandingSearch"
+import { GlassBubble } from "./GlassBubble"
 import { HeaderMenu, type MenuSection } from "./HeaderMenu"
 import { type JumpRail, jumpLetter, letterRailItems, useRailPosition, type JumpRailItem } from "./JumpRail"
 import { scrollToView, type ScrollInset, useScrolledTo } from "../lib/scroll-to-view"
-import { Panel, PanelRow } from "./Panel"
-import { SearchField } from "./SearchField"
+import { medalColor } from "./HighlightTile"
+import { EventBadge } from "./intrasquad/ui"
+import { SegmentedOption, SegmentedToggle } from "./SegmentedToggle"
+import { SoftWash } from "./SoftWash"
+import { StickyGlassGroup } from "./StickyGlassGroup"
+import { SwimDetailSheet, timeDrop, type SwimDetail, type SwimDetailRound } from "./SwimDetailSheet"
 import { TeamPill } from "./TeamPill"
-import { TextToggle } from "./TextToggle"
+import { initialsFromName } from "./UserAvatar"
 
 /** Per meet: the list's view and filters, kept for a while (like the web's saved view), not for good. */
 const VIEW_KEY_PREFIX = "swimbuzz.summaryView:"
@@ -100,22 +108,42 @@ async function readSavedView(meetId: string): Promise<SavedSummaryView | null> {
 /** A filter that's on, as a removable chip under the search field. */
 type ActiveFilter = { key: string; label: string; clear: () => void }
 
+/** The list's two views, with the web switch's icons. */
 const MODES = [
-  { value: "athlete", label: "By athlete" },
-  { value: "event", label: "By event" },
+  { value: "athlete", label: "By athlete", icon: "user" },
+  { value: "event", label: "By event", icon: "eventOrder" },
 ] as const
 
-/** A row's time with its place and points under it. */
-function EntryTime({ time, isSeed, note }: { time: string | null; isSeed: boolean; note: string }) {
+/** A row's text sizes, the same on both sides: its title and time, and the line under each. */
+const ROW_TEXT = { title: 17.5, detail: 14, detailLine: 19 }
+
+/** A row's time with its time drop and place under it. */
+function EntryTime({
+  time,
+  isSeed,
+  place,
+  podium,
+  drop,
+  note,
+}: {
+  time: string | null
+  isSeed: boolean
+  place: string | null
+  /** The place, when it's a final's top three. */
+  podium?: number
+  drop: ReturnType<typeof timeDrop>
+  note: string
+}) {
   const c = usePalette()
   if (!time && !note) return null
+  const medal = medalColor(c, podium)
   return (
-    <View style={{ alignItems: "flex-end", alignSelf: "flex-start", flexShrink: 0 }}>
+    <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
       {time ? (
         <Text
           style={{
             color: isSeed ? c.textSecondary : c.text,
-            fontSize: 16,
+            fontSize: ROW_TEXT.title,
             fontVariant: ["tabular-nums"],
             fontWeight: isSeed ? "500" : "700",
           }}
@@ -123,8 +151,12 @@ function EntryTime({ time, isSeed, note }: { time: string | null; isSeed: boolea
           {time}
         </Text>
       ) : null}
-      {note ? (
-        <Text style={{ color: c.textTertiary, fontSize: 12, fontVariant: ["tabular-nums"], lineHeight: 18, marginTop: 2 }}>
+      {place || drop || note ? (
+        <Text style={{ color: c.textTertiary, fontSize: ROW_TEXT.detail, fontVariant: ["tabular-nums"], lineHeight: ROW_TEXT.detailLine, marginTop: 1 }}>
+          {drop ? <Text style={{ color: drop.color }}>{drop.label}</Text> : null}
+          {drop && place ? "  " : null}
+          {place ? <Text style={medal ? { color: medal, fontWeight: "600" } : undefined}>{place}</Text> : null}
+          {(drop || place) && note ? " · " : null}
           {note}
         </Text>
       ) : null}
@@ -141,6 +173,9 @@ export type RosterSummaryEntry = {
   eventGender?: "X"
   entryType?: "individual" | "relay_team"
   seedTime?: string
+  /** The finals heat sheet's seed (the prelims time), and a finals row's own prelims seed. */
+  finalsSheetSeedTime?: string
+  prelimSeedTime?: string
   heat?: number
   heatTotal?: number
   lane?: number
@@ -171,6 +206,10 @@ export type RosterSummaryEntry = {
   prelimPoints?: number
   finalPoints?: number
   resultStatus?: string
+  prelimStatus?: string
+  finalStatus?: string
+  /** Its final is a timed final: the event has no prelims. */
+  timedFinal?: boolean
   /** Swim-off (tie-breaker) result row. */
   isSwimOff?: boolean
   /** A relay leg 1 split as its own row; shown on the relay's row instead. */
@@ -194,6 +233,79 @@ export type RosterSummaryEntry = {
   splits?: Array<{ distance: number; splitTime: string }>
   prelimSplits?: Array<{ distance: number; splitTime: string }>
   finalSplits?: Array<{ distance: number; splitTime: string }>
+  /** On a prelims or finals row split from an entry with both (`splitRounds`): that entry, for the detail. */
+  both?: RosterSummaryEntry
+}
+
+/** An entry as its rows, like the web's: prelims and finals each get their own. */
+function splitRounds(entry: RosterSummaryEntry): RosterSummaryEntry[] {
+  if (entry.entryType === "relay_team" || entry.isRelayLeadoff || entry.isSwimOff || entry.timedFinal) return [entry]
+  const hasFinal = importedRoundKinds(entry).includes("F") || Boolean(finalStatusOf(entry)) || entry.alternate
+  if (!hasFinal || !(importedRoundKinds(entry).includes("P") || entry.prelimStatus)) return [entry]
+  // A result or start time naming no round is the finals' when the entry's round is, else the prelims'
+  // (a heat sheet) or the finals' (a result).
+  const resultInPrelims = entry.resultRound === "P"
+  const startInFinals = /final/i.test(entry.round ?? "")
+  const shared: RosterSummaryEntry = {
+    ...entry,
+    both: entry,
+    resultTime: undefined,
+    resultPlace: undefined,
+    resultPoints: undefined,
+    resultStatus: undefined,
+  }
+  return [
+    {
+      ...shared,
+      resultRound: "P",
+      alternate: undefined,
+      prelimTime: entry.prelimTime ?? (resultInPrelims ? entry.resultTime : undefined),
+      prelimPlace: entry.prelimPlace ?? (resultInPrelims ? entry.resultPlace : undefined),
+      prelimPoints: entry.prelimPoints ?? (resultInPrelims ? entry.resultPoints : undefined),
+      prelimSplits: entry.prelimSplits ?? (resultInPrelims ? entry.splits : undefined),
+      heat: entry.prelimHeat ?? entry.heat,
+      heatTotal: entry.prelimHeatTotal ?? entry.heatTotal,
+      lane: entry.prelimLane ?? entry.lane,
+      startTime: entry.prelimStartTime || (startInFinals ? undefined : entry.startTime),
+      coachHeatLane: { P: entry.coachHeatLane?.P },
+      splits: undefined,
+      finalTime: undefined,
+      finalStatus: undefined,
+      finalPlace: undefined,
+      finalPoints: undefined,
+      finalSplits: undefined,
+      finalHeat: undefined,
+      finalHeatTotal: undefined,
+      finalLane: undefined,
+      finalStartTime: undefined,
+    },
+    {
+      ...shared,
+      resultRound: "F",
+      // The finals seed is the prelims time; the drop is still from the prelims seed.
+      seedTime: entry.finalsSheetSeedTime ?? entry.prelimTime,
+      prelimSeedTime: entry.prelimSeedTime ?? entry.seedTime,
+      finalTime: entry.finalTime ?? (resultInPrelims ? undefined : entry.resultTime),
+      finalPlace: entry.finalPlace ?? (resultInPrelims ? undefined : entry.resultPlace),
+      finalPoints: entry.finalPoints ?? (resultInPrelims ? undefined : entry.resultPoints),
+      finalSplits: entry.finalSplits ?? (resultInPrelims ? undefined : entry.splits),
+      heat: entry.finalHeat,
+      heatTotal: entry.finalHeatTotal,
+      lane: entry.finalLane,
+      startTime: entry.finalStartTime || (startInFinals ? entry.startTime : undefined),
+      coachHeatLane: { F: entry.coachHeatLane?.F },
+      splits: undefined,
+      prelimTime: undefined,
+      prelimStatus: undefined,
+      prelimPlace: undefined,
+      prelimPoints: undefined,
+      prelimSplits: undefined,
+      prelimHeat: undefined,
+      prelimHeatTotal: undefined,
+      prelimLane: undefined,
+      prelimStartTime: undefined,
+    },
+  ]
 }
 
 /** Heat & lane — for that round's swim when the view is filtered to a prelims or finals session. */
@@ -332,15 +444,24 @@ function compareMissingLast(a: number | null | undefined, b: number | null | und
   return av - bv
 }
 
+/** Rounds in the order an event lists them, as on the web: finals, then prelims, then timed finals. */
+const ROUND_ORDER: Record<SummaryRoundKind, number> = { F: 0, P: 1, T: 2 }
+
 /**
- * One event's entries in swim order: by place once its results are in, else by heat and lane.
- * Entries without a place (DQ, NS) follow the placed ones; alternates come last.
+ * One event's entries in swim order, round by round: by place once that round's results are in, else
+ * by heat and lane. Entries without a place (DQ, NS) follow the placed ones; alternates come last.
  */
 function sortEventEntries(entries: RosterSummaryEntry[], round?: SessionRound | null) {
-  const placed = entries.some((entry) => placeFor(entry, round) != null)
+  const roundOrder = (entry: RosterSummaryEntry) => {
+    const kind = labeledRoundKind(entry, shownRoundKind(entry, round))
+    return kind ? ROUND_ORDER[kind] : 3
+  }
+  const placed = new Set(entries.filter((entry) => placeFor(entry, round) != null).map(roundOrder))
   return entries.slice().sort((a, b) => {
     if (Boolean(a.alternate) !== Boolean(b.alternate)) return a.alternate ? 1 : -1
-    if (placed) {
+    const byRound = roundOrder(a) - roundOrder(b)
+    if (byRound !== 0) return byRound
+    if (placed.has(roundOrder(a))) {
       const byPlace = compareMissingLast(placeFor(a, round), placeFor(b, round))
       if (byPlace !== 0) return byPlace
     }
@@ -353,8 +474,8 @@ function sortEventEntries(entries: RosterSummaryEntry[], round?: SessionRound | 
 }
 
 /**
- * The rounds an entry stands for — mobile entries carry prelims and finals on one row — with the
- * coach's round for one no import has given any. Empty when unknown (a seed before any heat sheet).
+ * The rounds an entry stands for — entries carry prelims and finals together until `splitRounds` —
+ * with the coach's round for one no import has given any. Empty when unknown (a seed before any heat sheet).
  */
 export function entryRoundKinds(entry: RosterSummaryEntry): SummaryRoundKind[] {
   const kinds = importedRoundKinds(entry)
@@ -381,6 +502,48 @@ function importedRoundKinds(entry: RosterSummaryEntry): SummaryRoundKind[] {
   // A result with no round (a time, or a status like NS) is a timed final.
   if (kinds.length === 0 && (/timed/i.test(entry.round ?? "") || entry.resultTime || entry.resultStatus)) kinds.push("T")
   return kinds
+}
+
+/** A final's DQ and the like. A swimmer scratched from finals (NS) reads as unswum there, as on the web. */
+function finalStatusOf(entry: RosterSummaryEntry): string | undefined {
+  return entry.finalStatus === "NS" ? undefined : entry.finalStatus
+}
+
+/** The round whose time a row shows (the view's, when it names one), or null when it isn't known. */
+function shownRoundKind(entry: RosterSummaryEntry, round?: SessionRound | null): SummaryRoundKind | null {
+  if (round) return round
+  if (entry.finalTime || finalStatusOf(entry)) return "F"
+  const prelimSwum = Boolean(entry.prelimTime || entry.prelimStatus || (entry.resultRound === "P" && entry.resultTime))
+  if (prelimSwum && (entry.resultRound === "P" || !entry.resultTime)) return "P"
+  const kinds = entryRoundKinds(entry)
+  return kinds.includes("F") ? "F" : (kinds[0] ?? null)
+}
+
+/** A row's round as it's named: a timed final can come in on the finals sheet. */
+function labeledRoundKind(entry: RosterSummaryEntry, kind: SummaryRoundKind | null): SummaryRoundKind | null {
+  return kind === "F" && (entry.timedFinal || /timed/i.test(entry.round ?? "")) ? "T" : kind
+}
+
+function roundLabel(entry: RosterSummaryEntry, kind: SummaryRoundKind | null): string | null {
+  if (entry.isSwimOff) return "Swim-off"
+  const shown = labeledRoundKind(entry, kind)
+  return SUMMARY_ROUNDS.find((r) => r.kind === shown)?.label ?? null
+}
+
+/** The seed a round's time drop is measured from: a finals swim's is its prelims seed, when it has one. */
+function dropSeed(entry: RosterSummaryEntry, kind: SummaryRoundKind | null): string | undefined {
+  return (kind === "F" ? entry.prelimSeedTime : undefined) ?? entry.seedTime ?? entry.finalsSheetSeedTime
+}
+
+/** What a row scored, prelims and finals together. */
+function entryPoints(entry: RosterSummaryEntry): number {
+  return (entry.prelimPoints ?? 0) + (entry.finalPoints ?? entry.resultPoints ?? 0)
+}
+
+/** An event's rows: whose swims are listed together by event. */
+function eventKey(entry: RosterSummaryEntry): string {
+  // A combined (mixed) individual event is one group, whatever the swimmers' genders.
+  return `${entry.event}|${entry.eventGender ?? entry.gender ?? ""}|${entry.entryType ?? "individual"}`
 }
 
 function formatTimes(entry: RosterSummaryEntry): string | null {
@@ -483,65 +646,51 @@ function athleteLegLabel(entry: RosterSummaryEntry, athleteId: string | undefine
   return relayLegLabel(swimmer.leg, split && /\d/.test(split) ? split : null)
 }
 
+/** The time or status (DQ, NS…) posted for a row, neither before it has swum. */
+function postedResult(entry: RosterSummaryEntry, round?: SessionRound | null): { swum?: string; status?: string } {
+  // A relay scratched from finals (finals NS) reads as unswum, as on the web.
+  const finalsNoSwim = entry.entryType === "relay_team" && entry.relayRound === "F" && entry.resultStatus === "NS"
+  const resultStatus = finalsNoSwim ? undefined : entry.resultStatus
+  if (round === "P") return { swum: entry.prelimTime ?? entry.resultTime, status: entry.prelimStatus ?? resultStatus }
+  const finalStatus = finalStatusOf(entry)
+  // Disqualified in the final: that stands, not the prelims time.
+  if (finalStatus && !entry.finalTime) return { status: finalStatus }
+  const swum = entry.finalTime ?? entry.resultTime ?? entry.prelimTime
+  return { swum, status: finalStatus ?? resultStatus ?? (swum || round ? undefined : entry.prelimStatus) }
+}
+
 /**
- * What a row on screen shows: the round's time large on the right with its place under it, and the
- * rest (leg, heat & lane, seed, the other round) on the line below the title. With no swim yet, the
- * seed takes the time's spot, lighter.
+ * What a row on screen shows, like the web's: the round's time on the right with its time drop
+ * and place under it, and the round on the line below the title (a relay's legs are in the row's detail). Points are
+ * totaled on the bar above, and listed in the row's detail. With no
+ * swim yet, the seed takes the time's spot, lighter, and the heat & lane are listed; once there's a
+ * result they're only in the row's detail.
  */
 function entryDisplay(
   entry: RosterSummaryEntry,
   mode: "athlete" | "event",
-  athleteId?: string,
   round?: SessionRound | null,
   /** Listed under its heat, so only the lane is named. */
   inHeat = false
 ) {
-  // A relay scratched from finals (finals NS) reads as unswum, as on the web.
-  const finalsNoSwim = entry.entryType === "relay_team" && entry.relayRound === "F" && entry.resultStatus === "NS"
-  const status = finalsNoSwim ? undefined : entry.resultStatus
-  const swum =
-    round === "P"
-      ? entry.prelimTime ?? entry.resultTime
-      : entry.finalTime ?? entry.resultTime ?? entry.prelimTime
+  const { swum, status } = postedResult(entry, round)
   const time = swum ?? status ?? entry.seedTime ?? null
   const isSeed = !swum && !status && Boolean(entry.seedTime)
 
   const place = placeFor(entry, round)
-  // Only a prelims place so far: say which round it's from.
   const prelimOnly = round !== "P" && entry.finalPlace == null && entry.resultPlace == null && entry.prelimPlace != null
-  const points = round
-    ? round === "P"
-      ? entry.prelimPoints
-      : entry.finalPoints ?? entry.resultPoints
-    : entry.finalPlace != null
-      ? entry.finalPoints
-      : entry.resultPlace != null
-        ? entry.resultPoints
-        : entry.prelimPoints
-  const note = isSeed
-    ? "Seed"
-    : [
-        place != null ? `${formatOrdinal(place)}${prelimOnly ? " prelims" : ""}` : null,
-        points != null ? `${formatPoints(points)} pts` : null,
-        swum && status ? status : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
+  const placeLabel = !isSeed && place != null ? formatOrdinal(place) : null
+  // Only a final's top three is a podium finish, not a prelims place.
+  const prelimSwim =
+    round === "P" || prelimOnly || (entry.finalPlace == null && (entry.resultRound === "P" || entry.relayRound === "P"))
+  const podium = placeLabel && !prelimSwim ? place : undefined
+  const note = isSeed ? "Seed" : swum && status ? status : ""
 
-  // The athlete's own leg, worded so it can't be read as the relay's place beside it.
-  const swimmer =
-    mode === "athlete" && entry.entryType === "relay_team"
-      ? entry.relaySwimmers?.find((s) => s.athleteId === athleteId)
-      : undefined
-  const split = swimmer?.splitTime?.trim()
+  const posted = Boolean(swum || status)
+  const kind = shownRoundKind(entry, round)
   const detail = [
-    swimmer ? `Leg ${swimmer.leg}${split && /\d/.test(split) ? ` ${split}` : ""}` : null,
-    inHeat ? laneLabel(entry, round) : formatHeatLane(entry, round),
-    startTimeFor(entry, round)?.replace(/^0/, ""),
-    entry.isSwimOff ? "Swim-off" : null,
-    entry.seedTime && !isSeed ? `Seed ${entry.seedTime}` : null,
-    entry.prelimTime && entry.prelimTime !== swum ? `Prelims ${entry.prelimTime}` : null,
-    entry.finalTime && entry.finalTime !== swum ? `Finals ${entry.finalTime}` : null,
+    posted && !entry.alternate ? null : inHeat ? laneLabel(entry, round) : formatHeatLane(entry, round),
+    posted ? null : startTimeFor(entry, round)?.replace(/^0/, ""),
   ]
     .filter(Boolean)
     .join(" · ")
@@ -550,7 +699,54 @@ function entryDisplay(
     mode === "event" && entry.entryType === "relay_team"
       ? relayLegNames(entry).map(rosterNameFirstLast).join(", ")
       : ""
-  return { time, isSeed, note, subtitle: [detail, legs].filter(Boolean).join("\n") }
+  return { time, isSeed, place: placeLabel, podium, note, round: roundLabel(entry, kind), detail, legs, dropSeed: swum ? dropSeed(entry, kind) : undefined }
+}
+
+/** A swim or relay for its detail sheet: prelims and finals side by side when it has both. */
+function swimDetail(entry: RosterSummaryEntry): SwimDetail {
+  const relay = entry.entryType === "relay_team"
+  const kinds = entryRoundKinds(entry)
+  const both = !relay && !entry.isSwimOff && kinds.includes("P") && kinds.includes("F")
+  const finalsNoSwim = relay && entry.relayRound === "F" && entry.resultStatus === "NS"
+  const round = (kind: SummaryRoundKind | null): SwimDetailRound => {
+    // With one round on the row, whichever of its times and places it has are that round's.
+    const only = both ? null : kind
+    const slot = both && kind !== "T" ? kind : null
+    const prelims = kind === "P"
+    const time = prelims
+      ? (entry.prelimTime ?? (entry.resultRound === "P" || only ? entry.resultTime : undefined))
+      : (entry.finalTime ?? (entry.resultRound === "P" ? undefined : entry.resultTime))
+    const { heat, heatTotal, lane } = heatLaneFor(entry, slot)
+    return {
+      label: roundLabel(entry, kind) ?? "",
+      time,
+      status:
+        time || finalsNoSwim
+          ? undefined
+          : ((prelims ? entry.prelimStatus : entry.finalStatus) ?? (both ? undefined : entry.resultStatus)),
+      place: prelims
+        ? (entry.prelimPlace ?? (only ? entry.resultPlace : undefined))
+        : (entry.finalPlace ?? (entry.resultRound === "P" ? undefined : entry.resultPlace)),
+      points: prelims
+        ? (entry.prelimPoints ?? (only ? entry.resultPoints : undefined))
+        : (entry.finalPoints ?? entry.resultPoints),
+      podium: !prelims && !(relay && entry.relayRound === "P"),
+      seed: kind === "F" ? (entry.finalsSheetSeedTime ?? (both ? entry.prelimTime : entry.seedTime)) : entry.seedTime,
+      deltaSeed: dropSeed(entry, kind),
+      heat: heat ? (heatTotal ? `${heat} of ${heatTotal}` : String(heat)) : undefined,
+      startTime: startTimeFor(entry, slot)?.replace(/^0/, ""),
+      lane: lane ?? undefined,
+      splits: swimSplits(entry, both && kind !== "T" ? kind : null) ?? [],
+    }
+  }
+  const splits = relayLegSplits(entry)
+  return {
+    eventNumber: entry.eventNumber,
+    name: relay ? relayDisplayName("", entry.relayLetter) : entry.athleteName,
+    event: `${eventGenderWord(entry.eventGender ?? entry.gender) ?? ""} ${entry.event}`.trim(),
+    rounds: both ? [round("P"), round("F")] : [round(shownRoundKind(entry))],
+    legs: relay ? relayLegNames(entry).map((name, i) => ({ name: rosterNameFirstLast(name), split: splits[i] ?? "" })) : [],
+  }
 }
 
 /** `athleteId` is the athlete whose group the row sits in, so a relay shows their leg and split. */
@@ -606,6 +802,8 @@ function pdfRow(
   round?: SessionRound | null
 ) {
   const isRelay = entry.entryType === "relay_team"
+  const { swum, status } = postedResult(entry, round)
+  const posted = Boolean(swum || status)
   // The athlete's leg and split lead the line below the relay's name.
   const swimmer =
     isRelay && athleteId ? entry.relaySwimmers?.find((s) => s.athleteId === athleteId) : undefined
@@ -627,8 +825,9 @@ function pdfRow(
     labelNote: legNumber && legNumber > 0 ? relayLegOrdinal(legNumber) : undefined,
     resultNote: legSplit,
     meta: entrySubtitle(entry, "athlete", false, undefined, false) || undefined,
-    heatLane: formatHeatLane(entry, round)?.replace("/", " of ") ?? undefined,
-    startTime: startTimeFor(entry, round),
+    // As on screen: gone once the result is in (an alternate's place in line stays).
+    heatLane: posted && !entry.alternate ? undefined : (formatHeatLane(entry, round)?.replace("/", " of ") ?? undefined),
+    startTime: posted ? undefined : startTimeFor(entry, round),
     legs: isRelay ? relayLegNames(entry) : undefined,
     legSplits: isRelay ? relayLegSplits(entry) : undefined,
     legSubSplits: legSubSplits.some((times) => times.length) ? legSubSplits : undefined,
@@ -638,6 +837,147 @@ function pdfRow(
 
 /** The rail's props, and `track` to call with each scroll offset so it knows where the page is. */
 export type SummaryRail = ComponentProps<typeof JumpRail> & { track: (offset: number) => void }
+
+/** An athlete's profile picture, or their initials, as wide as an event badge so rows line up. */
+function SummaryAvatar({ image, name }: { image?: string; name: string }) {
+  const c = usePalette()
+  return (
+    <View
+      style={{
+        alignItems: "center",
+        backgroundColor: c.primaryBg,
+        borderColor: c.primaryBorder,
+        borderRadius: 12,
+        borderWidth: 1,
+        height: 24,
+        justifyContent: "center",
+        overflow: "hidden",
+        width: 24,
+      }}
+    >
+      {image ? (
+        <Image source={{ uri: image }} style={{ height: 24, width: 24 }} />
+      ) : (
+        <Text style={{ color: c.accent, fontSize: 10, fontWeight: "600" }}>
+          {initialsFromName(rosterNameFirstLast(splitRosterName(name).name))}
+        </Text>
+      )}
+    </View>
+  )
+}
+
+/** What's on a group's glass bar: its avatar or event number, name and points. */
+function BarContent({
+  left,
+  title,
+  adornment,
+  points,
+  mine = false,
+}: {
+  left?: ReactNode
+  title: ReactNode
+  /** Beside the title (a team pill). */
+  adornment?: ReactNode
+  points?: number
+  mine?: boolean
+}) {
+  const c = usePalette()
+  return (
+    <>
+      {left}
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={{ color: mine ? c.accent : c.text, flexShrink: 1, fontSize: 15, fontWeight: "700" }}
+      >
+        {title}
+      </Text>
+      {adornment}
+      {points ? (
+        <Text
+          style={{
+            color: c.textSecondary,
+            fontSize: 13,
+            fontVariant: ["tabular-nums"],
+            fontWeight: "500",
+            marginLeft: "auto",
+          }}
+        >
+          {formatPoints(points)} pts
+        </Text>
+      ) : null}
+    </>
+  )
+}
+
+/** A swim or relay, tapped to open its detail. */
+function SwimRow({
+  left,
+  title,
+  adornment,
+  shown,
+  highlighted = false,
+  onPress,
+}: {
+  left?: ReactNode
+  title: string
+  /** Beside the title (a team pill). */
+  adornment?: ReactNode
+  shown: ReturnType<typeof entryDisplay>
+  /** The viewer's own swim, by event. */
+  highlighted?: boolean
+  onPress: () => void
+}) {
+  const c = usePalette()
+  const line = { color: c.textTertiary, fontSize: ROW_TEXT.detail, fontVariant: ["tabular-nums" as const], lineHeight: ROW_TEXT.detailLine, marginTop: 1 }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? c.bgHover : highlighted ? c.primaryBg : undefined }]}
+    >
+      {left}
+      <View style={styles.rowBody}>
+        <View style={styles.rowTitle}>
+          <Text numberOfLines={2} style={{ color: c.text, flexShrink: 1, fontSize: ROW_TEXT.title, fontWeight: "600" }}>
+            {title}
+          </Text>
+          {adornment}
+        </View>
+        {shown.round || shown.detail ? (
+          <Text style={line}>{[shown.round, shown.detail].filter(Boolean).join(" · ")}</Text>
+        ) : null}
+        {shown.legs ? <Text style={line}>{shown.legs}</Text> : null}
+      </View>
+      <EntryTime
+        time={shown.time}
+        isSeed={shown.isSeed}
+        place={shown.place}
+        podium={shown.podium}
+        drop={timeDrop(c, shown.dropSeed, shown.time)}
+        note={shown.note}
+      />
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  modes: { alignSelf: "center" },
+  // Its left edge lines up with the bar's avatar or badge.
+  row: {
+    alignItems: "center",
+    borderCurve: "continuous",
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 10,
+    paddingLeft: 5,
+    paddingRight: 14,
+    paddingVertical: 10,
+  },
+  rowBody: { flex: 1, minWidth: 0 },
+  rowTitle: { alignItems: "center", flexDirection: "row", gap: spacing.xs },
+  heat: { fontSize: 13, fontWeight: "600", paddingHorizontal: 5, paddingTop: spacing.xs },
+})
 
 export function RosterSummarySection({
   entries,
@@ -652,8 +992,10 @@ export function RosterSummarySection({
   onHeatLaneSaved,
   scrollRef,
   scrollInset,
+  stickyY,
   onJumpRail,
   athleteTeams = {},
+  athleteImages = {},
 }: {
   entries: RosterSummaryEntry[]
   viewerAthleteId?: string | null
@@ -666,7 +1008,7 @@ export function RosterSummarySection({
   /** Date and location for the PNG export's header. */
   details: MeetHeaderDetails
   iconUrl?: string | null
-  /** Coaches can tap a row to add the heat & lane no import has given it. */
+  /** Coaches can add the heat & lane no import has given a row, from its detail. */
   canEdit?: boolean
   /** After a coach saves a heat & lane, to reload the meet. */
   onHeatLaneSaved?: () => void
@@ -677,6 +1019,8 @@ export function RosterSummarySection({
    * `rest` the offset at the very top (iOS: -top). Jumps land a group just below that.
    */
   scrollInset?: ScrollInset
+  /** How far down this section the page's floating header reaches, as it scrolls: where names stick. */
+  stickyY?: Animated.AnimatedSubtraction
   /** The letters or event numbers to jump between, for the screen's JumpRail. */
   onJumpRail?: (rail: SummaryRail) => void
   /**
@@ -684,6 +1028,8 @@ export function RosterSummarySection({
    * name by athlete, and after each athlete or relay by event, here and in the exports.
    */
   athleteTeams?: Record<string, string>
+  /** Each athlete's profile picture, for those who have one (the rest show initials). */
+  athleteImages?: Record<string, string>
 }) {
   const c = usePalette()
   const teamTones = teamPillTones(Object.values(athleteTeams))
@@ -763,7 +1109,7 @@ export function RosterSummarySection({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return entries.filter((entry) => {
+    return entries.flatMap(splitRounds).filter((entry) => {
       // A leadoff shows on its relay's row, as that athlete's leg 1 split.
       if (entry.isRelayLeadoff) return false
       const kinds = entryRoundKinds(entry)
@@ -852,8 +1198,7 @@ export function RosterSummarySection({
     for (const entry of filtered) {
       // Roster-only "Attending" rows aren't an event.
       if (entry.rosterOnly) continue
-      // A combined (mixed) individual event is one group, whatever the swimmers' genders.
-      const key = `${entry.event}|${entry.eventGender ?? entry.gender ?? ""}|${entry.entryType ?? "individual"}`
+      const key = eventKey(entry)
       if (!map.has(key)) map.set(key, [])
       map.get(key)!.push(entry)
     }
@@ -876,6 +1221,26 @@ export function RosterSummarySection({
           a.title.localeCompare(b.title)
       )
   }, [filtered, activeRound])
+
+  // Points across the meet, whatever the filters show. An athlete's are for individual swims only, as
+  // in the highlights' top scorers: relay points stay with the relay.
+  const totals = useMemo(() => {
+    const byAthlete = new Map<string, number>()
+    const byEvent = new Map<string, number>()
+    const add = (map: Map<string, number>, key: string, points: number) => map.set(key, (map.get(key) ?? 0) + points)
+    for (const entry of entries) {
+      const points = entry.isRelayLeadoff ? 0 : entryPoints(entry)
+      if (!points) continue
+      if (entry.entryType !== "relay_team") add(byAthlete, entry.athleteId, points)
+      add(byEvent, eventKey(entry), points)
+    }
+    return { byAthlete, byEvent }
+  }, [entries])
+
+  // Where the list starts in this section, so names stick relative to it.
+  const [listTop] = useState(() => new Animated.Value(0))
+  const [listFrame, setListFrame] = useState<{ top: number; height: number } | null>(null)
+  const listStickyY = useMemo(() => (stickyY ? Animated.subtract(stickyY, listTop) : undefined), [listTop, stickyY])
 
   /** An event's rows, under their heats at an intrasquad until its results are in, like a heat sheet. */
   function eventRowGroups(list: RosterSummaryEntry[]) {
@@ -1001,7 +1366,9 @@ export function RosterSummarySection({
     entry: RosterSummaryEntry
     slots: HeatLaneSlot[]
   } | null>(null)
-  /** A row's tap handler: opens the heat & lane editor for coaches, when there's anything to add. */
+  /** The row whose detail is open. */
+  const [detailEntry, setDetailEntry] = useState<RosterSummaryEntry | null>(null)
+  /** Opens the heat & lane editor from the detail, for coaches when there's anything to add. */
   function heatLanePress(entry: RosterSummaryEntry) {
     if (!canEdit) return undefined
     const slots = heatLaneSlots(entry, activeRound)
@@ -1010,6 +1377,7 @@ export function RosterSummarySection({
 
   async function saveHeatLane(inputs: SetHeatLaneInput[]) {
     for (const input of inputs) await api.setMeetHeatLane(meetId, input)
+    setDetailEntry(null)
     onHeatLaneSaved?.()
   }
 
@@ -1145,48 +1513,67 @@ export function RosterSummarySection({
 
   if (entries.length === 0) return null
 
+  const menus = (
+    <>
+      <HeaderMenu
+        icon="sliders"
+        variant="default"
+        label={activeFilters.length > 0 ? `Filters, ${activeFilters.length} on` : "Filters"}
+        active={activeFilters.length > 0}
+        sections={filterSections}
+      />
+      <HeaderMenu
+        icon="share"
+        variant="default"
+        label="Share team summary"
+        busy={shareBusy !== null}
+        sections={[
+          {
+            items: [
+              { label: "Copy as text", symbol: "doc.on.doc", onPress: () => void copyText() },
+              {
+                label: "Save to Photos",
+                symbol: "photo",
+                disabled: shareBusy !== null,
+                onPress: () => void saveToPhotos(),
+              },
+              {
+                label: "Share PDF",
+                symbol: "square.and.arrow.up",
+                disabled: shareBusy !== null,
+                onPress: () => void sharePdf(),
+              },
+            ],
+          },
+        ]}
+      />
+    </>
+  )
+
   return (
     <Section>
-      <SectionHeader
-        title={title}
-        right={
-          <HeaderMenu
-            icon="share"
-            label="Share team summary"
-            busy={shareBusy !== null}
-            sections={[
-              {
-                items: [
-                  { label: "Copy as text", symbol: "doc.on.doc", onPress: () => void copyText() },
-                  {
-                    label: "Save to Photos",
-                    symbol: "photo",
-                    disabled: shareBusy !== null,
-                    onPress: () => void saveToPhotos(),
-                  },
-                  {
-                    label: "Share PDF",
-                    symbol: "square.and.arrow.up",
-                    disabled: shareBusy !== null,
-                    onPress: () => void sharePdf(),
-                  },
-                ],
-              },
-            ]}
-          />
-        }
-      />
-      <TextToggle options={MODES} value={mode} onChange={setMode} style={{ marginBottom: spacing.xs }} />
-      <View style={{ alignItems: "center", flexDirection: "row", marginBottom: spacing.xs }}>
-        <SearchField value={query} onChange={setQuery} placeholder="Search athletes or events" />
-        <HeaderMenu
-          icon="sliders"
-          variant="default"
-          label={activeFilters.length > 0 ? `Filters, ${activeFilters.length} on` : "Filters"}
-          active={activeFilters.length > 0}
-          sections={filterSections}
-        />
-      </View>
+      {listFrame && !listEmpty ? <SoftWash {...listFrame} fadeAbove={listFrame.top + spacing.lg} /> : null}
+      <ExpandingSearch value={query} onChange={setQuery} placeholder="Search athletes or events">
+        {isLiquidGlassAvailable() ? <GlassBubble size={40}>{menus}</GlassBubble> : menus}
+        <SegmentedToggle
+          selectedIndex={MODES.findIndex((option) => option.value === mode)}
+          style={styles.modes}
+        >
+          {MODES.map((option) => {
+            const selected = option.value === mode
+            return (
+              <SegmentedOption
+                key={option.value}
+                selected={selected}
+                accessibilityLabel={option.label}
+                onPress={() => setMode(option.value)}
+              >
+                <Icon name={option.icon} size={18} color={selected ? c.accent : c.textSecondary} />
+              </SegmentedOption>
+            )
+          })}
+        </SegmentedToggle>
+      </ExpandingSearch>
       {activeFilters.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: spacing.xs }}>
           {activeFilters.map((filter) => (
@@ -1216,101 +1603,103 @@ export function RosterSummarySection({
           title={mineOnly && viewerAthleteId && !query.trim() ? "You have no events here" : "No matching entries"}
           body={activeFilters.length > 0 || query.trim() ? "Change the search or clear the filters to see more." : undefined}
         />
-      ) : mode === "athlete" ? (
-        athleteGroups.map((group) => {
-          const isMe = Boolean(viewerAthleteId) && group.athleteId === viewerAthleteId
-          if (group.entries.every((entry) => entry.rosterOnly)) {
-            // Nothing entered yet: their card is just their name.
-            return (
-              <View key={group.athleteId} ref={groupViewRef(group.athleteId)} collapsable={false} style={{ marginBottom: spacing.sm }}>
-                <Panel style={isMe ? { borderColor: c.primaryBorder } : undefined}>
-                  <PanelRow
-                    first
-                    title={group.name}
-                    highlighted={isMe}
-                    titleAdornment={
-                      athleteTeams[group.athleteId] ? (
-                        <TeamPill team={athleteTeams[group.athleteId]} tone={teamTones[athleteTeams[group.athleteId]]} />
-                      ) : undefined
-                    }
-                  />
-                </Panel>
-              </View>
-            )
-          }
-          return (
-            <View key={group.athleteId} ref={groupViewRef(group.athleteId)} collapsable={false} style={{ marginBottom: spacing.md }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6, paddingHorizontal: spacing.xxs }}>
-                <Text style={{ color: isMe ? c.accent : c.text, flexShrink: 1, fontSize: 16, fontWeight: "700" }}>
-                  <RosterNameText name={group.name} mutedColor={c.textSecondary} />
-                </Text>
-                {athleteTeams[group.athleteId] ? (
-                  <TeamPill team={athleteTeams[group.athleteId]} tone={teamTones[athleteTeams[group.athleteId]]} />
-                ) : null}
-              </View>
-              <Panel style={isMe ? { borderColor: c.primaryBorder } : undefined}>
-                {group.entries.map((entry, index) => {
-                  const shown = entryDisplay(entry, "athlete", group.athleteId, activeRound)
-                  return (
-                    <PanelRow
-                      key={`${entry.athleteId}-${entry.event}-${entry.relayLetter ?? ""}-${index}`}
-                      first={index === 0}
-                      title={entryTitle(entry)}
-                      titleLines={2}
-                      subtitle={shown.subtitle || undefined}
-                      right={<EntryTime {...shown} />}
-                      onPress={heatLanePress(entry)}
-                    />
-                  )
-                })}
-              </Panel>
-            </View>
-          )
-        })
       ) : (
-        eventGroups.map((group) => (
-          <View key={group.key} ref={groupViewRef(group.key)} collapsable={false} style={{ marginBottom: spacing.md }}>
-            <Text style={{ color: c.text, fontSize: 16, fontWeight: "700", marginBottom: 6, paddingHorizontal: spacing.xxs }}>
-              {group.eventNumber ? <Text style={{ color: c.accent }}>{`${group.eventNumber}  `}</Text> : null}
-              {group.title}
-            </Text>
-            {eventRowGroups(group.entries).map(({ label, entries }) => (
-              <View key={label ?? "all"} style={label ? { marginBottom: spacing.sm } : undefined}>
-                {label ? (
-                  <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: "600", marginBottom: 6, paddingHorizontal: spacing.xxs }}>
-                    {label}
-                  </Text>
-                ) : null}
-                <Panel>
-                  {entries.map((entry, index) => {
-                    const relay = entry.entryType === "relay_team"
-                    const { name, preferred } = splitRosterName(entry.athleteName)
-                    const team = entryTeam(entry)
-                    const shown = entryDisplay(entry, "event", undefined, activeRound, label != null)
-                    return (
-                      <PanelRow
-                        key={`${group.key}-${entry.athleteId}-${index}`}
-                        first={index === 0}
-                        title={relay ? entryTitle(entry) : preferred ? `${name} (${preferred})` : name}
-                        titleLines={2}
-                        titleAdornment={team ? <TeamPill team={team} tone={teamTones[team]} /> : undefined}
-                        highlighted={!relay && Boolean(viewerAthleteId) && entry.athleteId === viewerAthleteId}
-                        subtitle={shown.subtitle || undefined}
-                        right={<EntryTime {...shown} />}
-                        onPress={heatLanePress(entry)}
+        <View
+          onLayout={({ nativeEvent: { layout } }) => {
+            listTop.setValue(layout.y)
+            setListFrame({ top: layout.y, height: layout.height })
+          }}
+        >
+          {mode === "athlete"
+            ? athleteGroups.map((group) => {
+                const isMe = Boolean(viewerAthleteId) && group.athleteId === viewerAthleteId
+                const team = athleteTeams[group.athleteId]
+                return (
+                  <StickyGlassGroup
+                    key={group.athleteId}
+                    viewRef={groupViewRef(group.athleteId)}
+                    stickyY={listStickyY}
+                    gold={isMe}
+                    bar={
+                      <BarContent
+                        left={<SummaryAvatar image={athleteImages[group.athleteId]} name={group.name} />}
+                        title={<RosterNameText name={group.name} mutedColor={c.textSecondary} />}
+                        adornment={team ? <TeamPill team={team} tone={teamTones[team]} /> : undefined}
+                        points={totals.byAthlete.get(group.athleteId)}
+                        mine={isMe}
                       />
-                    )
-                  })}
-                </Panel>
-              </View>
-            ))}
-          </View>
-        ))
+                    }
+                  >
+                    {group.entries.map((entry, index) =>
+                      // Nothing entered yet: just their name.
+                      entry.rosterOnly ? null : (
+                        <SwimRow
+                          key={`${entry.athleteId}-${entry.event}-${entry.relayLetter ?? ""}-${index}`}
+                          left={entry.eventNumber ? <EventBadge number={entry.eventNumber} /> : undefined}
+                          title={entryTitle(entry)}
+                          shown={entryDisplay(entry, "athlete", activeRound)}
+                          onPress={() => setDetailEntry(entry.both ?? entry)}
+                        />
+                      )
+                    )}
+                  </StickyGlassGroup>
+                )
+              })
+            : eventGroups.map((group) => (
+                <StickyGlassGroup
+                  key={group.key}
+                  viewRef={groupViewRef(group.key)}
+                  stickyY={listStickyY}
+                  bar={
+                    <BarContent
+                      left={group.eventNumber ? <EventBadge number={group.eventNumber} /> : undefined}
+                      title={group.title}
+                      points={totals.byEvent.get(group.key)}
+                    />
+                  }
+                >
+                  {eventRowGroups(group.entries).map(({ label, entries }) => (
+                    <View key={label ?? "all"}>
+                      {label ? <Text style={[styles.heat, { color: c.textTertiary }]}>{label}</Text> : null}
+                      {entries.map((entry, index) => {
+                        const relay = entry.entryType === "relay_team"
+                        const { name, preferred } = splitRosterName(entry.athleteName)
+                        const team = entryTeam(entry)
+                        return (
+                          <SwimRow
+                            key={`${group.key}-${entry.athleteId}-${index}`}
+                            left={
+                              relay ? undefined : (
+                                <SummaryAvatar image={athleteImages[entry.athleteId]} name={entry.athleteName} />
+                              )
+                            }
+                            title={relay ? relayDisplayName("", entry.relayLetter) : preferred ? `${name} (${preferred})` : name}
+                            adornment={team ? <TeamPill team={team} tone={teamTones[team]} /> : undefined}
+                            highlighted={!relay && Boolean(viewerAthleteId) && entry.athleteId === viewerAthleteId}
+                            shown={entryDisplay(entry, "event", activeRound, label != null)}
+                            onPress={() => setDetailEntry(entry.both ?? entry)}
+                          />
+                        )
+                      })}
+                    </View>
+                  ))}
+                </StickyGlassGroup>
+              ))}
+        </View>
       )}
       <Muted>
         {filtered.length} entr{filtered.length === 1 ? "y" : "ies"}
       </Muted>
 
+      <SheetPresence open={detailEntry !== null}>
+        {detailEntry ? (
+          <SwimDetailSheet
+            detail={swimDetail(detailEntry)}
+            onClose={() => setDetailEntry(null)}
+            onEditHeatLane={heatLanePress(detailEntry)}
+          />
+        ) : null}
+      </SheetPresence>
       {heatLaneEditing ? (
         <HeatLaneSheet
           visible

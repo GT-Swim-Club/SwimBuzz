@@ -17,14 +17,23 @@ export function PageTitle({ children }: { children: string }) {
 }
 
 /** A detail under a page's title (date, place, course), led by a small icon. */
-export function MetaLine({ icon, children }: { icon: IconName; children: ReactNode }) {
+export function MetaLine({
+  icon,
+  size = 14,
+  children,
+}: {
+  icon: IconName
+  /** The icon's size, and the text's when it's a plain string. */
+  size?: number
+  children: ReactNode
+}) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   return (
     <View style={styles.metaLine}>
-      <Icon name={icon} size={14} color={c.textTertiary} />
+      <Icon name={icon} size={size} color={c.textTertiary} />
       <View style={styles.metaText}>
-        {typeof children === "string" ? <Text style={styles.metaCopy}>{children}</Text> : children}
+        {typeof children === "string" ? <Text style={[styles.metaCopy, { fontSize: size }]}>{children}</Text> : children}
       </View>
     </View>
   )

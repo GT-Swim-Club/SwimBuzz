@@ -566,10 +566,10 @@ export function MeetHighlightsCarousel({
                         accessibilityLabel={open.label}
                         style={({ pressed }) => ({ flex: 1, minWidth: 0, opacity: pressed ? 0.7 : 1 })}
                       >
-                        <HighlightTile counter={counter} medalPlaces />
+                        <HighlightTile counter={counter} medalPlaces clear />
                       </Pressable>
                     ) : (
-                      <HighlightTile key={counter.label} counter={counter} medalPlaces />
+                      <HighlightTile key={counter.label} counter={counter} medalPlaces clear />
                     )
                   })}
                 </View>

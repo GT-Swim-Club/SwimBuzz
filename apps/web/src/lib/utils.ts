@@ -125,23 +125,7 @@ export function parseTime(input: string): number {
   return parseFloat(parts[0]) * 1000
 }
 
-/** Signed delta vs seed — negative is a drop (faster), positive is slower. */
-export function formatSeedTimeDelta(seed: string, result: string): string | null {
-  const seedMs = parseTime(seed)
-  const resultMs = parseTime(result)
-  if (!Number.isFinite(seedMs) || !Number.isFinite(resultMs) || seedMs <= 0 || resultMs <= 0) {
-    return null
-  }
-  const deltaMs = resultMs - seedMs
-  if (deltaMs === 0) return null
-
-  const sign = deltaMs < 0 ? "-" : "+"
-  const absSec = Math.abs(deltaMs) / 1000
-  if (absSec < 60) return `${sign}${absSec.toFixed(2)}`
-  const minutes = Math.floor(absSec / 60)
-  const seconds = (absSec % 60).toFixed(2).padStart(5, "0")
-  return `${sign}${minutes}:${seconds}`
-}
+export { formatSeedTimeDelta } from "@swimbuzz/shared"
 
 export function toTitleCase(str: string): string {
   if (!str) return str

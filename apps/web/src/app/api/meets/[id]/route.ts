@@ -26,6 +26,8 @@ import { isEventOrder } from "@/lib/meet/meet-event-order"
 import {
   isResultStatusesSummary,
   isSheetSummary,
+  eventHasReprintedFinalsHeats,
+  isTimedFinalsEntry,
   meetHasImportedResults,
   mergeMeetResultEntries,
   applyRosterGenders,
@@ -112,7 +114,15 @@ export async function GET(
     }),
     prisma.athlete.findMany({
       where: { seasons: { has: meet.season } },
-      select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true },
+      select: {
+        id: true,
+        slug: true,
+        firstName: true,
+        lastName: true,
+        preferredName: true,
+        gender: true,
+        user: { select: { image: true } },
+      },
     }),
     loadMeetHighlights({
       meet: { ...meet, swims: scoredSwims },
@@ -141,6 +151,12 @@ export async function GET(
     rosterGenders,
     new Map(seasonRoster.map((a) => [a.id, athleteRosterNameLastFirst(a)]))
   )
+  // Timed finals whose finals sheet reprints the prelims sheet's heats: one swim, not two rounds.
+  const reprintedEvents = new Set(
+    [...new Set(merged?.entries.map((entry) => entry.event))].filter((event) =>
+      eventHasReprintedFinalsHeats(merged?.entries ?? [], event)
+    )
+  )
   // Rows without a sheet's event number take the meet's order of events (packet or results).
   const eventOptions = resolveSignupEventOptions(meet.eventOrder)
   const rosterSummary = applyRosterGenders(
@@ -149,6 +165,8 @@ export async function GET(
           ...merged,
           entries: rosterSummaryDisplayEntries(merged, summarySources, rosterGenders).map((entry) => ({
             ...entry,
+            // Whether the event had prelims takes every entry to tell, so mobile is told.
+            ...(isTimedFinalsEntry(entry, { allEntries: merged.entries }) || reprintedEvents.has(entry.event) ? { timedFinal: true } : {}),
             ...(entry.eventNumber > 0
               ? {}
               : { eventNumber: resolveEntryEventNumber(entry, rosterGenders, eventOptions) }),
@@ -173,6 +191,8 @@ export async function GET(
     rosterSummary,
     // Each athlete's team at a meet whose results name several of ours (an intrasquad's sides).
     athleteTeams: athleteTeamSides(resultTeams),
+    // Profile pictures for the summary's names, for the athletes who have one.
+    athleteImages: Object.fromEntries(seasonRoster.flatMap((a) => (a.user?.image ? [[a.id, a.user.image]] : []))),
     highlights,
     // An intrasquad's relays are built where it's run, and listed in its events.
     relayLineups: meet.intrasquad ? [] : buildRelayLineups(meet, seasonRoster),

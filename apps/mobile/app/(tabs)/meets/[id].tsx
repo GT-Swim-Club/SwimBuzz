@@ -1,6 +1,6 @@
 import type { ScrollViewInstance } from "react-native"
 import { useCallback, useMemo, useRef, useState } from "react"
-import { ActivityIndicator, Linking, Alert, Dimensions, RefreshControl, StyleSheet, Text, View } from "react-native"
+import { ActivityIndicator, Animated, Linking, Alert, Dimensions, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery } from "@tanstack/react-query"
 import {
@@ -30,12 +30,13 @@ import { FormattedText } from "../../../src/components/FormattedText"
 import { INTRASQUAD_SHEETS, type IntrasquadSheet } from "../../../src/lib/intrasquad-pdf"
 import { useIntrasquadSheet } from "../../../src/lib/use-intrasquad-sheet"
 import { useMeetActions } from "../../../src/lib/item-actions"
+import { SoftWash } from "../../../src/components/SoftWash"
 import { TextToggle } from "../../../src/components/TextToggle"
 import { HeaderMenu } from "../../../src/components/HeaderMenu"
 import { Icon } from "../../../src/components/Icon"
-import { ToolbarButton } from "../../../src/components/TabToolbar"
 import { JumpRail } from "../../../src/components/JumpRail"
 import { PageSkeleton } from "../../../src/components/ListSkeletons"
+import { MeetBackdrop } from "../../../src/components/MeetBackdrop"
 import { MeetIcon } from "../../../src/components/MeetIcon"
 import { MetaLine, PageTitle } from "../../../src/components/PageHeader"
 import { EmptyPanel, GroupLabel, Panel, PanelRow } from "../../../src/components/Panel"
@@ -43,7 +44,6 @@ import { RelativeDateText } from "../../../src/components/RelativeDateText"
 import { ZonedTimeText } from "../../../src/components/ZonedTimeText"
 import { MeetSettingsSheet } from "../../../src/components/meet/MeetSettingsSheet"
 import { MeetTravelSheet } from "../../../src/components/meet/MeetTravelSheet"
-import { RelayBuilderSheet } from "../../../src/components/meet/RelayBuilderSheet"
 import { isExternalUrl } from "../../../src/lib/href"
 
 type ResourceLink = { label: string; url: string }
@@ -198,31 +198,38 @@ function rosterEntriesOf(meet: Record<string, unknown> | undefined): Array<Recor
 const HEADER_ESTIMATE = 100
 
 /** The page's two halves: the meet itself (competition, travel, photos), and how the team is entered or did. */
-type MeetView = "info" | "team"
+type MeetView = "overview" | "team"
 
 const VIEWS = [
-  { value: "info", label: "Info" },
-  { value: "team", label: "Team summary" },
+  { value: "overview", label: "Overview" },
+  { value: "team", label: "Team Summary" },
 ] as const
 
-type StaffSheet = "relays" | "travel" | "settings"
+type StaffSheet = "travel" | "settings"
+
+/** The date, time and location under the meet's name. */
+const META_SIZE = 16
 
 export default function MeetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const c = usePalette()
   const tabBarPad = useTabBarScrollPadding()
-  /** Null until one is picked: the team summary once there are results, else the info. */
+  /** Null until one is picked: the overview, or the team summary when it has nothing in it. */
   const [viewChoice, setViewChoice] = useState<MeetView | null>(null)
+  const [overviewFrame, setOverviewFrame] = useState<{ top: number; height: number } | null>(null)
   // The team summary's jump rail, shown while its list (the last thing in that view) is on screen.
   const [jumpRail, setJumpRail] = useState<SummaryRail | null>(null)
   const [summaryInView, setSummaryInView] = useState(false)
   const summaryTop = useRef({ sections: 0, team: 0, summary: Number.POSITIVE_INFINITY })
+  /** The same place, for the summary's stuck headers. */
+  const [summaryOffset] = useState(() => new Animated.Value(0))
   const lastScroll = useRef({ y: -HEADER_ESTIMATE, height: Dimensions.get("window").height })
   const checkSummaryInView = () => {
     const { y, height } = lastScroll.current
     const { sections, team, summary } = summaryTop.current
     const top = sections + team + summary
+    if (Number.isFinite(top)) summaryOffset.setValue(top)
     setSummaryInView(y + height * 0.55 > top)
   }
   const collapse = useCollapsingHeader({
@@ -233,6 +240,7 @@ export default function MeetDetailScreen() {
       jumpRail?.track(nativeEvent.contentOffset.y)
     },
   })
+  const summaryStickyY = useMemo(() => Animated.subtract(collapse.stickyY, summaryOffset), [collapse.stickyY, summaryOffset])
   /** The screen's scroll view, which the roster summary's jump bar scrolls to a section. */
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [deleting, setDeleting] = useState(false)
@@ -261,6 +269,7 @@ export default function MeetDetailScreen() {
   // Kept while the meet is the same: the summary sets the jump rail whenever its rows change.
   const rosterEntries = useMemo(() => rosterEntriesOf(meet), [meet])
   const athleteTeams = useMemo(() => asStringRecord(meet?.athleteTeams), [meet])
+  const athleteImages = useMemo(() => asStringRecord(meet?.athleteImages), [meet])
   const load = useCallback(() => refetch(), [refetch])
   const pull = usePullRefresh(load)
   const pageHeader = <CollapsingTabHeader title={meet?.name ?? ""} header={collapse.header} back={{ fallbackHref: "/meets" }} />
@@ -285,13 +294,12 @@ export default function MeetDetailScreen() {
   const endsAt = meet.endsAt ? String(meet.endsAt) : null
   const timeZone = typeof meet.timeZone === "string" && meet.timeZone ? meet.timeZone : DEFAULT_TIME_ZONE
   const location = meet.location ? String(meet.location) : null
-  const course = meet.course ? String(meet.course) : null
   const school = meet.school ? String(meet.school) : null
   const unofficial = meet.unofficial === true
   // Only a single-day meet collapses to "Today": a multi-day range always stays
   // absolute, since a relative label would silently drop the end date.
   const singleDay = !endsAt || zonedDayKey(startsAt, timeZone) === zonedDayKey(endsAt, timeZone)
-  const metaStyle = { color: c.textSecondary, fontSize: 14 }
+  const metaStyle = { color: c.textSecondary, fontSize: META_SIZE }
   const iconUrl = typeof meet.iconUrl === "string" && isExternalUrl(meet.iconUrl) ? meet.iconUrl.trim() : null
   const competition = competitionLinks(meet)
   const photos = photoLinksFromMeet(meet)
@@ -388,14 +396,6 @@ export default function MeetDetailScreen() {
           ]}
         />
       }
-      rightPrimary={
-        <ToolbarButton
-          icon="stopwatch"
-          label="Relay builder"
-          variant="headerPrimary"
-          onPress={() => setStaffSheet("relays")}
-        />
-      }
     />
   )
 
@@ -432,12 +432,13 @@ export default function MeetDetailScreen() {
       busy: sheet.opening === kind,
     })),
     ...competition.afterOrder.map(linkRow),
-    ...(relayCount > 0
+    // Staff always have it: the relay builder is in there.
+    ...(relayCount > 0 || isStaff
       ? [
           {
             label: "Relays",
             icon: "stopwatch" as IconName,
-            count: relayCount,
+            count: relayCount || null,
             onPress: () => router.push(`/meets/relays/${id}`),
           },
         ]
@@ -445,18 +446,21 @@ export default function MeetDetailScreen() {
   ]
   const hasInfo =
     intrasquadRows.length > 0 || competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0
-  const view = viewChoice ?? (highlights || !hasInfo ? "team" : "info")
+  const view = viewChoice ?? (highlights || hasInfo ? "overview" : "team")
 
   const rowIcon = (icon: IconName) => <Icon name={icon} size={19} color={c.textSecondary} />
 
   return (
     <Screen style={{ paddingBottom: 0, paddingTop: 0 }}>
+      <MeetBackdrop url={meet.bannerUrl} />
       <AnimatedScrollView
         {...collapse.scrollProps}
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingBottom: tabBarPad, paddingTop: collapse.paddingTop }}
+        // As wide as the screen, with the page's side padding inside, so the blur behind a pinned name reaches the edges.
+        style={{ marginHorizontal: -spacing.md }}
+        contentContainerStyle={{ paddingBottom: tabBarPad, paddingHorizontal: spacing.md, paddingTop: collapse.paddingTop }}
         refreshControl={<RefreshControl {...pull} progressViewOffset={collapse.progressViewOffset} />}
       >
         <View style={styles.titleRow}>
@@ -466,7 +470,7 @@ export default function MeetDetailScreen() {
           </View>
         </View>
         <View style={styles.meta}>
-          <MetaLine icon="calendar">
+          <MetaLine size={META_SIZE} icon="calendar">
             {singleDay ? (
               <RelativeDateText
                 value={startsAt}
@@ -486,15 +490,11 @@ export default function MeetDetailScreen() {
             ) : null}
           </MetaLine>
           {location || school ? (
-            <MetaLine icon="mapPin">{[location, school].filter(Boolean).join(" · ")}</MetaLine>
+            <MetaLine size={META_SIZE} icon="mapPin">{[location, school].filter(Boolean).join(" · ")}</MetaLine>
           ) : null}
-          {course || unofficial ? (
-            <MetaLine icon="waves">
-              <Text style={metaStyle}>
-                {course}
-                {course && unofficial ? " · " : null}
-                {unofficial ? <Text style={{ color: c.accent, fontWeight: "600" }}>Intrasquad</Text> : null}
-              </Text>
+          {unofficial ? (
+            <MetaLine size={META_SIZE} icon="waves">
+              <Text style={[metaStyle, { color: c.accent, fontWeight: "600" }]}>Intrasquad</Text>
             </MetaLine>
           ) : null}
         </View>
@@ -510,10 +510,25 @@ export default function MeetDetailScreen() {
             checkSummaryInView()
           }}
         >
+          {/* Starts behind the toggle, so it doesn't cover the details above. */}
+          {view === "overview" && overviewFrame ? <SoftWash {...overviewFrame} fadeAbove={overviewFrame.top} /> : null}
           <TextToggle options={VIEWS} value={view} onChange={setViewChoice} />
 
-          {view === "info" ? (
-            <View style={styles.view}>
+          {view === "overview" ? (
+            <View
+              onLayout={({ nativeEvent: { layout } }) => setOverviewFrame({ top: layout.y, height: layout.height })}
+              style={styles.view}
+            >
+              {highlights ? (
+                <MeetHighlightsCarousel
+                  highlights={highlights}
+                  meetId={id}
+                  meetName={name}
+                  details={details}
+                  iconUrl={iconUrl}
+                />
+              ) : null}
+
               {[
                 { label: "Intrasquad", rows: intrasquadRows },
                 { label: "Competition", rows: competitionRows },
@@ -521,7 +536,7 @@ export default function MeetDetailScreen() {
                 rows.length > 0 ? (
                   <View key={label}>
                     <GroupLabel>{label}</GroupLabel>
-                    <Panel>
+                    <Panel clear>
                       {rows.map((row, index) => (
                         <PanelRow
                           key={`${row.label}-${index}`}
@@ -532,7 +547,7 @@ export default function MeetDetailScreen() {
                             "busy" in row && row.busy ? (
                               <ActivityIndicator size="small" color={c.textSecondary} />
                             ) : row.count != null ? (
-                              <Text style={metaStyle}>{row.count}</Text>
+                              <Text style={[metaStyle, { fontSize: 14 }]}>{row.count}</Text>
                             ) : undefined
                           }
                           chevron
@@ -547,7 +562,7 @@ export default function MeetDetailScreen() {
               {travelNotes.length > 0 || travelLinks.length > 0 ? (
                 <View>
                   <GroupLabel>Travel</GroupLabel>
-                  <Panel>
+                  <Panel clear>
                     {travelNotes.map((note, index) => (
                       <PanelRow
                         key={note.label}
@@ -575,7 +590,7 @@ export default function MeetDetailScreen() {
               {photos.length > 0 ? (
                 <View>
                   <GroupLabel>Photos</GroupLabel>
-                  <Panel>
+                  <Panel clear>
                     {photos.map((link, index) => (
                       <PanelRow
                         key={link.url}
@@ -588,11 +603,11 @@ export default function MeetDetailScreen() {
                   </Panel>
                 </View>
               ) : null}
-              {hasInfo ? null : <EmptyPanel>No resources yet.</EmptyPanel>}
+              {hasInfo || highlights ? null : <EmptyPanel clear>No resources yet.</EmptyPanel>}
             </View>
           ) : null}
 
-          {/* Only hidden while the info shows, so its search, filters and place are still there after. */}
+          {/* Only hidden while the overview shows, so its search, filters and place are still there after. */}
           <View
             onLayout={(e) => {
               summaryTop.current.team = e.nativeEvent.layout.y
@@ -600,16 +615,6 @@ export default function MeetDetailScreen() {
             }}
             style={[styles.view, view !== "team" && styles.hidden]}
           >
-            {highlights && view === "team" ? (
-              <MeetHighlightsCarousel
-                highlights={highlights}
-                meetId={id}
-                meetName={name}
-                details={details}
-                iconUrl={iconUrl}
-              />
-            ) : null}
-
             {rosterEntries.length > 0 ? (
               <View
                 onLayout={(e) => {
@@ -633,15 +638,14 @@ export default function MeetDetailScreen() {
                   }
                   onHeatLaneSaved={() => void load()}
                   scrollRef={scrollRef}
+                  stickyY={summaryStickyY}
                   scrollInset={{ top: collapse.progressViewOffset, rest: collapse.restOffset }}
                   athleteTeams={athleteTeams}
+                  athleteImages={athleteImages}
                 />
               </View>
             ) : (
-              <View>
-                <GroupLabel>Entries</GroupLabel>
-                <EmptyPanel>{"No entries yet. They show up here once the meet's entries or heat sheet are in."}</EmptyPanel>
-              </View>
+              <EmptyPanel clear>{"No entries yet. They show up here once the meet's entries or heat sheet are in."}</EmptyPanel>
             )}
           </View>
         </View>
@@ -670,9 +674,6 @@ export default function MeetDetailScreen() {
         <BottomSheet visible scroll onClose={() => setTravelNote(null)} title={travelNote?.label}>
           {travelNote ? <FormattedText html={travelNote.html} /> : null}
         </BottomSheet>
-      </SheetPresence>
-      <SheetPresence open={isStaff && staffSheet === "relays"}>
-        <RelayBuilderSheet meetId={id} course={course ?? "SCY"} onClose={() => setStaffSheet(null)} onSaved={load} />
       </SheetPresence>
       <SheetPresence open={isStaff && staffSheet === "travel"}>
         <MeetTravelSheet

@@ -480,3 +480,27 @@ export function alternateLabel(alternateNumber: number | null | undefined): stri
     mod100 >= 11 && mod100 <= 13 ? "th" : mod10 === 1 ? "st" : mod10 === 2 ? "nd" : mod10 === 3 ? "rd" : "th"
   return `${alternateNumber}${suffix} Alternate`
 }
+
+/** "1:23.45" or "58.32" in milliseconds (NaN when it isn't a time, like "NT"). */
+function timeMs(input: string): number {
+  const parts = input.trim().split(":")
+  return (parts.length === 2 ? parseInt(parts[0]) * 60 + parseFloat(parts[1]) : parseFloat(parts[0])) * 1000
+}
+
+/** Signed delta vs seed — negative is a drop (faster), positive is slower. */
+export function formatSeedTimeDelta(seed: string, result: string): string | null {
+  const seedMs = timeMs(seed)
+  const resultMs = timeMs(result)
+  if (!Number.isFinite(seedMs) || !Number.isFinite(resultMs) || seedMs <= 0 || resultMs <= 0) {
+    return null
+  }
+  const deltaMs = resultMs - seedMs
+  if (deltaMs === 0) return null
+
+  const sign = deltaMs < 0 ? "-" : "+"
+  const absSec = Math.abs(deltaMs) / 1000
+  if (absSec < 60) return `${sign}${absSec.toFixed(2)}`
+  const minutes = Math.floor(absSec / 60)
+  const seconds = (absSec % 60).toFixed(2).padStart(5, "0")
+  return `${sign}${minutes}:${seconds}`
+}

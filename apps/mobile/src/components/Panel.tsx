@@ -2,14 +2,25 @@ import { useMemo, type ReactNode } from "react"
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native"
 import type { IconName } from "@swimbuzz/shared"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { SubtitleSegments, usePalette } from "@swimbuzz/ui"
+import { SubtitleSegments, usePalette, withAlpha } from "@swimbuzz/ui"
 import { Icon } from "./Icon"
 
-/** One rounded list: rows inside are split by hairlines instead of each being its own card. */
-export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/**
+ * One rounded list: rows inside are split by hairlines instead of each being its own card. `clear`
+ * is for a page with a photo behind it, which shows through.
+ */
+export function Panel({
+  children,
+  clear = false,
+  style,
+}: {
+  children: ReactNode
+  clear?: boolean
+  style?: StyleProp<ViewStyle>
+}) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
-  return <View style={[styles.panel, style]}>{children}</View>
+  return <View style={[styles.panel, clear && styles.clear, style]}>{children}</View>
 }
 
 /**
@@ -137,13 +148,13 @@ export function GroupLabel({
 }
 
 /** A short message in place of a list with nothing in it. */
-export function EmptyPanel({ children }: { children: string }) {
+export function EmptyPanel({ children, clear }: { children: string; clear?: boolean }) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   return (
-    <View style={[styles.panel, styles.emptyPanel]}>
+    <Panel clear={clear} style={styles.emptyPanel}>
       <Text style={styles.emptyText}>{children}</Text>
-    </View>
+    </Panel>
   )
 }
 
@@ -158,6 +169,7 @@ function makeStyles(c: ColorPalette) {
       borderWidth: 1,
       overflow: "hidden",
     },
+    clear: { backgroundColor: undefined, borderColor: withAlpha(c.text, 0.08) },
     row: {
       alignItems: "center",
       flexDirection: "row",

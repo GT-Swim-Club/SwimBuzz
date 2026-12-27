@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   Animated,
   Easing,
@@ -6,27 +6,19 @@ import {
   StyleSheet,
   View,
   type LayoutChangeEvent,
-  type ViewProps,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native"
-import { BlurView } from "expo-blur"
-import { LinearGradient } from "expo-linear-gradient"
-import RNMaskedView from "@react-native-masked-view/masked-view"
 import { isLiquidGlassAvailable } from "expo-glass-effect"
 import { useFocusEffect, type Href } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { ScrollView, usePalette, withAlpha } from "@swimbuzz/ui"
+import { ScrollView, usePalette } from "@swimbuzz/ui"
+import { setTabBarShrunk } from "../lib/tab-bar"
+import { EdgeBlur } from "./EdgeBlur"
 import { GlassBubble } from "./GlassBubble"
 import { HeaderAlertsButton, HeaderTitle } from "./AppHeader"
 import { ScreenBackButton } from "./ScreenBackButton"
-
-/**
- * The package's types resolve against the root workspace's React types, not mobile's, so TS
- * rejects it as a JSX element; re-declare its props here.
- */
-const MaskedView = RNMaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>
 
 /** Scroll containers that accept the native-driven `scrollProps.onScroll`. */
 export const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView)
@@ -38,15 +30,17 @@ const BRAND_ROW_HEIGHT = 44
 const BUBBLE_SHADOW = 20
 /** Space between the band and the first content. */
 const CONTENT_GAP = spacing.sm
+/** Space between the band and a section header stuck under it. */
+const STICKY_GAP = spacing.xs
 
-/** Scrolling down this far shrinks the tab bar to its icons. */
-const SHRINK_DISTANCE = 24
 /** Scrolling up this far within FLICK_WINDOW_MS (a quick flick) brings the band back. */
 const FLICK_DISTANCE = 70
 const FLICK_WINDOW_MS = 150
 /** Or a slow, steady scroll up this far in one go. */
 const SLOW_REVEAL_DISTANCE = 220
 const REVEAL_MS = 220
+/** Scrolling down this far shrinks the tab bar to its icons. */
+const SHRINK_DISTANCE = 24
 
 type ScrollHandler = (event: NativeSyntheticEvent<NativeScrollEvent>) => void
 
@@ -67,6 +61,11 @@ export type CollapsingHeader = {
   progressViewOffset: number
   /** The scroll offset at rest (iOS: -contentInset.top; Android: 0). */
   restOffset: number
+  /**
+   * The content offset level with the floating header's bottom, as the page scrolls and the header
+   * slides away: where a section's own header sticks.
+   */
+  stickyY: Animated.AnimatedAddition
   /** Content area height below the band — for content that fills the screen (practices week). */
   fillHeight: number
   header: {
@@ -88,9 +87,9 @@ export type CollapsingHeader = {
  * with a hairline.
  *
  * Only the title row: a page's search and filters are part of its content (TabToolbar), so they're
+ * at the top of the page and nowhere else.
  *
  * It also shrinks the tab bar to its icons on the way down, and brings it back with the same scroll up.
- * at the top of the page and nowhere else.
  */
 export function useCollapsingHeader({
   largeTitle = false,
@@ -145,15 +144,16 @@ export function useCollapsingHeader({
       }),
     [bandHeight, hidden]
   )
+  const stickyY = useMemo(
+    () => Animated.add(Animated.add(scrollY, translateY), insets.top + bandHeight + STICKY_GAP),
+    [bandHeight, insets.top, scrollY, translateY]
+  )
   // The title fades as it slides, so nothing shows through the glass status strip.
   const contentOpacity = useMemo(
     () => hidden.interpolate({ inputRange: [0, bandHeight * 0.7], outputRange: [1, 0], extrapolate: "clamp" }),
     [bandHeight, hidden]
   )
 
-  const scrolledRef = useRef(false)
-  const listenerRef = useRef(onScrollListener)
-  listenerRef.current = onScrollListener
   // With a big title, the bar's copy also waits until that one has scrolled under it.
   const titleOpacity = useMemo(
     () =>
@@ -170,19 +170,19 @@ export function useCollapsingHeader({
     [contentOpacity, ios, largeTitle, scrollY, topInset]
   )
 
+  const scrolledRef = useRef(false)
+  const listenerRef = useRef(onScrollListener)
+  listenerRef.current = onScrollListener
   // JS mirror of `anchor`, plus what the reveal gesture needs.
   const motion = useRef({
     anchor: 0,
     animating: false,
     lastY: 0,
     upTravel: 0,
+    downTravel: 0,
     samples: [] as { t: number; y: number }[],
   }).current
 
-    downTravel: 0,
-  const onScroll = useMemo<ScrollHandler>(() => {
-    const setAnchor = (value: number) => {
-      motion.anchor = value
   // The tab bar starts full on every page; a page left mid-scroll no longer moves it.
   const focused = useRef(false)
   useFocusEffect(
@@ -195,6 +195,9 @@ export function useCollapsingHeader({
     }, [])
   )
 
+  const onScroll = useMemo<ScrollHandler>(() => {
+    const setAnchor = (value: number) => {
+      motion.anchor = value
       anchor.setValue(value)
     }
     const reveal = (y: number) => {
@@ -229,9 +232,6 @@ export function useCollapsingHeader({
         motion.samples.push({ t: now, y })
         while (motion.samples.length > 1 && now - motion.samples[0].t > FLICK_WINDOW_MS) motion.samples.shift()
         motion.upTravel = dy < 0 ? motion.upTravel - dy : 0
-        if (motion.animating) return
-
-        if (motion.anchor > 0) {
         motion.downTravel = dy > 0 ? motion.downTravel + dy : 0
 
         // A quick flick up, or a long scroll up. Springing back from past the bottom of the list
@@ -246,6 +246,9 @@ export function useCollapsingHeader({
           else if (motion.downTravel >= SHRINK_DISTANCE) setTabBarShrunk(true)
         }
 
+        if (motion.animating) return
+
+        if (motion.anchor > 0) {
           // Revealed: scrolling up keeps it fully shown (the anchor follows); scrolling down
           // slides it away, and once it's fully gone it goes back to hidden mode, with no jump.
           if (y < motion.anchor) setAnchor(Math.max(0, y))
@@ -281,6 +284,7 @@ export function useCollapsingHeader({
     paddingTop: ios ? 0 : topInset,
     restOffset: ios ? -topInset : 0,
     progressViewOffset: topInset,
+    stickyY,
     fillHeight: Math.max(0, frameHeight - topInset),
     header: { translateY, surfaceTranslateY, contentOpacity, titleOpacity, scrolled, bandHeight },
   }
@@ -340,7 +344,7 @@ export function CollapsingTabHeader({
       {glass ? (
         <Animated.View pointerEvents="none" style={[styles.surface, { transform: [{ translateY: surfaceTranslateY }] }]}>
           {/* Fades out just below the title: only the status bar and title row blur what's behind. */}
-          <EdgeBlur height={insets.top + BLUR_BOTTOM} scrolled={scrolled} />
+          <HeaderBlur height={insets.top + BLUR_BOTTOM} scrolled={scrolled} />
         </Animated.View>
       ) : (
         <Animated.View pointerEvents="none" style={[styles.surface, { transform: [{ translateY }] }]}>
@@ -383,8 +387,6 @@ const BLUR_BOTTOM = TITLE_BOTTOM + 14
  * it keeps nearly full backing and the fade happens mostly below it.
  */
 const FADE_HEIGHT = 36
-/** Stops along the fade's mask, enough for a smooth curve. */
-const FADE_STOPS = 12
 /** A gentle blur: content behind stays recognizable, just softened. */
 const BLUR_INTENSITY = 10
 /**
@@ -393,46 +395,19 @@ const BLUR_INTENSITY = 10
  */
 const SCRIM_OPACITY = 0.7
 
-/** Smoothstep: flat at both ends, so the fade has no corner where it begins or ends. */
-function smoothFade(t: number) {
-  return t * t * (3 - 2 * t)
-}
-
 /**
  * Instagram / iOS 26 style: no bar background — the page's own content blurs as it slides under
- * the status bar and title, easing off to nothing just below the title, so there's no block or edge.
- * Only shown once content is underneath. One BlurView faded by a gradient mask: a single blur
- * layer (stacked strips each blurred their own rectangle and shimmered while scrolling). The mask
- * only reads alpha, so its color is just the palette's text color at varying opacity.
+ * the status bar and title, easing off to nothing just below the title. Only shown once content is
+ * underneath.
  */
-function EdgeBlur({ height, scrolled }: { height: number; scrolled: boolean }) {
-  const c = usePalette()
+function HeaderBlur({ height, scrolled }: { height: number; scrolled: boolean }) {
   const shown = useRef(new Animated.Value(scrolled ? 1 : 0)).current
   useEffect(() => {
     Animated.timing(shown, { toValue: scrolled ? 1 : 0, duration: 180, useNativeDriver: true }).start()
   }, [scrolled, shown])
-  const mask = useMemo(() => {
-    const fadeStart = Math.max(0, 1 - FADE_HEIGHT / height)
-    const colors = [withAlpha(c.text, 1)]
-    const locations = [0]
-    for (let i = 0; i <= FADE_STOPS; i++) {
-      const t = i / FADE_STOPS
-      colors.push(withAlpha(c.text, 1 - smoothFade(t)))
-      locations.push(fadeStart + (1 - fadeStart) * t)
-    }
-    return { colors: colors as [string, string, ...string[]], locations: locations as [number, number, ...number[]] }
-  }, [c.text, height])
   return (
     <Animated.View style={{ height, opacity: shown }}>
-      <MaskedView
-        style={StyleSheet.absoluteFill}
-        maskElement={
-          <LinearGradient colors={mask.colors} locations={mask.locations} style={StyleSheet.absoluteFill} />
-        }
-      >
-        <BlurView intensity={BLUR_INTENSITY} tint="systemUltraThinMaterial" style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(c.bgContainer, SCRIM_OPACITY) }]} />
-      </MaskedView>
+      <EdgeBlur height={height} fadeHeight={FADE_HEIGHT} intensity={BLUR_INTENSITY} scrim={SCRIM_OPACITY} />
     </Animated.View>
   )
 }

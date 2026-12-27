@@ -11,12 +11,19 @@ export function SearchField({
   value,
   onChange,
   placeholder,
+  autoFocus,
+  onBlur,
+  onClose,
   style,
 }: {
   value: string
   onChange: (value: string) => void
   /** Also the field's spoken label, e.g. "Search meets". */
   placeholder: string
+  autoFocus?: boolean
+  onBlur?: () => void
+  /** For a field that can be put away: its X is always there, and closes it. */
+  onClose?: () => void
   style?: StyleProp<ViewStyle>
 }) {
   const c = usePalette()
@@ -35,10 +42,14 @@ export function SearchField({
       <TextInput
         ref={inputRef}
         accessibilityLabel={placeholder}
+        autoFocus={autoFocus}
         value={value}
         onChangeText={onChange}
         onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onBlur={() => {
+          setFocused(false)
+          onBlur?.()
+        }}
         placeholder={placeholder}
         placeholderTextColor={c.textTertiary}
         autoCapitalize="none"
@@ -47,12 +58,12 @@ export function SearchField({
         keyboardAppearance={colorScheme}
         style={styles.input}
       />
-      {value ? (
+      {value || onClose ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Clear search"
+          accessibilityLabel={onClose ? "Close search" : "Clear search"}
           hitSlop={8}
-          onPress={() => onChange("")}
+          onPress={onClose ?? (() => onChange(""))}
           style={({ pressed }) => [styles.clear, pressed && styles.pressed]}
         >
           <Icon name="x" size={14} color={c.textSecondary} />
