@@ -1,9 +1,9 @@
 "use client"
 
-import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
+import { SegmentedToggle, segmentedActiveClass, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
 import BannerCropper from "@/components/athlete/BannerCropper"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
-import { createPortal } from "react-dom"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { createPortal, flushSync } from "react-dom"
 import { useDontReloadWhileBusy } from "@/lib/use-dont-reload"
 import { parseTypedDate, TimePicker, TimeZonePicker } from "@/components/ui/CustomDateTimePicker"
 import { FileDropzone } from "@/components/ui/FileDropzone"
@@ -43,7 +43,7 @@ export type MeetFormState = {
   school: string
   /** An intrasquad: its times are marked unofficial everywhere. */
   unofficial: boolean
-  /** Mixed individual events are placed and scored for women and men separately. */
+  /** An intrasquad's mixed individual events are placed and scored for women and men separately. */
   scoreByGender: boolean
   /**
    * The season's Nationals: its order of events numbers the Nationals page. One meet per season,
@@ -732,12 +732,48 @@ export function MeetImageHeader({
   )
 }
 
+/** The meet dialog's two sides: the meet's details, and the settings a meet rarely needs. */
+export type MeetFormView = "info" | "settings"
+
+export function MeetViewToggle({ view, onChange }: { view: MeetFormView; onChange: (view: MeetFormView) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Meet info or settings" className="flex justify-end">
+      <SegmentedToggle
+        selectedIndex={view === "info" ? 0 : 1}
+        className="rounded-lg border border-border bg-background"
+      >
+        {(
+          [
+            ["info", "Info"],
+            ["settings", "Settings"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={view === value}
+            onClick={() => onChange(value)}
+            className={`${segmentedOptionClass} !py-1.5 !text-xs`}
+          >
+            {label}
+          </button>
+        ))}
+      </SegmentedToggle>
+    </div>
+  )
+}
+
 export default function MeetFields({
+  view,
+  onViewChange,
   form,
   setForm,
   initialSeasons,
   meetId,
 }: {
+  view: MeetFormView
+  onViewChange: (view: MeetFormView) => void
   form: MeetFormState
   setForm: React.Dispatch<React.SetStateAction<MeetFormState>>
   initialSeasons?: string[]
@@ -779,129 +815,143 @@ export default function MeetFields({
   const when = whenLabel(form)
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <div>
-        <label className={labelClass}>
-          Meet Name <span className="text-error">*</span>
-        </label>
-        <input
-          required
-          value={form.name}
-          onChange={(e) => set("name", e.target.value)}
-          placeholder="Sting 'Em Classic"
-          className={`${inputClass} !text-base font-semibold`}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0">
-          <label className={labelClass}>Location</label>
+    // Both sides share one grid cell and the info always holds its space, so the dialog doesn't
+    // shrink on switching to the shorter settings.
+    <div className="grid [&>*]:col-start-1 [&>*]:row-start-1">
+      <div className={`flex min-w-0 flex-col gap-3.5 ${view === "info" ? "" : "invisible"}`}>
+        <div>
+          <label className={labelClass}>
+            Meet Name <span className="text-error">*</span>
+          </label>
           <input
-            value={form.location}
-            onChange={(e) => set("location", e.target.value)}
-            onKeyDown={tabFillsPlaceholder(form.location, LOCATION_PLACEHOLDER, (v) => set("location", v))}
-            placeholder={LOCATION_PLACEHOLDER}
-            className={inputClass}
+            required
+            value={form.name}
+            onChange={(e) => set("name", e.target.value)}
+            placeholder="Sting 'Em Classic"
+            className={`${inputClass} !text-base font-semibold`}
           />
         </div>
-        <div className="min-w-0">
-          <label className={labelClass}>School</label>
-          <input
-            value={form.school}
-            onChange={(e) => set("school", e.target.value)}
-            onKeyDown={tabFillsPlaceholder(form.school, SCHOOL_PLACEHOLDER, (v) => set("school", v))}
-            placeholder={SCHOOL_PLACEHOLDER}
-            className={inputClass}
-          />
-        </div>
-      </div>
 
-      <div>
-        <label className={labelClass}>
-          When <span className="text-error">*</span>
-        </label>
-        <button
-          ref={whenButtonRef}
-          type="button"
-          onClick={() => setCalendarOpen((o) => !o)}
-          aria-expanded={calendarOpen}
-          className={`flex w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left text-sm outline-none transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/35 ${
-            calendarOpen ? "border-primary ring-[3px] ring-primary/35" : "border-border"
-          }`}
-        >
-          <span className={`truncate tabular-nums ${when ? "text-foreground" : "text-foreground-tertiary"}`}>
-            {when || "Choose dates"}
-          </span>
-          <AppIcon
-            name="chevronDown"
-            className={`h-4 w-4 shrink-0 text-foreground-tertiary transition-transform duration-200 ${
-              calendarOpen ? "rotate-180" : ""
+        <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <label className={labelClass}>Location</label>
+            <input
+              value={form.location}
+              onChange={(e) => set("location", e.target.value)}
+              onKeyDown={tabFillsPlaceholder(form.location, LOCATION_PLACEHOLDER, (v) => set("location", v))}
+              placeholder={LOCATION_PLACEHOLDER}
+              className={inputClass}
+            />
+          </div>
+          <div className="min-w-0">
+            <label className={labelClass}>School</label>
+            <input
+              value={form.school}
+              onChange={(e) => set("school", e.target.value)}
+              onKeyDown={tabFillsPlaceholder(form.school, SCHOOL_PLACEHOLDER, (v) => set("school", v))}
+              placeholder={SCHOOL_PLACEHOLDER}
+              className={inputClass}
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className={labelClass}>
+            When <span className="text-error">*</span>
+          </label>
+          <button
+            ref={whenButtonRef}
+            type="button"
+            onClick={() => setCalendarOpen((o) => !o)}
+            aria-expanded={calendarOpen}
+            className={`flex w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left text-sm outline-none transition-[border-color,box-shadow] focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/35 ${
+              calendarOpen ? "border-primary ring-[3px] ring-primary/35" : "border-border"
             }`}
-          />
-        </button>
-        {calendarOpen ? (
-          <FloatingDateRangePanel
-            anchorRef={whenButtonRef}
-            form={form}
-            setForm={setForm}
-            onClose={closeCalendar}
-          />
-        ) : null}
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0">
-          <label className={labelClass}>
-            Course <span className="text-error">*</span>
-          </label>
-          <div className="relative">
-            <select
-              required
-              aria-label="Course"
-              value={form.course}
-              onChange={(e) => set("course", e.target.value)}
-              className={`${inputClass} appearance-none pr-9`}
-            >
-              {COURSES.map((course) => (
-                <option key={course} value={course}>
-                  {course}
-                </option>
-              ))}
-            </select>
+          >
+            <span className={`truncate tabular-nums ${when ? "text-foreground" : "text-foreground-tertiary"}`}>
+              {when || "Choose dates"}
+            </span>
             <AppIcon
               name="chevronDown"
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
+              className={`h-4 w-4 shrink-0 text-foreground-tertiary transition-transform duration-200 ${
+                calendarOpen ? "rotate-180" : ""
+              }`}
             />
-          </div>
+          </button>
+          {calendarOpen ? (
+            <FloatingDateRangePanel
+              anchorRef={whenButtonRef}
+              form={form}
+              setForm={setForm}
+              onClose={closeCalendar}
+            />
+          ) : null}
         </div>
-        <div className="min-w-0">
-          <label className={labelClass}>
-            Season <span className="text-error">*</span>
-          </label>
-          <div className="relative">
-            <select
-              required
-              value={form.season}
-              onChange={(e) => set("season", e.target.value)}
-              className={`${inputClass} appearance-none pr-9`}
-            >
-              {options.map((s) => (
-                <option key={s} value={s}>
-                  {formatSeasonLabel(s)}
-                </option>
-              ))}
-            </select>
-            <AppIcon
-              name="chevronDown"
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-            />
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <label className={labelClass}>
+              Course <span className="text-error">*</span>
+            </label>
+            <div className="relative">
+              <select
+                required
+                aria-label="Course"
+                value={form.course}
+                onChange={(e) => set("course", e.target.value)}
+                className={`${inputClass} appearance-none pr-9`}
+              >
+                {COURSES.map((course) => (
+                  <option key={course} value={course}>
+                    {course}
+                  </option>
+                ))}
+              </select>
+              <AppIcon
+                name="chevronDown"
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
+              />
+            </div>
+          </div>
+          <div className="min-w-0">
+            <label className={labelClass}>
+              Season <span className="text-error">*</span>
+            </label>
+            <div className="relative">
+              <select
+                required
+                value={form.season}
+                onChange={(e) => set("season", e.target.value)}
+                className={`${inputClass} appearance-none pr-9`}
+              >
+                {options.map((s) => (
+                  <option key={s} value={s}>
+                    {formatSeasonLabel(s)}
+                  </option>
+                ))}
+              </select>
+              <AppIcon
+                name="chevronDown"
+                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
+              />
+            </div>
           </div>
         </div>
       </div>
 
-      <MoreSettings>
+      <div
+        className={`min-w-0 flex-col gap-3.5 ${view === "settings" ? "flex" : "hidden"}`}
+        // Saving from the info with a team name missing: show the field, so the browser can point at it.
+        onInvalidCapture={() => flushSync(() => onViewChange("settings"))}
+      >
         <IntrasquadFields form={form} setForm={setForm} />
-        {form.unofficial ? null : (
+        {form.unofficial ? (
+          <MeetSwitch
+            label="Score Mixed Events Separately by Gender"
+            on={form.scoreByGender}
+            onChange={(on) => set("scoreByGender", on)}
+          />
+        ) : (
           <MeetSwitch
             label="Nationals Meet"
             info="Its order of events numbers the events on the Nationals page. One meet per season."
@@ -915,14 +965,9 @@ export default function MeetFields({
             onChange={(on) => set("nationals", on)}
           />
         )}
-        <MeetSwitch
-          label="Score Mixed Events Separately by Gender"
-          on={form.scoreByGender}
-          onChange={(on) => set("scoreByGender", on)}
-        />
 
         {form.scoringIndividual != null ? <ScoringFields form={form} set={set} /> : null}
-      </MoreSettings>
+      </div>
     </div>
   )
 }
@@ -957,6 +1002,7 @@ function IntrasquadFields({
             unofficial: on,
             intrasquad: on && !over ? DEFAULT_INTRASQUAD_SETTINGS : null,
             nationals: on ? false : prev.nationals,
+            scoreByGender: on && prev.scoreByGender,
           }))
         }
       />
@@ -1032,32 +1078,6 @@ function IntrasquadFields({
           <MeetSwitch label="Take Splits" on={settings.splits} onChange={(splits) => update({ splits })} />
         </>
       ) : null}
-    </div>
-  )
-}
-
-/**
- * The settings a meet rarely needs (intrasquad, scoring by gender, points by place, Nationals),
- * folded under a "More Settings" toggle, which always starts folded, even when some are set.
- */
-function MoreSettings({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-
-  return (
-    <div className="flex flex-col gap-3.5">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex items-center gap-1.5 self-start rounded text-sm font-medium text-foreground-secondary transition-colors hover:text-primary"
-      >
-        More Settings
-        <AppIcon
-          name="chevronDown"
-          className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {open ? children : null}
     </div>
   )
 }

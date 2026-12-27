@@ -4,7 +4,7 @@ import { useState } from "react"
 import Modal, { ModalFooter } from "@/components/ui/Modal"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
-import MeetFields, { MeetImageHeader, type MeetFormState } from "./MeetFields"
+import MeetFields, { MeetImageHeader, MeetViewToggle, type MeetFormState, type MeetFormView } from "./MeetFields"
 
 export function meetFormComplete(form: MeetFormState) {
   return Boolean(
@@ -17,8 +17,8 @@ export function meetFormComplete(form: MeetFormState) {
 }
 
 /**
- * Create/edit meet dialog: banner + icon header, meet fields, Cancel / submit
- * footer. Pass `onDelete` (edit only) for a small Move-to-Trash icon button at
+ * Create/edit meet dialog: banner + icon header, a toggle between the meet's
+ * info and its settings, Cancel / submit footer. Pass `onDelete` (edit only) for a small Move-to-Trash icon button at
  * the footer's start; it should open DeleteMeetModal, which stacks on top.
  */
 export default function MeetFormModal({
@@ -57,6 +57,14 @@ export default function MeetFormModal({
 }) {
   const [imageError, setImageError] = useState<string | null>(null)
   const [imageUploading, setImageUploading] = useState(false)
+  const [view, setView] = useState<MeetFormView>("info")
+
+  // Every opening starts on the info.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    setView("info")
+  }
 
   function handleClose() {
     setImageError(null)
@@ -79,7 +87,9 @@ export default function MeetFormModal({
           onUploadingChange={setImageUploading}
         />
       }
-      bodyClassName="!pt-11 sm:!pb-5"
+      header={<MeetViewToggle view={view} onChange={setView} />}
+      headerClassName="!pt-2 !pb-0"
+      bodyClassName="!pt-2 sm:!pb-5"
       onSubmit={onSubmit}
       footer={
         <ModalFooter>
@@ -113,7 +123,14 @@ export default function MeetFormModal({
         </ModalFooter>
       }
     >
-      <MeetFields form={form} setForm={setForm} initialSeasons={seasons} meetId={meetId} />
+      <MeetFields
+        view={view}
+        onViewChange={setView}
+        form={form}
+        setForm={setForm}
+        initialSeasons={seasons}
+        meetId={meetId}
+      />
       {imageError && <p className="text-sm text-error">{imageError}</p>}
       {error && <p className="text-sm text-error">{error}</p>}
     </Modal>

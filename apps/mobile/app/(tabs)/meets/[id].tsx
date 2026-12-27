@@ -374,12 +374,16 @@ export default function MeetDetailScreen() {
                   disabled: savingSetting,
                   onPress: () => void saveSetting({ unofficial: !unofficial }),
                 },
-                {
-                  label: "Score mixed events by gender",
-                  selected: meet.scoreByGender === true,
-                  disabled: savingSetting,
-                  onPress: () => void saveSetting({ scoreByGender: meet.scoreByGender !== true }),
-                },
+                ...(unofficial
+                  ? [
+                      {
+                        label: "Score mixed events by gender",
+                        selected: meet.scoreByGender === true,
+                        disabled: savingSetting,
+                        onPress: () => void saveSetting({ scoreByGender: meet.scoreByGender !== true }),
+                      },
+                    ]
+                  : []),
               ],
             },
             {

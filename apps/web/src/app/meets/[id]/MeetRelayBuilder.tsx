@@ -1957,8 +1957,8 @@ export default function MeetRelayBuilder({
             </div>
           </SettingsField>
 
-          {/* Phones: the rest of the settings on demand, under a "More Settings" toggle like the meet
-              form's, beside the Relays toggle (level with it) and opening on the lines below. */}
+          {/* Phones: the rest of the settings on demand, under a "More Settings" toggle
+              beside the Relays toggle (level with it) and opening on the lines below. */}
           <button
             type="button"
             aria-expanded={settingsOpen}
