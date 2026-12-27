@@ -18,6 +18,7 @@ import { isEventOrder } from "@/lib/meet/meet-event-order"
 import { Prisma, ScraperJobStatus, ScraperJobType } from "@prisma/client"
 import { notifyMeetRosterOfInfoDrops } from "@/lib/meet/meet-roster-notify"
 import { notifyNewNationalCuts } from "@/lib/notifications/national-cut-notify"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { addPairedAthletesToSeason, joinEmptySeasonFromOtherSeasons } from "@/lib/athlete/paired-athlete-seasons"
@@ -74,7 +75,7 @@ function scraperErrorResponse(err: unknown) {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const body = await req.json()

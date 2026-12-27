@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server"
 import { disconnectScraper, getActiveScraperConnection } from "@/lib/scraper/scraper"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 
 export async function GET() {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   try {
@@ -28,7 +29,7 @@ export async function GET() {
 export async function DELETE() {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   await disconnectScraper(session.user.id)

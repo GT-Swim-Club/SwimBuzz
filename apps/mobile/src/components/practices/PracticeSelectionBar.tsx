@@ -5,7 +5,7 @@ import { File, Paths } from "expo-file-system"
 import type { PracticeSummary } from "@swimbuzz/shared"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { Button, usePalette } from "@swimbuzz/ui"
-import { api, API_URL, getAccessToken } from "../../lib/api"
+import { api, fetchWithAuth } from "../../lib/api"
 
 /** Native tab bar height excluding the home indicator — matches lib/tab-bar.ts. */
 const NATIVE_TAB_BAR_HEIGHT = Platform.OS === "android" ? 56 : 49
@@ -55,13 +55,9 @@ export function PracticeSelectionBar({
   async function sharePdf() {
     setBusy("pdf")
     try {
-      const token = await getAccessToken()
-      const res = await fetch(`${API_URL}/api/practices/pdf`, {
+      const res = await fetchWithAuth(`/api/practices/pdf`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: selected.map((p) => p.id) }),
       })
       if (!res.ok) {

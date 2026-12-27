@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { parseSeason } from "@/lib/season"
 import { parseRosterRecords } from "@/lib/roster/roster-csv"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { runRosterImport, type RosterImportProgress } from "@/lib/roster/roster-import"
@@ -20,7 +21,7 @@ export const runtime = "nodejs"
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const body = await req.json().catch(() => ({}))

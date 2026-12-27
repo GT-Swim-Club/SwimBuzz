@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { ScraperJobStatus } from "@prisma/client"
 import { failLostScraperJobs, getScraperJobForUser, namedRunningProgress } from "@/lib/scraper/scraper"
 import { describePartialTimesSync } from "@/lib/swim/times-sync-partial"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 
@@ -14,7 +15,7 @@ export async function GET(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params

@@ -10,6 +10,7 @@ import {
   type SwimCloudProfiles,
 } from "@/lib/swim/swimcloud-profiles"
 import { uniqueAthleteSlug } from "@/lib/slug"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { redactAthleteForViewer } from "@/lib/athlete/athlete-privacy"
@@ -44,7 +45,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const body = await req.json()

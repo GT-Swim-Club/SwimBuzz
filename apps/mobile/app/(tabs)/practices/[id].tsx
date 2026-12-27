@@ -35,7 +35,7 @@ import {
 } from "@swimbuzz/shared"
 import { ErrorBlock, Screen, Skeleton, goldButton, usePalette, useToast } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { api, API_URL, WEB_URL, getAccessToken } from "../../../src/lib/api"
+import { api, WEB_URL, fetchWithAuth } from "../../../src/lib/api"
 import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { useThemePreference } from "../../../src/lib/theme"
@@ -237,10 +237,7 @@ export default function PracticeDetailScreen() {
     if (!id) return
     setShareBusy("pdf")
     try {
-      const token = await getAccessToken()
-      const res = await fetch(`${API_URL}/api/practices/${id}/pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      })
+      const res = await fetchWithAuth(`/api/practices/${id}/pdf`)
       if (!res.ok) throw new Error("Could not create PDF")
       const bytes = new Uint8Array(await res.arrayBuffer())
       const filename = practiceShareFilename(

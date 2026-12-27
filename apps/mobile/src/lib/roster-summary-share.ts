@@ -5,7 +5,7 @@ import * as MediaLibrary from "expo-media-library"
 import { File, Paths } from "expo-file-system"
 import { captureRef } from "react-native-view-shot"
 import { rosterSummaryPdfFilename, type RosterSummaryPdfRequest } from "@swimbuzz/shared"
-import { API_URL, getAccessToken } from "./api"
+import { fetchWithAuth } from "./api"
 
 /** Time for an image that's only laid out (off screen) while it's being saved to settle before it's captured. */
 export const CAPTURE_LAYOUT_MS = 500
@@ -19,13 +19,9 @@ export async function rosterSummaryPdfFile(
   meetName: string,
   request: RosterSummaryPdfRequest
 ): Promise<File> {
-  const token = await getAccessToken()
-  const res = await fetch(`${API_URL}/api/meets/${encodeURIComponent(meetId)}/roster-summary/pdf`, {
+  const res = await fetchWithAuth(`/api/meets/${encodeURIComponent(meetId)}/roster-summary/pdf`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   })
   if (!res.ok) throw new Error("Could not create PDF")

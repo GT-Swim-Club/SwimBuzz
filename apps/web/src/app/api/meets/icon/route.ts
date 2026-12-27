@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { randomUUID } from "crypto"
 import sharp from "sharp"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { resolvedFileExt } from "@/lib/upload-file-ext"
@@ -45,7 +46,7 @@ function storageHeaders(key: string, extra: Record<string, string> = {}) {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const formData = await req.formData().catch(() => null)
@@ -149,7 +150,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const body = await req.json().catch(() => ({}))

@@ -7,6 +7,7 @@ import {
   markScraperJobApplied,
   LOCAL_SCRAPER_HINT,
 } from "@/lib/scraper/scraper"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import {
@@ -42,7 +43,7 @@ function emptySummary(): RosterSummary {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { season: seasonRaw, year, gender } = await req.json()

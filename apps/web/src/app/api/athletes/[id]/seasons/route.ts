@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { isStaffRole } from "@swimbuzz/shared"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { AthleteSeasonError, removeAthleteSeasons } from "@/lib/athlete/athlete-seasons"
 
@@ -7,7 +8,7 @@ import { AthleteSeasonError, removeAthleteSeasons } from "@/lib/athlete/athlete-
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params

@@ -3,6 +3,7 @@ import { uploadMeetFile, deleteStoredMeetFile } from "@/lib/meet/meet-storage"
 import { PENDING_MEET_FILE_FOLDER, isStoredMeetFileUrl, meetFileFolder } from "@/lib/meet/meet-files"
 import { prisma } from "@/lib/prisma"
 import sharp from "sharp"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { resolvedFileExt } from "@/lib/upload-file-ext"
@@ -33,7 +34,7 @@ function isUpload(value: unknown): value is File {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const formData = await req.formData()
@@ -107,7 +108,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const body = await req.json().catch(() => ({}))

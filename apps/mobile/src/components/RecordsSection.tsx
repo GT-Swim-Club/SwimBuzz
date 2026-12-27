@@ -20,7 +20,7 @@ import {
 } from "@swimbuzz/shared"
 import { EmptyState, ErrorBlock, usePalette, useToast } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { api, API_URL, getAccessToken } from "../lib/api"
+import { api, fetchWithAuth } from "../lib/api"
 import { CAPTURE_LAYOUT_MS, saveCaptureToPhotos } from "../lib/roster-summary-share"
 import { PanelSkeleton } from "./ListSkeletons"
 import { FilterPill } from "./SheetOptions"
@@ -66,7 +66,6 @@ const MODES: Array<{ value: TopTimesMode; label: string }> = [
  * sheet, a gender's top 10 in a mode, or a gender's record history.
  */
 async function recordsPdfFile(pdf: PdfExport): Promise<File> {
-  const token = await getAccessToken()
   const [path, filename] =
     pdf.kind === "top"
       ? [
@@ -76,9 +75,7 @@ async function recordsPdfFile(pdf: PdfExport): Promise<File> {
       : pdf.kind === "history"
         ? [`/api/records/history/pdf?${new URLSearchParams({ gender: pdf.gender })}`, recordHistoryExportFilename(pdf.gender)]
         : ["/api/records/pdf", recordsExportFilename("pdf")]
-  const res = await fetch(`${API_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
+  const res = await fetchWithAuth(path)
   if (!res.ok) throw new Error("Could not create PDF")
   const bytes = new Uint8Array(await res.arrayBuffer())
   const file = new File(Paths.cache, filename)

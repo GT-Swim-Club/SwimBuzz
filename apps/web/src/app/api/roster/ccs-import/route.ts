@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { isStaffRole } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { parseSeason } from "@/lib/season"
 import { readSheetImportSource } from "@/lib/meet/sheet-import-source"
@@ -19,7 +20,7 @@ export const runtime = "nodejs"
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
   const season = parseSeason(new URL(req.url).searchParams.get("season"))
   if (!season) return NextResponse.json({ error: "Invalid season" }, { status: 400 })

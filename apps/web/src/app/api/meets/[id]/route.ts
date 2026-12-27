@@ -19,6 +19,7 @@ import {
   notifyMeetRosterOfInfoDrops } from "@/lib/meet/meet-roster-notify"
 import { LOCAL_SCRAPER_HINT } from "@/lib/scraper/scraper"
 import { isCuid, uniqueMeetSlug } from "@/lib/slug"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { meetHasEnded as meetHasEndedFn } from "@/lib/meet/meet-ended"
 import { isEventOrder } from "@/lib/meet/meet-event-order"
@@ -197,7 +198,7 @@ export async function PATCH(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params
@@ -325,7 +326,7 @@ export async function DELETE(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params

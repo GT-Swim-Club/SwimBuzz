@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { RELAY_EDIT_LOCK_TOKEN_HEADER } from "@/lib/meet/relay-edit-lock-shared"
@@ -14,7 +15,7 @@ export const runtime = "nodejs"
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
   const { id } = await params
   const body: unknown = await req.json().catch(() => null)

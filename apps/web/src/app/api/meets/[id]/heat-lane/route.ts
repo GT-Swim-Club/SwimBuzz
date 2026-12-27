@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { saveMeetHeatLane } from "@/lib/meet/heat-lane-save"
@@ -12,7 +13,7 @@ export async function PUT(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id: meetId } = await params

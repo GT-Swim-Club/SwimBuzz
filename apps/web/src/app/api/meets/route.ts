@@ -9,6 +9,7 @@ import {
   notifyMeetRosterOfInfoDrops } from "@/lib/meet/meet-roster-notify"
 import { uniqueMeetSlug } from "@/lib/slug"
 import { adoptPendingMeetFiles, nameMeetImages, type MeetStoredFiles } from "@/lib/meet/meet-storage"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import { applyMeetNationals, assertNationalsAvailable } from "@/lib/qualifiers/nationals-meet"
@@ -48,7 +49,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const body = await req.json()

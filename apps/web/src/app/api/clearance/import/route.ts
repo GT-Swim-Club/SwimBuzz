@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { isStaffRole } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { readSheetImportSource } from "@/lib/meet/sheet-import-source"
 import { collectNameConfirmations } from "@/lib/meet/meet-import"
@@ -34,7 +35,7 @@ export const runtime = "nodejs"
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const params = new URL(req.url).searchParams

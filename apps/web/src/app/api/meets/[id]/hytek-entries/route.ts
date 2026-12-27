@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { attachmentDisposition, isStaffRole } from "@swimbuzz/shared"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { loadHytekEntries } from "@/lib/meet/hytek-entries"
 import { buildHytekEntriesFile, hytekEntriesFileName, zipSingleFile } from "@/lib/meet/hytek-file"
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic"
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params

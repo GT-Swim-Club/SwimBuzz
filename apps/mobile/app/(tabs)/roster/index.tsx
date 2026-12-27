@@ -14,7 +14,7 @@ import {
 } from "@swimbuzz/shared"
 import { EmptyState, Screen, SheetPresence } from "@swimbuzz/ui"
 import { spacing } from "@swimbuzz/tokens"
-import { api, API_URL, getAccessToken } from "../../../src/lib/api"
+import { api, fetchWithAuth } from "../../../src/lib/api"
 import { useAuth } from "../../../src/lib/auth"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { usePullRefresh } from "../../../src/lib/use-pull-refresh"
@@ -69,10 +69,7 @@ async function rosterExportFile(
   if (params.season) sp.set("season", params.season)
   if (params.gender !== "ALL") sp.set("gender", params.gender)
   if (params.query.trim()) sp.set("q", params.query.trim())
-  const token = await getAccessToken()
-  const res = await fetch(`${API_URL}/api/roster/${format}?${sp.toString()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
+  const res = await fetchWithAuth(`/api/roster/${format}?${sp.toString()}`)
   if (!res.ok) throw new Error(`Could not create ${EXPORT_TYPES[format].label}`)
   const bytes = new Uint8Array(await res.arrayBuffer())
   const filename = format === "pdf" ? rosterPdfFilename(params.season) : rosterCsvFilename(params.season)

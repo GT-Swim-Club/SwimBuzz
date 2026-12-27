@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 import {
@@ -21,7 +22,7 @@ const SLOT_PATTERN = /^[a-z0-9-]{1,80}$/
 async function requireStaff() {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const
+    return { response: denied(session) } as const
   }
   return { userId: session.user.id } as const
 }

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { normalizeSwimForInsert, nextSwimOccurrence } from "@/lib/swim/swim-dedup"
 import { isRelayLeadoffSwimTag } from "@/lib/meet/relay-results"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { isStaffRole } from "@swimbuzz/shared"
@@ -13,7 +14,7 @@ export async function PATCH(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params
@@ -85,7 +86,7 @@ export async function DELETE(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params

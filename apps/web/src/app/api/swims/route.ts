@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { normalizeSwimForInsert, nextSwimOccurrence } from "@/lib/swim/swim-dedup"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { isStaffRole } from "@swimbuzz/shared"
@@ -10,7 +11,7 @@ export async function POST(req: Request) {
   try {
     const session = await getSession()
     if (!session || !isStaffRole(session.user.role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      return denied(session)
     }
 
     const { athleteId, event, timeMs, course, date, source, meet, meetId, tags } =

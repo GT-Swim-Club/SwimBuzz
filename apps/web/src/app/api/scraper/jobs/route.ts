@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { listResumableScraperJobs } from "@/lib/scraper/scraper"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 
@@ -9,7 +10,7 @@ export const runtime = "nodejs"
 export async function GET() {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const jobs = await listResumableScraperJobs(session.user.id)

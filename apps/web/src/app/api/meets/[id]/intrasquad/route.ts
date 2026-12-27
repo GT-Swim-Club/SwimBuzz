@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { meetPath } from "@/lib/slug"
 import { isStaffRole, type IntrasquadCommand } from "@swimbuzz/shared"
@@ -15,7 +16,7 @@ export const maxDuration = 60
 /** The whole meet, for staff. With ?version=, null unless it has moved on from that one. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const [session, { id }] = await Promise.all([getSession(), params])
-  if (!session || !isStaffRole(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  if (!session || !isStaffRole(session.user.role)) return denied(session)
   return respond(async () => {
     const meet = await resolveMeet(id)
     const version = versionParam(req)
@@ -34,7 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params
   // Side by side: a slow answer here is a button that feels stuck.
   const [session, found] = await Promise.all([getSession(), resolveMeet(id).catch((err: unknown) => ({ err }))])
-  if (!session || !isStaffRole(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  if (!session || !isStaffRole(session.user.role)) return denied(session)
   return respond(async () => {
     const command = (await req.json().catch(() => null)) as IntrasquadCommand | null
     if (!command || typeof command !== "object") throw new IntrasquadError("Unknown action")

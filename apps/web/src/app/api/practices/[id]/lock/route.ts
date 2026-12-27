@@ -18,7 +18,7 @@ export const maxDuration = 30
 async function requireEditor(id: string) {
   const session = await getSession()
   if (!session) {
-    return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const
+    return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) } as const
   }
   const denied = practiceAccessError(await loadPracticeAccess(id), practiceViewer(session), "edit")
   if (denied) {

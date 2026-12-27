@@ -48,6 +48,21 @@ export const api = createApiClient({
   onUnauthorized: () => onUnauthorized?.(),
 })
 
+/** A signed-in fetch for files (PDFs, CSVs), renewing an expired access token like `api` does. */
+export async function fetchWithAuth(path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
+  const send = async () => {
+    const token = await getAccessToken()
+    return fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    })
+  }
+  let res = await send()
+  if (res.status === 401 && (await rotateTokens())) res = await send()
+  if (res.status === 401) onUnauthorized?.()
+  return res
+}
+
 let rotating: Promise<AuthTokens | null> | null = null
 
 /**

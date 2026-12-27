@@ -19,6 +19,7 @@ import { canonicalResultTeams, coerceResultTeams } from "@/lib/meet/result-teams
 import { isEventOrder } from "@/lib/meet/meet-event-order"
 import { rescoreResultsByGender } from "@/lib/meet/gender-scoring"
 import { isClientDisconnected, throwIfDisconnected } from "@/lib/client-disconnect"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import {
   creepProgress,
@@ -233,7 +234,7 @@ async function applyParsedMeetPdf(input: {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const formData = await req.formData()

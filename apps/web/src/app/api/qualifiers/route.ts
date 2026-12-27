@@ -14,6 +14,7 @@ import {
 } from "@/lib/qualifiers/nationals-qualifiers"
 import { prisma } from "@/lib/prisma"
 import { isClientDisconnected, throwIfDisconnected } from "@/lib/client-disconnect"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { resolveViewerAthleteId } from "@/lib/athlete/athlete-view-server"
 import { isStaffRole } from "@swimbuzz/shared"
@@ -86,7 +87,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const contentType = req.headers.get("content-type") ?? ""
@@ -216,7 +217,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const url = new URL(req.url)

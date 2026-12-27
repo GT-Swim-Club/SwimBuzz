@@ -13,6 +13,7 @@ import {
 import { isSheetSummary } from "@/lib/meet/meet-sheet-summary"
 import { normalizeEventName } from "@/lib/swim/swim-parse"
 import { Prisma } from "@prisma/client"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { isStaffRole } from "@swimbuzz/shared"
 
@@ -44,7 +45,7 @@ export async function POST(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id: meetId } = await params
@@ -169,7 +170,7 @@ export async function PATCH(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id: meetId } = await params
@@ -255,7 +256,7 @@ export async function DELETE(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id: meetId } = await params

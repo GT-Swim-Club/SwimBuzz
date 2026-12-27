@@ -10,6 +10,7 @@ import {
   type SwimCloudProfiles,
 } from "@/lib/swim/swimcloud-profiles"
 import { isCuid, uniqueAthleteSlug } from "@/lib/slug"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
 import { redactAthleteForViewer } from "@/lib/athlete/athlete-privacy"
@@ -206,7 +207,7 @@ export async function DELETE(
 ) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const { id } = await params

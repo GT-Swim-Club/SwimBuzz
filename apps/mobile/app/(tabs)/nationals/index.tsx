@@ -16,7 +16,7 @@ import {
 } from "@swimbuzz/shared"
 import { EmptyState, ErrorBlock, Screen, Skeleton, usePalette, softGold } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { api, API_URL, getAccessToken } from "../../../src/lib/api"
+import { api, fetchWithAuth } from "../../../src/lib/api"
 import { Icon } from "../../../src/components/Icon"
 import { useTabBarScrollPadding } from "../../../src/lib/tab-bar"
 import { GalleryTile } from "../../../src/components/GalleryTile"
@@ -107,10 +107,7 @@ async function qualifiersPdfFile(params: { season: string; course: string; gende
   const sp = new URLSearchParams({ season: params.season, course: params.course })
   if (params.gender !== "all") sp.set("gender", params.gender)
   if (params.query.trim()) sp.set("q", params.query.trim())
-  const token = await getAccessToken()
-  const res = await fetch(`${API_URL}/api/qualifiers/pdf?${sp.toString()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  })
+  const res = await fetchWithAuth(`/api/qualifiers/pdf?${sp.toString()}`)
   if (!res.ok) throw new Error("Could not create PDF")
   const bytes = new Uint8Array(await res.arrayBuffer())
   const file = new File(Paths.cache, nationalsQualifiersPdfFilename(params.season))

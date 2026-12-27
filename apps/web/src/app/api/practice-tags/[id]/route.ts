@@ -11,7 +11,7 @@ export async function DELETE(request: Request, context: RouteContext) {
   void request
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return respond({ error: "Forbidden" }, 403)
+    return respond({ error: session ? "Forbidden" : "Unauthorized" }, session ? 403 : 401)
   }
 
   const parameters = await context.params

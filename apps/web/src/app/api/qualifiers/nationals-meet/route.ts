@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { isStaffRole } from "@swimbuzz/shared"
+import { denied } from "@/lib/auth/denied"
 import { getSession } from "@/lib/auth/session"
 import { parseSeason } from "@/lib/season"
 import { seasonNationalsHolder } from "@/lib/qualifiers/nationals-meet"
@@ -11,7 +12,7 @@ import { seasonNationalsHolder } from "@/lib/qualifiers/nationals-meet"
 export async function GET(req: Request) {
   const session = await getSession()
   if (!session || !isStaffRole(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    return denied(session)
   }
 
   const season = parseSeason(new URL(req.url).searchParams.get("season"))

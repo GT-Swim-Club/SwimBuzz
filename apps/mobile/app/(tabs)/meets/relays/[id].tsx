@@ -30,7 +30,7 @@ import {
   useToast,
 } from "@swimbuzz/ui"
 import { radii, spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { api, API_URL, getAccessToken } from "../../../../src/lib/api"
+import { api, fetchWithAuth } from "../../../../src/lib/api"
 import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../../src/components/CollapsingTabHeader"
 import { useTabBarScrollPadding } from "../../../../src/lib/tab-bar"
 import { isExternalUrl } from "../../../../src/lib/href"
@@ -132,10 +132,7 @@ export default function MeetRelaysScreen() {
     if (!id) return
     setShareBusy("pdf")
     try {
-      const token = await getAccessToken()
-      const res = await fetch(`${API_URL}/api/meets/${encodeURIComponent(id)}/relays/pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      })
+      const res = await fetchWithAuth(`/api/meets/${encodeURIComponent(id)}/relays/pdf`)
       if (!res.ok) throw new Error("Could not create PDF")
       const bytes = new Uint8Array(await res.arrayBuffer())
       const file = new File(Paths.cache, relayShareFilename(meetName, "pdf"))
