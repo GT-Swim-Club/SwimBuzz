@@ -32,7 +32,7 @@ import { FormattedText } from "../../FormattedText"
 import { NativeMenu, type MenuSection } from "../../HeaderMenu"
 import { Icon } from "../../Icon"
 import { PracticeTagFilter, type PracticeTag } from "../../PracticeTagFilter"
-import { SegmentedOption, SegmentedToggle } from "../../SegmentedToggle"
+import { TextToggle } from "../../TextToggle"
 import { UndoRedoButtons } from "../../UndoRedoButtons"
 import {
   emptyPracticeForm,
@@ -54,6 +54,10 @@ import { SetCard } from "./SetCard"
 import { usePracticeAutosave } from "./usePracticeAutosave"
 
 const NO_TAGS: PracticeTag[] = []
+const VISIBILITIES = [
+  { value: "TEAM", label: "Team" },
+  { value: "PRIVATE", label: "Only me" },
+] as const
 
 /**
  * The practice editor (new and existing), web's PracticeEditor on a phone: autosaves as you go
@@ -371,21 +375,12 @@ function EditorBody({
               />
             </Row>
             <Row icon="waves" label="Course">
-              <SegmentedToggle selectedIndex={Math.max(0, COURSES.indexOf(form.course))}>
-                {COURSES.map((course) => (
-                  <SegmentedOption
-                    key={course}
-                    flex
-                    selected={form.course === course}
-                    accessibilityLabel={course}
-                    onPress={() => patch({ course: course as Course })}
-                  >
-                    <Text style={[styles.toggleText, form.course === course && styles.toggleTextOn]}>
-                      {course}
-                    </Text>
-                  </SegmentedOption>
-                ))}
-              </SegmentedToggle>
+              <TextToggle
+                options={COURSES.map((course) => ({ value: course, label: course }))}
+                value={form.course}
+                onChange={(course) => patch({ course: course as Course })}
+                style={{ alignSelf: "center", width: COURSES.length * 60 }}
+              />
             </Row>
           </Group>
 
@@ -424,24 +419,12 @@ function EditorBody({
             />
             {isStaff && PRIVATE_PRACTICES_ENABLED && !form.published ? (
               <Row icon="user" label="Who can see it">
-                <SegmentedToggle selectedIndex={isPrivate ? 1 : 0}>
-                  <SegmentedOption
-                    flex
-                    selected={!isPrivate}
-                    accessibilityLabel="Team"
-                    onPress={() => setForm((f) => withVisibility(f, "TEAM"))}
-                  >
-                    <Text style={[styles.toggleText, !isPrivate && styles.toggleTextOn]}>Team</Text>
-                  </SegmentedOption>
-                  <SegmentedOption
-                    flex
-                    selected={isPrivate}
-                    accessibilityLabel="Only me"
-                    onPress={() => setForm((f) => withVisibility(f, "PRIVATE"))}
-                  >
-                    <Text style={[styles.toggleText, isPrivate && styles.toggleTextOn]}>Only me</Text>
-                  </SegmentedOption>
-                </SegmentedToggle>
+                <TextToggle
+                  options={VISIBILITIES}
+                  value={isPrivate ? "PRIVATE" : "TEAM"}
+                  onChange={(visibility) => setForm((f) => withVisibility(f, visibility))}
+                  style={{ alignSelf: "center", width: 160 }}
+                />
               </Row>
             ) : null}
             {isStaff && !isPrivate ? (
@@ -744,8 +727,6 @@ function makeStyles(c: ColorPalette) {
     rowPlaceholder: { color: c.textTertiary },
     rowControl: { alignItems: "center", flex: 1, flexDirection: "row", justifyContent: "flex-end" },
     rowInput: { color: c.text, fontSize: 16, minWidth: 140, paddingVertical: 4, textAlign: "right" },
-    toggleText: { color: c.textSecondary, fontSize: 13, fontWeight: "500" },
-    toggleTextOn: { color: c.accent, fontWeight: "600" },
     pressed: { backgroundColor: c.bgHover },
     sectionLabel: {
       color: c.accent,

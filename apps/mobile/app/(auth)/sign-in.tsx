@@ -21,7 +21,12 @@ import { Button, Screen, ScrollView, usePalette } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { useAuth } from "../../src/lib/auth"
 import { useThemePreference } from "../../src/lib/theme"
-import { SegmentedOption, SegmentedToggle } from "../../src/components/SegmentedToggle"
+import { TextToggle } from "../../src/components/TextToggle"
+
+const METHODS = [
+  { value: "athletes", label: "Athletes" },
+  { value: "staff", label: "Coaches & Exec" },
+] as const
 
 WebBrowser.maybeCompleteAuthSession()
 
@@ -132,7 +137,7 @@ export default function SignInScreen() {
 
   return (
     <Screen style={styles.screen}>
-      <SignInGlows color={c.primary} glowColor={c.primaryHover} />
+      <SignInGlows color={c.primary} glowColor={c.primaryHover} strength={colorScheme === "dark" ? 1 : 2} />
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.flex}
@@ -148,8 +153,8 @@ export default function SignInScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Hero and form centered together. The spacers take the slack and shrink away when
-              the keyboard takes the room. */}
+          {/* The bigger bottom spacer lifts the hero and form so the field sits closer to the
+              middle. The spacers shrink away when the keyboard takes the room. */}
           <View style={styles.spacerTop} />
           <View style={styles.hero}>
             <Image
@@ -162,43 +167,7 @@ export default function SignInScreen() {
             </Text>
           </View>
 
-          <SegmentedToggle
-            appearance="glass"
-            selectedIndex={method === "staff" ? 1 : 0}
-            fill
-            style={{ alignSelf: "stretch", marginBottom: spacing.md }}
-          >
-            <SegmentedOption
-              flex
-              selected={method === "athletes"}
-              accessibilityLabel="Athletes"
-              onPress={() => onSwitchMethod("athletes")}
-            >
-              <Text
-                style={[
-                  styles.toggleLabel,
-                  method === "athletes" && styles.toggleLabelSelected,
-                ]}
-              >
-                Athletes
-              </Text>
-            </SegmentedOption>
-            <SegmentedOption
-              flex
-              selected={method === "staff"}
-              accessibilityLabel="Coaches and Exec"
-              onPress={() => onSwitchMethod("staff")}
-            >
-              <Text
-                style={[
-                  styles.toggleLabel,
-                  method === "staff" && styles.toggleLabelSelected,
-                ]}
-              >
-                Coaches & Exec
-              </Text>
-            </SegmentedOption>
-          </SegmentedToggle>
+          <TextToggle options={METHODS} value={method} onChange={onSwitchMethod} style={{ marginBottom: spacing.md }} />
 
           {step === "email" ? (
             <View style={styles.form}>
@@ -327,15 +296,16 @@ export default function SignInScreen() {
   )
 }
 
-/** Soft gold glows behind the form, like web's sign-in: a wide one off the top, a small one in the bottom right. */
-function SignInGlows({ color, glowColor }: { color: string; glowColor: string }) {
+/** Soft gold glows behind the form, like web's sign-in: a wide one off the top, a small one in the bottom right.
+ * `strength` scales their opacity, since gold needs more of it to show on the light background. */
+function SignInGlows({ color, glowColor, strength }: { color: string; glowColor: string; strength: number }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={560} height={320} style={glowStyles.top}>
         <Defs>
           <RadialGradient id="signInGlowTop" cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor={color} stopOpacity={0.2} />
-            <Stop offset="0.55" stopColor={color} stopOpacity={0.08} />
+            <Stop offset="0" stopColor={color} stopOpacity={0.2 * strength} />
+            <Stop offset="0.55" stopColor={color} stopOpacity={0.08 * strength} />
             <Stop offset="1" stopColor={color} stopOpacity={0} />
           </RadialGradient>
         </Defs>
@@ -344,8 +314,8 @@ function SignInGlows({ color, glowColor }: { color: string; glowColor: string })
       <Svg width={340} height={340} style={glowStyles.bottom}>
         <Defs>
           <RadialGradient id="signInGlowBottom" cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor={glowColor} stopOpacity={0.18} />
-            <Stop offset="0.55" stopColor={glowColor} stopOpacity={0.07} />
+            <Stop offset="0" stopColor={glowColor} stopOpacity={0.18 * strength} />
+            <Stop offset="0.55" stopColor={glowColor} stopOpacity={0.07 * strength} />
             <Stop offset="1" stopColor={glowColor} stopOpacity={0} />
           </RadialGradient>
         </Defs>
@@ -503,7 +473,7 @@ function makeStyles(c: ColorPalette) {
     flex: { flex: 1 },
     content: { flexGrow: 1 },
     spacerTop: { flexGrow: 1 },
-    spacerBottom: { flexGrow: 1 },
+    spacerBottom: { flexGrow: 1.7 },
     hero: { alignItems: "center", marginBottom: spacing.xl },
     heroLogo: { borderRadius: 16, height: 72, width: 72 },
     brandName: {
@@ -513,13 +483,6 @@ function makeStyles(c: ColorPalette) {
       marginTop: spacing.md,
       textAlign: "center",
     },
-    toggleLabel: {
-      color: c.textSecondary,
-      fontSize: 13,
-      fontWeight: "500",
-      textAlign: "center",
-    },
-    toggleLabelSelected: { color: c.accent, fontWeight: "600" },
     form: { gap: spacing.sm },
     label: {
       color: c.textSecondary,

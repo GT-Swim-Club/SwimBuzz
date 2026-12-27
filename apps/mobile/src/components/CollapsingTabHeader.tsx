@@ -14,7 +14,7 @@ import { BlurView } from "expo-blur"
 import { LinearGradient } from "expo-linear-gradient"
 import RNMaskedView from "@react-native-masked-view/masked-view"
 import { isLiquidGlassAvailable } from "expo-glass-effect"
-import type { Href } from "expo-router"
+import { useFocusEffect, type Href } from "expo-router"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { ScrollView, usePalette, withAlpha } from "@swimbuzz/ui"
@@ -39,11 +39,13 @@ const BUBBLE_SHADOW = 20
 /** Space between the band and the first content. */
 const CONTENT_GAP = spacing.sm
 
+/** Scrolling down this far shrinks the tab bar to its icons. */
+const SHRINK_DISTANCE = 24
 /** Scrolling up this far within FLICK_WINDOW_MS (a quick flick) brings the band back. */
-const FLICK_DISTANCE = 120
+const FLICK_DISTANCE = 70
 const FLICK_WINDOW_MS = 150
 /** Or a slow, steady scroll up this far in one go. */
-const SLOW_REVEAL_DISTANCE = 480
+const SLOW_REVEAL_DISTANCE = 220
 const REVEAL_MS = 220
 
 type ScrollHandler = (event: NativeSyntheticEvent<NativeScrollEvent>) => void
@@ -72,7 +74,7 @@ export type CollapsingHeader = {
     surfaceTranslateY: Animated.AnimatedInterpolation<number>
     contentOpacity: Animated.AnimatedInterpolation<number>
     /** With `largeTitle`: fades the bar's copy of the name in. */
-    titleOpacity: Animated.AnimatedInterpolation<number> | null
+    titleOpacity: Animated.AnimatedMultiplication | null
     scrolled: boolean
     bandHeight: number
   }
@@ -86,6 +88,8 @@ export type CollapsingHeader = {
  * with a hairline.
  *
  * Only the title row: a page's search and filters are part of its content (TabToolbar), so they're
+ *
+ * It also shrinks the tab bar to its icons on the way down, and brings it back with the same scroll up.
  * at the top of the page and nowhere else.
  */
 export function useCollapsingHeader({
@@ -93,8 +97,8 @@ export function useCollapsingHeader({
   onScroll: onScrollListener,
 }: {
   /**
-   * For a page that opens with its name in big (a meet, an athlete): the bar stays put, and shows
-   * the name itself only once the big one has scrolled under it, like iOS's large titles.
+   * For a page that opens with its name in big (a meet, an athlete): the bar shows the
+   * name itself only once the big one has scrolled under it, like iOS's large titles.
    */
   largeTitle?: boolean
   /** Also told about every scroll (the header owns the ScrollView's onScroll). */
@@ -118,8 +122,6 @@ export function useCollapsingHeader({
   const anchor = useRef(new Animated.Value(0)).current
   /** How far the band has slid away, 0 (shown) … bandHeight (hidden). */
   const hidden = useMemo(() => {
-    // Never slides away.
-    if (largeTitle) return new Animated.Value(0).interpolate({ inputRange: [0, 1], outputRange: [0, 1] })
     // Ignore pull-to-refresh / bounce past the top. Value + 0 on Android keeps both branches the
     // same node type.
     const fromRest = Animated.add(scrollY, ios ? topInset : 0)
@@ -128,18 +130,7 @@ export function useCollapsingHeader({
       outputRange: [0, bandHeight],
       extrapolate: "clamp",
     })
-  }, [anchor, bandHeight, ios, largeTitle, scrollY, topInset])
-  const titleOpacity = useMemo(
-    () =>
-      largeTitle
-        ? Animated.add(scrollY, ios ? topInset : 0).interpolate({
-            inputRange: LARGE_TITLE_FADE,
-            outputRange: [0, 1],
-            extrapolate: "clamp",
-          })
-        : null,
-    [ios, largeTitle, scrollY, topInset]
-  )
+  }, [anchor, bandHeight, ios, scrollY, topInset])
   const translateY = useMemo(
     () => hidden.interpolate({ inputRange: [0, bandHeight], outputRange: [0, -bandHeight], extrapolate: "clamp" }),
     [bandHeight, hidden]
@@ -163,6 +154,22 @@ export function useCollapsingHeader({
   const scrolledRef = useRef(false)
   const listenerRef = useRef(onScrollListener)
   listenerRef.current = onScrollListener
+  // With a big title, the bar's copy also waits until that one has scrolled under it.
+  const titleOpacity = useMemo(
+    () =>
+      largeTitle
+        ? Animated.multiply(
+            contentOpacity,
+            Animated.add(scrollY, ios ? topInset : 0).interpolate({
+              inputRange: LARGE_TITLE_FADE,
+              outputRange: [0, 1],
+              extrapolate: "clamp",
+            })
+          )
+        : null,
+    [contentOpacity, ios, largeTitle, scrollY, topInset]
+  )
+
   // JS mirror of `anchor`, plus what the reveal gesture needs.
   const motion = useRef({
     anchor: 0,
@@ -172,9 +179,22 @@ export function useCollapsingHeader({
     samples: [] as { t: number; y: number }[],
   }).current
 
+    downTravel: 0,
   const onScroll = useMemo<ScrollHandler>(() => {
     const setAnchor = (value: number) => {
       motion.anchor = value
+  // The tab bar starts full on every page; a page left mid-scroll no longer moves it.
+  const focused = useRef(false)
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true
+      setTabBarShrunk(false)
+      return () => {
+        focused.current = false
+      }
+    }, [])
+  )
+
       anchor.setValue(value)
     }
     const reveal = (y: number) => {
@@ -202,7 +222,6 @@ export function useCollapsingHeader({
           scrolledRef.current = next
           setScrolled(next)
         }
-        if (largeTitle) return
 
         const dy = y - motion.lastY
         motion.lastY = y
@@ -213,26 +232,35 @@ export function useCollapsingHeader({
         if (motion.animating) return
 
         if (motion.anchor > 0) {
+        motion.downTravel = dy > 0 ? motion.downTravel + dy : 0
+
+        // A quick flick up, or a long scroll up. Springing back from past the bottom of the list
+        // moves up fast too, so that doesn't count.
+        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+        const scrolledBackUp =
+          dy < 0 &&
+          contentOffset.y < contentSize.height - layoutMeasurement.height - 1 &&
+          (motion.samples[0].y - y >= FLICK_DISTANCE || motion.upTravel >= SLOW_REVEAL_DISTANCE)
+        if (focused.current) {
+          if (y <= bandHeight || scrolledBackUp) setTabBarShrunk(false)
+          else if (motion.downTravel >= SHRINK_DISTANCE) setTabBarShrunk(true)
+        }
+
           // Revealed: scrolling up keeps it fully shown (the anchor follows); scrolling down
           // slides it away, and once it's fully gone it goes back to hidden mode, with no jump.
           if (y < motion.anchor) setAnchor(Math.max(0, y))
           else if (y - motion.anchor >= bandHeight) setAnchor(0)
           return
         }
-        // Hidden mode: only a quick flick up, or a long scroll up, brings it back. Springing back
-        // from past the bottom of the list moves up fast too, so that doesn't count.
-        if (y <= bandHeight || dy >= 0) return
-        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
-        if (contentOffset.y >= contentSize.height - layoutMeasurement.height - 1) return
-        const flick = motion.samples[0].y - y >= FLICK_DISTANCE
-        if (flick || motion.upTravel >= SLOW_REVEAL_DISTANCE) {
+        // Hidden mode: only a deliberate scroll up brings it back.
+        if (y > bandHeight && scrolledBackUp) {
           motion.upTravel = 0
           motion.samples = []
           reveal(y)
         }
       },
     }) as unknown as ScrollHandler
-  }, [anchor, bandHeight, ios, largeTitle, motion, scrollY, topInset])
+  }, [anchor, bandHeight, ios, motion, scrollY, topInset])
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     setFrameHeight(event.nativeEvent.layout.height)

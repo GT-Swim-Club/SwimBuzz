@@ -16,22 +16,21 @@ import { useThemePreference } from "../lib/theme"
 const EASE = Easing.bezier(0.32, 0.72, 0, 1)
 const ICON_HIT = 32
 
+/** Liquid Glass where iOS has it (26+); a plain bordered track elsewhere. */
 export function SegmentedToggle({
   selectedIndex,
   children,
   style,
   fill = false,
-  appearance = "solid",
 }: {
   selectedIndex: number
   children: ReactNode
   style?: StyleProp<ViewStyle>
   fill?: boolean
-  appearance?: "solid" | "glass"
 }) {
   const c = usePalette()
   const { colorScheme } = useThemePreference()
-  const glass = appearance === "glass" && isLiquidGlassAvailable()
+  const glass = isLiquidGlassAvailable()
   const styles = useMemo(() => makeStyles(c, colorScheme), [c, colorScheme])
   const items = Children.toArray(children)
   const layouts = useRef<{ x: number; y: number; width: number; height: number }[]>(
@@ -111,7 +110,6 @@ export function SegmentedToggle({
       style={[
         styles.track,
         glass && styles.trackGlass,
-        !glass && appearance === "glass" && styles.trackGlassFallback,
         style,
       ]}
     >
@@ -119,7 +117,7 @@ export function SegmentedToggle({
         pointerEvents="none"
         style={[
           styles.pill,
-          appearance === "glass" && styles.pillOnGlass,
+          glass && styles.pillOnGlass,
           { left, top, width, height },
         ]}
       />
@@ -237,11 +235,6 @@ function makeStyles(c: ColorPalette, colorScheme: "light" | "dark") {
       borderColor: colorScheme === "dark" ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.08)",
       borderRadius: 22,
       padding: 2,
-    },
-    trackGlassFallback: {
-      backgroundColor:
-        colorScheme === "dark" ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.72)",
-      borderRadius: 22,
     },
     // The selected option's soft gold (softGoldToggle), not a solid primary fill.
     pill: {
