@@ -1,5 +1,5 @@
 import type { IntrasquadEventItem, IntrasquadState } from "@swimbuzz/shared"
-import { RunSession } from "@swimbuzz/shared/intrasquad"
+import { enteredLegTimes, RunSession } from "@swimbuzz/shared/intrasquad"
 import { lineupTeamsOf, normalizeResult, type RelayResult } from "@swimbuzz/shared/relay-lineup"
 import { api } from "./api"
 
@@ -19,6 +19,7 @@ export async function fetchRelays(
     withinDays: null,
     limitDays: 365,
     athleteIds,
+    signupTimes: enteredLegTimes(state, event),
   })
   return normalizeResult(result as RelayResult)
 }

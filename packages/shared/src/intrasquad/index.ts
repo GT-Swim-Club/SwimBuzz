@@ -1,8 +1,11 @@
 /** Running an intrasquad: the logic the website, its server and the phone app share. */
 export * from "./apply"
 export * from "./balance"
+export * from "./entry-times"
 export * from "./error"
+export * from "./events"
 export * from "./order"
+export * from "./program"
 export * from "./relay-projection"
 export * from "./relay-sets"
 export * from "./relays"

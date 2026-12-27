@@ -2,15 +2,14 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { FormError, TimeInput } from "@/components/ui/FormFields"
-import { parseTypedTime } from "@swimbuzz/shared"
+import { FormError } from "@/components/ui/FormFields"
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard"
-import { formatTime } from "@/lib/utils"
-import { formatZonedInstant, type IntrasquadSignup } from "@swimbuzz/shared"
-import { cardClass, Checkbox, ConfirmModal, Empty, EventBadge, pbButtonClass, primaryButtonClass, secondaryButtonClass } from "../run/ui"
+import { formatZonedInstant, intrasquadEntryName, type IntrasquadEntryInput, type IntrasquadSignup } from "@swimbuzz/shared"
+import { readTyped, relayTimesLabel, toggleTyped, typedTimes, type TypedTimes } from "@swimbuzz/shared/intrasquad"
+import { EventTime, RelayTimes } from "../run/EntryTimes"
+import { cardClass, Checkbox, ConfirmModal, Empty, EventBadge, primaryButtonClass, secondaryButtonClass } from "../run/ui"
 
-const toPicked = (signup: IntrasquadSignup): Record<string, string> =>
-  Object.fromEntries(signup.entries.map((e) => [e.eventId, e.seedMs != null ? formatTime(e.seedMs) : ""]))
+const toPicked = (signup: IntrasquadSignup): TypedTimes => typedTimes(signup.events, signup.entries)
 
 export default function SignupForm({ meetId, meetHref, initial }: { meetId: string; meetHref: string; initial: IntrasquadSignup }) {
   const router = useRouter()
@@ -30,7 +29,7 @@ export default function SignupForm({ meetId, meetHref, initial }: { meetId: stri
 
   if (!signup.open && signup.entries.length === 0) return <Empty>Sign-ups are closed.</Empty>
 
-  async function save(entries: { eventId: string; seedMs: number | null }[]) {
+  async function save(entries: IntrasquadEntryInput[]) {
     setPending(true)
     setError(null)
     try {
@@ -52,13 +51,9 @@ export default function SignupForm({ meetId, meetHref, initial }: { meetId: stri
   }
 
   function submit() {
-    const entries: { eventId: string; seedMs: number | null }[] = []
-    for (const event of signup.events) {
-      if (!(event.id in picked)) continue
-      const seedMs = event.isRelay ? null : parseTypedTime(picked[event.id])
-      if (!event.isRelay && seedMs == null) return setError(`Enter a time for ${event.event}`)
-      entries.push({ eventId: event.id, seedMs })
-    }
+    const read = readTyped(signup.events, picked, true)
+    if ("error" in read) return setError(read.error)
+    const { entries } = read
     if (entries.length === 0) return setError("Choose at least one event")
     void save(entries)
   }
@@ -77,47 +72,31 @@ export default function SignupForm({ meetId, meetHref, initial }: { meetId: stri
         </h2>
         {events.map((event) => {
           const on = event.id in picked
-          const best = signup.bests[event.id]
+          const editable = signup.open && !locked.has(event.id)
+          const entered = signup.entries.find((e) => e.eventId === event.id)
+          const setTimes = (values: string[]) => setPicked((prev) => ({ ...prev, [event.id]: values }))
           return (
-            <div key={event.id} className="flex min-h-14 items-center gap-3 border-t border-border px-4">
-              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 self-stretch text-sm font-medium text-foreground">
-                <Checkbox
-                  checked={on}
-                  disabled={!signup.open || (!on && max != null && count >= max)}
-                  onChange={() =>
-                    setPicked((prev) => {
-                      const { [event.id]: had, ...rest } = prev
-                      return had !== undefined ? rest : { ...prev, [event.id]: "" }
-                    })
-                  }
-                />
-                <EventBadge number={event.number} />
-                <span className="truncate">{event.event}</span>
-              </label>
-              {on && !event.isRelay ? (
-                locked.has(event.id) || !signup.open ? (
-                  <span className="text-sm tabular-nums text-foreground-secondary">{picked[event.id]}</span>
-                ) : (
-                  <>
-                    {best && picked[event.id] !== formatTime(best) ? (
-                      <button
-                        type="button"
-                        onClick={() => setPicked((prev) => ({ ...prev, [event.id]: formatTime(best) }))}
-                        className={pbButtonClass}
-                      >
-                        Use PB {formatTime(best)}
-                      </button>
-                    ) : null}
-                    <span className="w-24">
-                      <TimeInput
-                        ariaLabel={`${event.event} time`}
-                        placeholder="Time"
-                        value={picked[event.id]}
-                        onChange={(value) => setPicked((prev) => ({ ...prev, [event.id]: value }))}
-                      />
-                    </span>
-                  </>
-                )
+            <div key={event.id} className="border-t border-border px-4">
+              <div className="flex min-h-14 flex-wrap items-center gap-x-3">
+                <label className="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-2.5 self-stretch text-sm font-medium text-foreground">
+                  <Checkbox
+                    checked={on}
+                    disabled={!signup.open || (!on && max != null && count >= max)}
+                    onChange={() => setPicked((prev) => toggleTyped(signup.events, prev, event))}
+                  />
+                  <EventBadge number={event.number} />
+                  <span className="truncate">{intrasquadEntryName(event)}</span>
+                </label>
+                {!on ? null : !editable ? (
+                  <span className="text-sm tabular-nums text-foreground-secondary">
+                    {event.isRelay ? relayTimesLabel(event, entered?.legMs ?? []) : picked[event.id][0]}
+                  </span>
+                ) : event.isRelay ? null : (
+                  <EventTime event={event} values={picked[event.id]} known={signup} onChange={setTimes} />
+                )}
+              </div>
+              {on && editable && event.isRelay ? (
+                <RelayTimes event={event} values={picked[event.id]} known={signup} onChange={setTimes} />
               ) : null}
             </div>
           )

@@ -9,7 +9,7 @@ import type { IntrasquadCommand, IntrasquadState } from "@swimbuzz/shared"
 import { doneSteps, nextStep, RUN_TABS, RunSession, type RunTab } from "@swimbuzz/shared/intrasquad"
 import EntriesTab from "./EntriesTab"
 import EventsTab from "./EventsTab"
-import HeatsTab from "./HeatsTab"
+import ProgramTab from "./ProgramTab"
 import RelaysTab from "./RelaysTab"
 import ResultsTab from "./ResultsTab"
 import TeamsTab from "./TeamsTab"
@@ -59,31 +59,30 @@ export default function IntrasquadRun({ initial, initialTab }: { initial: Intras
   const done = doneSteps(state)
   return (
     <div className="flex flex-col gap-4">
-      <div className="-mx-1 overflow-x-auto px-1">
-        <SegmentedToggle
-          selectedIndex={RUN_TABS.findIndex((t) => t.value === tab)}
-          className="rounded-lg border border-border bg-background"
-        >
-          {RUN_TABS.map((t) => (
-            <button key={t.value} type="button" role="tab" aria-selected={t.value === tab} onClick={() => choose(t.value)} className={`${segmentedOptionClass} max-sm:!px-[2.1vw] max-sm:!text-[13px]`}>
-              {t.label}
-              {done.has(t.value) ? (
-                <>
-                  {/* No room for it on a phone, where the tabs already fill the width. */}
-                  <AppIcon name="check" className="h-3.5 w-3.5 shrink-0 text-success-text max-sm:hidden" strokeWidth={2.5} />
-                  <span className="sr-only">(done)</span>
-                </>
-              ) : null}
-            </button>
-          ))}
-        </SegmentedToggle>
-      </div>
+      <SegmentedToggle
+        selectedIndex={RUN_TABS.findIndex((t) => t.value === tab)}
+        fullWidth
+        className="rounded-lg border border-border bg-background"
+      >
+        {RUN_TABS.map((t) => (
+          <button key={t.value} type="button" role="tab" aria-selected={t.value === tab} onClick={() => choose(t.value)} className={`${segmentedOptionClass} max-sm:!px-0 max-sm:!text-[13px]`}>
+            {t.label}
+            {done.has(t.value) ? (
+              <>
+                {/* No room for it on a phone, where the tabs already fill the width. */}
+                <AppIcon name="check" className="h-3.5 w-3.5 shrink-0 text-success-text max-sm:hidden" strokeWidth={2.5} />
+                <span className="sr-only">(done)</span>
+              </>
+            ) : null}
+          </button>
+        ))}
+      </SegmentedToggle>
       <FormError>{error}</FormError>
       {tab === "events" ? <EventsTab {...props} /> : null}
       {tab === "entries" ? <EntriesTab {...props} /> : null}
       {tab === "teams" ? <TeamsTab {...props} /> : null}
       {tab === "relays" ? <RelaysTab {...props} /> : null}
-      {tab === "heats" ? <HeatsTab {...props} /> : null}
+      {tab === "program" ? <ProgramTab {...props} /> : null}
       {tab === "results" ? <ResultsTab {...props} /> : null}
     </div>
   )

@@ -5,6 +5,7 @@ import { formatTime, intrasquadEventName, parseTypedTime, type IntrasquadEventIt
 import {
   eventLanes,
   heatCount,
+  MAX_WATCHES,
   officialTime,
   postedTotals,
   splitDistances,
@@ -20,7 +21,7 @@ import { EmptyPanel, Panel } from "../Panel"
 import { ButtonRow, Empty, EventTitle, RowIcon, Score, TeamPillFor, type RunProps } from "./ui"
 
 const isIn = (row: LaneRow) => row.timeMs != null || row.status != null
-/** Watches too far apart: the event won't post itself until someone looks. */
+/** Watches too far apart, maybe a typo. */
 const needsLook = (row: LaneRow) => !row.status && !row.staffSet && watchesDisagree(row.watchMs)
 
 /** Ask before typed times that aren't saved are lost. */
@@ -55,7 +56,7 @@ export function ResultsTab(props: RunProps & { dirty: boolean; setDirty: (dirty:
   })
 
   if (!state.heatSheetFinal) {
-    return <Empty action={{ label: "Go to Heats", onPress: () => goTo("heats") }}>Finalize the heat sheet first.</Empty>
+    return <Empty action={{ label: "Go to Program", onPress: () => goTo("program") }}>Finalize the program first.</Empty>
   }
   const current = events[at.index]
   if (!current) return <EmptyPanel>No entries.</EmptyPanel>
@@ -74,9 +75,9 @@ export function ResultsTab(props: RunProps & { dirty: boolean; setDirty: (dirty:
 
   /** How far along an event is, under its name in the list. */
   const progress = (e: (typeof events)[number]) => {
-    if (e.event.posted) return "Posted"
     const entered = e.rows.filter(isIn).length
     if (e.rows.some(needsLook)) return "Check times"
+    if (e.event.posted) return "Posted"
     return entered > 0 ? `${entered}/${e.rows.length}` : undefined
   }
 
@@ -95,7 +96,7 @@ export function ResultsTab(props: RunProps & { dirty: boolean; setDirty: (dirty:
                 label: `${e.event.number}. ${intrasquadEventName(e.event)}`,
                 hint: progress(e),
                 selected: index === at.index,
-                onPress: () => index !== at.index && go({ index, heat: e.rows.find((r) => !isIn(r))?.heat ?? 1 }),
+                onPress: () => index !== at.index && go({ index, heat: (e.rows.find((r) => !isIn(r)) ?? e.rows.find(needsLook))?.heat ?? 1 }),
               })),
             },
           ]}
@@ -152,10 +153,10 @@ export function ResultsTab(props: RunProps & { dirty: boolean; setDirty: (dirty:
 
 type LaneDraft = { watches: string[]; splits: string[]; status: "" | "NS" | "DQ" }
 
-function laneDraft(row: LaneRow, watches: number, marks: number): LaneDraft {
+function laneDraft(row: LaneRow, marks: number): LaneDraft {
   const text = (ms: number | undefined) => (ms != null ? formatTime(ms) : "")
   return {
-    watches: Array.from({ length: Math.max(watches, row.watchMs.length) }, (_, i) => text(row.watchMs[i])),
+    watches: Array.from({ length: MAX_WATCHES }, (_, i) => text(row.watchMs[i])),
     splits: Array.from({ length: marks }, (_, i) => text(row.splitMs[i])),
     status: row.status ?? "",
   }
@@ -188,7 +189,7 @@ function HeatForm({
   const marks = state.settings.splits ? splitDistances(event.event, event.isRelay) : []
   // Only the lanes changed here: the others fill in as their timers type.
   const [changed, setChanged] = useState<Record<number, LaneDraft>>({})
-  const drafts = rows.map((row) => changed[row.lane] ?? laneDraft(row, state.settings.watches, marks.length))
+  const drafts = rows.map((row) => changed[row.lane] ?? laneDraft(row, marks.length))
   /** Every box by its place in the heat, so the keyboard's Next goes to the one after. */
   const boxes = useRef(new Map<number, TextInputInstance>())
 
@@ -280,7 +281,7 @@ function HeatForm({
             </View>
             <View style={styles.boxes}>
               {marks.map((mark, m) => input("splits", m, `split at ${mark}`, String(mark)))}
-              {draft.watches.map((_, w) => input("watches", w, `watch ${w + 1}`, draft.watches.length > 1 ? `Watch ${w + 1}` : "Time"))}
+              {draft.watches.map((_, w) => input("watches", w, `watch ${w + 1}`, `Watch ${w + 1}`))}
               <View style={styles.statuses}>
                 {(["NS", "DQ"] as const).map((status) => {
                   const on = draft.status === status

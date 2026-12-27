@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
 import { INTRASQUAD_RELAY_MIN, parseTypedTime, type IntrasquadEventItem } from "@swimbuzz/shared"
 import {
+  enteredLegTimes,
   eventHappens,
   legCandidates,
   lineupChanged,
@@ -71,7 +72,7 @@ function RelayEvent({ event, ...props }: RunProps & { event: IntrasquadEventItem
   const styles = useMemo(() => makeStyles(c), [c])
   const ids = TEAMS.flatMap((team) => relayPool(state, event, team).pool.map((s) => s.athleteId)).sort()
   const { data: times, error } = useQuery({
-    queryKey: ["intrasquad-relay-times", state.meetId, event.id, ids.join()] as const,
+    queryKey: ["intrasquad-relay-times", state.meetId, event.id, ids.join(), enteredLegTimes(state, event)] as const,
     queryFn: () => fetchRelays(state, event, ids, 1),
     staleTime: Infinity,
     // For going between tabs, not for next time the app opens.
@@ -200,8 +201,8 @@ function TeamRelays({
                     {leg.unofficial && !leg.custom ? "*" : ""}
                     {formatLegTime(leg.timeMs)}
                   </Text>
-                  {leg.custom || leg.relaySplit ? (
-                    <Text style={styles.legEvent}>{leg.custom ? "Custom time" : "Relay split"}</Text>
+                  {leg.custom || leg.signup || leg.relaySplit ? (
+                    <Text style={styles.legEvent}>{leg.custom ? "Custom time" : leg.signup ? "Sign-up time" : "Relay split"}</Text>
                   ) : null}
                 </View>
               </Pressable>

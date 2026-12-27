@@ -192,7 +192,6 @@ async function MeetPageContent({
     intrasquad: meet.intrasquad
       ? {
           lanes: meet.intrasquad.lanes,
-          watches: meet.intrasquad.watches,
           splits: meet.intrasquad.splits,
           phoneTiming: meet.intrasquad.phoneTiming,
           teamOne: meet.intrasquad.teamOne,

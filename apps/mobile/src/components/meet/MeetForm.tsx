@@ -46,8 +46,8 @@ function scheduleOf(meet: MeetSummary) {
 function setupOf(meet: MeetSummary | undefined): IntrasquadSettings | null {
   const row = (meet as { intrasquad?: IntrasquadSettings | null } | undefined)?.intrasquad
   if (!row) return null
-  const { lanes, watches, splits, phoneTiming, teamOne, teamTwo } = row
-  return { lanes, watches, splits, phoneTiming, teamOne, teamTwo }
+  const { lanes, splits, phoneTiming, teamOne, teamTwo } = row
+  return { lanes, splits, phoneTiming, teamOne, teamTwo }
 }
 
 /** New meet, or with `meet`, editing its details (only what changed is saved). */
@@ -263,7 +263,7 @@ const TIMING = [
 function IntrasquadSetup({ settings, onChange }: { settings: IntrasquadSettings; onChange: (settings: IntrasquadSettings) => void }) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
-  const { lanes, watches, splits, phoneTiming } = settings
+  const { lanes, splits, phoneTiming } = settings
   const update = (change: Partial<IntrasquadSettings>) => onChange({ ...settings, ...change })
   return (
     <FormGroup flush>
@@ -304,11 +304,6 @@ function IntrasquadSetup({ settings, onChange }: { settings: IntrasquadSettings;
           })}
         </View>
       </View>
-      <FormRow
-        label="Watches per Lane"
-        value={String(watches)}
-        menu={[choiceSection(["1", "2", "3"].map((n) => ({ value: n, label: n })), String(watches), (n) => update({ watches: Number(n) }))]}
-      />
       <FormRow
         label="Timing"
         value={TIMING[phoneTiming ? 0 : 1].label}

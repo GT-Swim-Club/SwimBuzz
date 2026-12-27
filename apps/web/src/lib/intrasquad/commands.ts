@@ -4,8 +4,9 @@ import { canonicalizeStrokeEvent } from "@/lib/swim/swim-parse"
 import { runAfterResponse } from "@/lib/notifications/after-response"
 import { notifyMeetRosterOfInfoDrops } from "@/lib/meet/meet-roster-notify"
 import { syncTeamRecordsSafely } from "@/lib/records/record-sync"
-import { intrasquadEventName } from "@swimbuzz/shared"
-import type { IntrasquadCommand, IntrasquadEventGender, IntrasquadLaneItem, IntrasquadState } from "@swimbuzz/shared"
+import { intrasquadEventName, isIntrasquadRelay } from "@swimbuzz/shared"
+import type { IntrasquadCommand, IntrasquadEventPick, IntrasquadLaneItem, IntrasquadState } from "@swimbuzz/shared"
+import { parseLegMs, validTime } from "./leg-times"
 import { loadIntrasquadState } from "./load"
 import { notifyEntryTimeChanged } from "./notify"
 import { assertTeamNames, parseSettings, sameLanes } from "./settings"
@@ -20,19 +21,19 @@ import {
   indexState,
   IntrasquadError,
   lanesFromCenter,
+  MAX_WATCHES,
   movedLanes,
   orderForRest,
   orderInput,
+  planEvents,
   relaySetsWith,
+  reorderEvents,
   swumEvents,
   teamLanes,
+  type EventChange,
 } from "@swimbuzz/shared/intrasquad"
 
-const MAX_TIME_MS = 60 * 60 * 1000
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-const validTime = (ms: unknown): ms is number =>
-  typeof ms === "number" && Number.isInteger(ms) && ms > 0 && ms < MAX_TIME_MS
 
 type Context = { state: IntrasquadState; intrasquadId: string; userId: string }
 
@@ -43,7 +44,7 @@ function eventOf(state: IntrasquadState, id: string) {
 }
 
 function assertOpen(state: IntrasquadState) {
-  if (state.heatSheetFinal) throw new IntrasquadError("The heat sheet is final")
+  if (state.heatSheetFinal) throw new IntrasquadError("The meet program is final")
 }
 
 /** Placed lanes are seeded again from the entries. Only before the heat sheet is final. */
@@ -61,26 +62,49 @@ const laneData = (row: IntrasquadLaneItem) => ({
   staffSet: row.staffSet,
 })
 
-async function addEvents({ state, intrasquadId }: Context, input: { event: string; gender: IntrasquadEventGender }[]) {
-  assertOpen(state)
-  const taken = state.events.map((e) => ({ event: e.event, gender: e.gender }))
-  const rows = input.map(({ event: raw, gender }) => {
-    const event = canonicalizeStrokeEvent(String(raw ?? ""))
-    if (!/^\d+ \S/.test(event) || !["F", "M", "X"].includes(gender)) throw new IntrasquadError("Choose an event")
-    // One swim per swimmer and event name: a mixed event can't sit beside a women's or men's one.
-    if (taken.some((t) => t.event === event && (t.gender === gender || t.gender === "X" || gender === "X"))) {
-      throw new IntrasquadError(`${event} is already in this meet`)
-    }
-    taken.push({ event, gender })
-    return { intrasquadId, event, gender, isRelay: /\brelay\b/i.test(event) }
-  })
-  await prisma.intrasquadEvent.createMany({ data: rows.map((row, i) => ({ ...row, number: state.events.length + i + 1 })) })
+/** An event as a request names it, checked. */
+function eventPick({ event: raw, gender }: IntrasquadEventPick): IntrasquadEventPick {
+  const event = canonicalizeStrokeEvent(String(raw ?? ""))
+  if (!/^\d+ \S/.test(event) || !["F", "M", "X"].includes(gender)) throw new IntrasquadError("Choose an event")
+  return { event, gender }
 }
 
-async function renumber(ids: string[]) {
+async function setEvents({ state, intrasquadId }: Context, change: EventChange) {
+  assertOpen(state)
+  const { removed, added, order, movesTo } = planEvents(state, { add: change.add.map(eventPick), remove: change.remove })
+  await prisma.$transaction(
+    async (tx) => {
+      const created = await tx.intrasquadEvent.createManyAndReturn({
+        data: added.map((pick, i) => ({
+          ...pick,
+          intrasquadId,
+          isRelay: isIntrasquadRelay(pick.event),
+          number: state.events.length + i + 1,
+        })),
+        select: { id: true, event: true, gender: true },
+      })
+      const idOf = (pick: IntrasquadEventPick) => created.find((e) => e.event === pick.event && e.gender === pick.gender)!.id
+      for (const event of removed) {
+        for (const gender of ["F", "M"] as const) {
+          const to = movesTo(event, gender)
+          if (!to) continue
+          await tx.intrasquadEntry.updateMany({
+            where: { eventId: event.id, swimmer: { athlete: { gender } } },
+            data: { eventId: idOf(to) },
+          })
+        }
+      }
+      await tx.intrasquadEvent.deleteMany({ where: { id: { in: removed.map((e) => e.id) } } })
+      await renumber(order.map((e) => ("id" in e ? e.id : idOf(e))), tx)
+    },
+    { timeout: 20_000 }
+  )
+}
+
+async function renumber(ids: string[], db: Prisma.TransactionClient = prisma) {
   if (ids.length === 0) return
   // One query however many events there are.
-  await prisma.$executeRaw`
+  await db.$executeRaw`
     UPDATE "IntrasquadEvent" AS e SET "number" = o.position::int
     FROM unnest(${ids}::text[]) WITH ORDINALITY AS o(id, position)
     WHERE e.id = o.id`
@@ -108,6 +132,7 @@ async function saveSwimmer(ctx: Context, command: Extract<IntrasquadCommand, { t
   const current = state.swimmers.find((s) => s.athleteId === command.athleteId)
   const before = new Map(current?.entries.map((e) => [e.eventId, e]))
   const wanted = new Map(command.entries.map((e) => [e.eventId, e.seedMs]))
+  const legMs = new Map(command.entries.map((e) => [e.eventId, parseLegMs(eventOf(state, e.eventId), e.legMs)]))
   for (const [eventId, seedMs] of wanted) {
     const event = eventOf(state, eventId)
     if (event.gender !== "X" && event.gender !== athlete.gender) throw new IntrasquadError("That event is for the other gender")
@@ -115,7 +140,7 @@ async function saveSwimmer(ctx: Context, command: Extract<IntrasquadCommand, { t
   }
   const removed = [...before.keys()].filter((id) => !wanted.has(id))
   const added = [...wanted.keys()].filter((id) => !before.has(id))
-  if (state.heatSheetFinal && removed.length > 0) throw new IntrasquadError("The heat sheet is final. Scratch them instead.")
+  if (state.heatSheetFinal && removed.length > 0) throw new IntrasquadError("The meet program is final. Scratch them instead.")
 
   const lateLanes = state.heatSheetFinal
     ? added
@@ -140,12 +165,17 @@ async function saveSwimmer(ctx: Context, command: Extract<IntrasquadCommand, { t
         swimmerId: swimmer.id,
         eventId,
         coachSeedMs: eventOf(state, eventId).isRelay ? null : wanted.get(eventId),
+        legMs: legMs.get(eventId) ?? [],
       })),
       skipDuplicates: true,
     })
     for (const [eventId, seedMs] of wanted) {
       const entry = before.get(eventId)
       const event = eventOf(state, eventId)
+      const legs = legMs.get(eventId)
+      if (entry && legs && legs.join() !== entry.legMs.join()) {
+        await tx.intrasquadEntry.update({ where: { swimmerId_eventId: { swimmerId: swimmer.id, eventId } }, data: { legMs: legs } })
+      }
       if (!entry || event.isRelay || (entry.coachSeedMs ?? entry.seedMs) === seedMs) continue
       await tx.intrasquadEntry.update({
         where: { swimmerId_eventId: { swimmerId: swimmer.id, eventId } },
@@ -208,7 +238,7 @@ function checkRelays(state: IntrasquadState, command: RelaySet) {
   }
   const current = state.relays.filter((r) => r.eventId === event.id && r.team === command.team)
   // On meet day only who swims can change: the relays keep their lanes.
-  if (state.heatSheetFinal && current.length !== command.relays.length) throw new IntrasquadError("The heat sheet is final")
+  if (state.heatSheetFinal && current.length !== command.relays.length) throw new IntrasquadError("The meet program is final")
 }
 
 async function saveRelays({ state }: Context, { sets }: Extract<IntrasquadCommand, { type: "saveRelays" }>) {
@@ -273,14 +303,14 @@ async function finalizeHeats({ state, intrasquadId }: Context, final: boolean) {
 
 /** Staff's times for some lanes of a heat, which stand over their timers'. True when they completed the event and it posted. */
 async function saveTimes({ state, intrasquadId }: Context, command: Extract<IntrasquadCommand, { type: "saveTimes" }>) {
-  if (!state.heatSheetFinal) throw new IntrasquadError("Finalize the heat sheet first")
+  if (!state.heatSheetFinal) throw new IntrasquadError("Finalize the program first")
   const event = eventOf(state, command.eventId)
   const sent = new Map(command.lanes.map((l) => [l.lane, l]))
   const rows = state.lanes
     .filter((l) => l.eventId === event.id && l.heat === command.heat && sent.has(l.lane))
     .map((row) => {
       const { watchMs, splitMs, status } = sent.get(row.lane)!
-      if (![...watchMs, ...splitMs].every(validTime) || watchMs.length > 3) throw new IntrasquadError(`Check lane ${row.lane}'s times`)
+      if (![...watchMs, ...splitMs].every(validTime) || watchMs.length > MAX_WATCHES) throw new IntrasquadError(`Check lane ${row.lane}'s times`)
       return laneData({
         ...row,
         watchMs,
@@ -290,7 +320,7 @@ async function saveTimes({ state, intrasquadId }: Context, command: Extract<Intr
       })
     })
   const where = { eventId: event.id, heat: command.heat }
-  const { phoneTiming, watches } = state.settings
+  const { phoneTiming } = state.settings
   const scratched = phoneTiming ? await scratchedFrom(intrasquadId, event.id) : null
   return prisma.$transaction(
     async (tx) => {
@@ -301,7 +331,7 @@ async function saveTimes({ state, intrasquadId }: Context, command: Extract<Intr
       // Emptied: back to its timers, from scratch.
       await tx.intrasquadWatch.deleteMany({ where: { ...where, lane: { in: rows.filter((r) => !r.staffSet).map((r) => r.lane) } } })
       if (!scratched || postedAt || held) return false
-      return postIfSettled(tx, event.id, await tx.intrasquadLane.findMany({ where: { eventId: event.id } }), scratched, watches)
+      return postIfSettled(tx, event.id, await tx.intrasquadLane.findMany({ where: { eventId: event.id } }), scratched)
     },
     { timeout: 20_000 }
   )
@@ -359,14 +389,15 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       await prisma.intrasquad.update({ where: { id: intrasquadId }, data })
       break
     }
+    case "setEvents":
+      if (!Array.isArray(command.add) || !Array.isArray(command.remove)) throw new IntrasquadError("Choose an event")
+      await setEvents(ctx, command)
+      break
     case "addEvents":
-      await addEvents(ctx, command.events)
+      await setEvents(ctx, { add: command.events, remove: [] })
       break
     case "removeEvent":
-      assertOpen(state)
-      eventOf(state, command.eventId)
-      await prisma.intrasquadEvent.delete({ where: { id: command.eventId } })
-      await renumber(state.events.filter((e) => e.id !== command.eventId).map((e) => e.id))
+      await setEvents(ctx, { add: [], remove: [eventOf(state, command.eventId)] })
       break
     case "makeOrder": {
       assertOpen(state)
@@ -386,7 +417,7 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
     case "setBreak": {
       const event = eventOf(state, command.eventId)
       const { minutes } = command
-      if (minutes !== null && !(Number.isInteger(minutes) && minutes > 0 && minutes <= 60)) throw new IntrasquadError("Check the break")
+      if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 0 && minutes <= 60)) throw new IntrasquadError("Check the break")
       await prisma.intrasquadEvent.update({ where: { id: event.id }, data: { breakMinutes: minutes } })
       break
     }
@@ -396,7 +427,14 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       if (ids.size !== state.events.length || !state.events.every((e) => ids.has(e.id))) {
         throw new IntrasquadError("The events changed. Try again.", 409)
       }
-      await renumber(command.eventIds)
+      const changed = reorderEvents(state.events, command.eventIds).filter((e) => !state.events.includes(e))
+      await prisma.$transaction(async (tx) => {
+        await renumber(command.eventIds, tx)
+        for (const breakMinutes of new Set(changed.map((e) => e.breakMinutes))) {
+          const ids = changed.filter((e) => e.breakMinutes === breakMinutes).map((e) => e.id)
+          await tx.intrasquadEvent.updateMany({ where: { id: { in: ids } }, data: { breakMinutes } })
+        }
+      })
       break
     }
     case "saveSwimmer":

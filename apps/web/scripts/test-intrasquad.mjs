@@ -14,11 +14,17 @@ registerHooks({
   },
 })
 const {
-  applyCommand, balanceTeams, canTime, eventSettled, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, officialTime, orderForRest,
-  placeRows, projectRelays, RunSession, scoreEvent, seedHeats, shortRests, splitDistances, splitIntervals, suggestBreaks, suggestChanges,
-  teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, watchesDisagree,
+  applyCommand, balanceTeams, canTime, dropIndex, enteredLegTimes, entriesDropped, eventNames, eventPicksName, eventSettled, fillEvents, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, movedEventIds, officialTime, orderForRest,
+  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, splitDistances, splitIntervals, suggestBreaks, suggestChanges,
+  teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, toggleEvents, toggleTyped, typedTimes, watchesDisagree,
 } = await import("../../../packages/shared/src/intrasquad/index.ts")
 const { parseTypedTime, punctuateTypedTime, typeTimeKey } = await import("../../../packages/shared/src/typed-time.ts")
+const { compareIntrasquadEvents, intrasquadEntryName } = await import("../../../packages/shared/src/intrasquad.ts")
+
+// Relays say who they're for where they're picked; individual events don't need to.
+const picks = [["200 Free Relay", "X"], ["50 Free", "X"], ["200 Free Relay", "F"]]
+  .map(([event, gender]) => ({ event, gender, isRelay: event.endsWith("Relay") }))
+assert.deepEqual(picks.sort(compareIntrasquadEvents).map(intrasquadEntryName), ["50 Free", "Women 200 Free Relay", "Mixed 200 Free Relay"])
 
 // Seeding
 const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1)
@@ -59,7 +65,8 @@ const last = seedHeats(entries(3, 3), [4, 5, 6, 7])
 assert.deepEqual(Object.fromEntries(last.filter((s) => s.heat === 2).map((s) => [s.key, s.lane])), { a00: 5, a01: 7, b00: 6, b01: 4 })
 
 // Timing
-assert.equal(officialTime([28340, 28100, 28400]), 28340)
+assert.equal(officialTime([28340, 28100, 28400]), 28280)
+assert.equal(officialTime([28340, 28350, 28350]), 28340, "cut to hundredths")
 assert.equal(officialTime([28340, 28350]), 28340)
 assert.equal(officialTime([28340]), 28340)
 assert.equal(officialTime([]), null)
@@ -117,13 +124,12 @@ const rested = byId(paired, orderForRest(paired))
 assert.equal(new Set(rested.map((e) => e.id)).size, 8)
 assert.deepEqual(twoInARow(rested), [])
 assert.deepEqual(orderForRest(paired), orderForRest(paired), "repeatable")
-// Unavoidable: still an order, and it says who.
-const both = [{ id: "x", heats: [heat(["a"])] }, { id: "y", heats: [heat(["a"])] }]
-assert.deepEqual(shortRests(byId(both, orderForRest(both))), [{ swimmer: "a", minutes: 0 }])
+// Unavoidable: still an order.
+const restOf = (ms) => [{ id: "x", heats: [heat(["a"])], breakMs: ms - 30000 }, { id: "y", heats: [heat(["a"])] }]
+assert.deepEqual(orderForRest(restOf(30000)).sort(), ["x", "y"])
 assert.deepEqual(orderForRest([]), [])
-assert.deepEqual(shortRests([{ id: "x", heats: [heat(["a"])] }]), [])
 
-// Breaks: only where enough swimmers are short of rest at once, and not again once there is one.
+// Breaks: wherever anyone has under three minutes, and not again once there is one.
 const crowd = ["a", "b", "c", "d"]
 const tight = [
   { id: "x", heats: [heat(crowd)] },
@@ -132,15 +138,18 @@ const tight = [
 ]
 assert.deepEqual(suggestBreaks(tight), [{ afterEventId: "x", swimmers: 4 }])
 assert.deepEqual(suggestBreaks([{ ...tight[0], breakMs: 300000 }, tight[1], tight[2]]), [])
-assert.deepEqual(shortRests(tight), crowd.map((swimmer) => ({ swimmer, minutes: 1 })))
-// Enough rest: nobody to name.
-assert.deepEqual(shortRests([{ ...tight[0], breakMs: 300000 }, tight[1], tight[2]]), [])
-// Everyone under five minutes, whoever has the least first.
-const uneven = [{ id: "x", heats: [heat(["a"]), heat(["b"])] }, { id: "y", heats: [heat(["c"])] }, { id: "z", heats: [heat(["b"]), heat(["a"])] }]
-assert.deepEqual(shortRests(uneven).map((r) => r.swimmer), ["b", "a"])
-assert.ok(shortRests(uneven)[0].minutes < shortRests(uneven)[1].minutes)
-assert.deepEqual(suggestBreaks(tight.map((e) => ({ ...e, heats: [heat(e.heats[0].swimmers.slice(0, 3))] }))), [])
+assert.deepEqual(suggestBreaks(restOf(180000)), [])
+assert.deepEqual(suggestBreaks(restOf(179000)), [{ afterEventId: "x", swimmers: 1 }])
+// However many places that happens, each once, the most swimmers first.
+const often = [...["p", "q", "r"].map((id) => ({ id, heats: [heat(["f"])] })), ...tight]
+assert.deepEqual(suggestBreaks(often).map((s) => [s.afterEventId, s.swimmers]), [["x", 4], ["p", 1], ["q", 1]])
 assert.deepEqual(suggestBreaks([]), [])
+// Turned down: not suggested again, nor in the next gap over.
+assert.deepEqual(suggestBreaks([{ ...tight[0], noBreak: true }, tight[1], tight[2]]), [])
+
+// Dragging: nothing until the finger passes a neighbor's middle.
+const middles = [10, 30, 50, 70]
+assert.deepEqual([[1, 35], [1, 51], [1, 500], [1, 9], [2, 29], [2, 45], [0, -5]].map(([from, y]) => dropIndex(middles, from, y)), [1, 2, 3, 0, 1, 2, 0])
 
 // Balancing
 let state = 7
@@ -221,42 +230,48 @@ assert.deepEqual(laneFromWatches([w(60000), w(60100, [29000])], 1).splitMs, [290
 assert.deepEqual(laneFromWatches([w(28340), { ms: null, splitMs: [], dq: true }], 0), { watchMs: [28340], splitMs: [], status: "DQ" }, "anyone's DQ counts")
 assert.deepEqual(laneFromWatches([], 0), { watchMs: [], splitMs: [], status: null })
 const laneOf = (watchMs, more = {}) => ({ watchMs, status: null, staffSet: false, ...more })
-assert.ok(eventSettled([laneOf([1000, 1100]), laneOf([], { status: "NS" })], 2))
-assert.ok(!eventSettled([laneOf([1000, 1100]), laneOf([1000])], 2), "a watch short")
-assert.ok(!eventSettled([laneOf([1000, 1400])], 2), "too far apart waits for staff")
-assert.ok(eventSettled([laneOf([1000, 1400], { staffSet: true })], 2), "staff's word")
-assert.ok(eventSettled([laneOf([1000], { staffSet: true })], 2))
-assert.ok(!eventSettled([], 2))
+assert.ok(eventSettled([laneOf([1000, 1400]), laneOf([1000]), laneOf([], { status: "NS" })]), "one time a lane, however far apart")
+assert.ok(!eventSettled([laneOf([1000]), laneOf([])]), "a lane without one")
+assert.ok(!eventSettled([]))
 
 // A small meet: two events, two swimmers on lane 4 and one on lane 5.
 const person = (id, team, eventIds) => ({
   id: `sw-${id}`, athleteId: id, name: id, gender: "F", team, teamLocked: false, scratched: false,
-  entries: eventIds.map((eventId, i) => ({ eventId, seedMs: 30000 + i, coachSeedMs: null, scratched: false })),
+  entries: eventIds.map((eventId, i) => ({ eventId, seedMs: 30000 + i, coachSeedMs: null, legMs: [], scratched: false })),
 })
 const onLane = (eventId, heat, lane, athleteId) => ({ eventId, heat, lane, athleteId, relayId: null, watchMs: [], splitMs: [], status: null, staffSet: false })
 const eventItem = (id, number) => ({ id, number, event: "50 Free", gender: "F", isRelay: false, posted: false })
 const meet = {
   meetId: "m", version: 1, timeZone: "America/New_York", course: "SCY", scoreByGender: false, scoring: table,
-  settings: { lanes: [4, 5], watches: 2, splits: false, phoneTiming: true, teamOne: "Gold", teamTwo: "White", signupsOpen: false, signupClosesAt: null, maxEvents: null, maxRelays: null },
+  settings: { lanes: [4, 5], splits: false, phoneTiming: true, teamOne: "Gold", teamTwo: "White", signupsOpen: false, signupClosesAt: null, maxEvents: null, maxRelays: null },
   eventsOrdered: true, heatSheetFinal: true, events: [eventItem("e1", 1), eventItem("e2", 2)],
   swimmers: [person("ann", 1, ["e1", "e2"]), person("bea", 2, ["e1"]), person("cat", 1, ["e1"])],
   relays: [], lanes: [onLane("e1", 1, 4, "ann"), onLane("e1", 1, 5, "bea"), onLane("e1", 2, 4, "cat"), onLane("e2", 1, 4, "ann")],
   roster: [], bests: {}, legTimes: {},
 }
 const timingOf = (entries = {}) => ({
-  version: 1, lanes: [4, 5], watches: 2, teams: ["Gold", "White"], score: [0, 0],
+  version: 1, lanes: [4, 5], teams: ["Gold", "White"], score: [0, 0],
   ...timerSwims(meet, (s) => entries[`${s.eventId}/${s.heat}/${s.lane}`] ?? { entered: 0, mine: null }),
 })
 assert.deepEqual(laneSwims(timingOf(), 4).swims.map((s) => s.name), ["ann", "cat", "ann"])
 assert.equal(laneSwims(timingOf(), 4).next.heat, 1)
 const mine = { entered: 1, mine: w(28000) }
 assert.equal(laneSwims(timingOf({ "e1/1/4": mine }), 4).next.name, "cat")
-assert.equal(laneSwims(timingOf({ "e1/1/4": { entered: 2, mine: null } }), 4).next.name, "cat", "both watches already in")
+const others = (entered) => ({ entered, mine: null })
+assert.equal(laneSwims(timingOf({ "e1/1/4": others(2) }), 4).next.name, "ann", "room for a third watch")
+assert.equal(laneSwims(timingOf({ "e1/1/4": others(3) }), 4).next.name, "cat")
+assert.equal(laneSwims(timingOf({ "e1/1/4": others(1), "e1/2/4": others(1) }), 4).next.name, "cat", "someone new starts where the lane is up to")
+// An event can post before a lane's second watch: its last swim stays up for them until the lane moves on.
+const postedFirst = (entries) => ({ ...timingOf(entries), events: timingOf().events.map((e) => ({ ...e, posted: e.id === "e1" })) })
+assert.equal(laneSwims(postedFirst({ "e1/1/4": mine, "e1/2/4": others(1) }), 4).next.name, "cat")
+assert.equal(laneSwims(postedFirst({ "e1/1/4": mine, "e1/2/4": others(1), "e2/1/4": others(1) }), 4).next.eventId, "e2")
+assert.equal(laneSwims(timingOf({ "e1/1/4": others(1), "e1/2/4": mine, "e2/1/4": mine }), 4).next, null, "done, though there's room for more watches")
 assert.equal(laneSwims(timingOf({ "e1/1/4": mine, "e1/2/4": mine, "e2/1/4": mine }), 4).next, null)
 const [first] = timingOf({ "e1/1/4": mine }).swims
-assert.ok(canTime(first, true), "their own, to fix a typo")
-assert.ok(!canTime({ ...first, mine: null }, true))
-assert.ok(!canTime({ ...first, staffSet: true }, false))
+assert.ok(canTime({ ...first, entered: 3 }), "their own, to fix a typo")
+assert.ok(canTime({ ...first, mine: null, entered: 2 }))
+assert.ok(!canTime({ ...first, mine: null, entered: 3 }))
+assert.ok(!canTime({ ...first, staffSet: true }))
 
 // A lane swap after times are in keeps them from its timers.
 const timedMeet = { ...meet, lanes: meet.lanes.map((l, i) => (i === 0 ? { ...l, watchMs: [28000] } : l)) }
@@ -296,6 +311,106 @@ await settle()
 assert.equal(timer.getSnapshot().error, "Staff entered this lane's time")
 assert.equal(timer.getSnapshot().unsaved.size, 0)
 timer.dispose()
+
+// Times typed on an entry form.
+const [solo, freeRelay, medley] = [["50 Free", false], ["200 Free Relay", true], ["200 Medley Relay", true]].map(([event, isRelay]) => ({
+  id: event, number: 0, event, gender: "X", isRelay, posted: false,
+}))
+const form = [solo, freeRelay, medley]
+let typed = toggleTyped(form, { [solo.id]: ["25.10"] }, freeRelay)
+assert.deepEqual(typed[freeRelay.id], ["25.10"], "starts with what's typed for the same swim")
+typed = toggleTyped(form, typed, medley)
+assert.deepEqual(typed[medley.id], ["", "", "", "25.10"])
+assert.deepEqual(Object.keys(toggleTyped(form, typed, freeRelay)), [solo.id, medley.id])
+const read = readTyped(form, { ...typed, [medley.id]: ["", "3310", "", "25.10"] }, true)
+assert.deepEqual(read.entries.map((e) => [e.seedMs, e.legMs]), [[25100, undefined], [null, [25100]], [null, [0, 33100, 0, 25100]]])
+assert.deepEqual(typedTimes(form, read.entries.map((e) => ({ legMs: [], ...e })))[medley.id], ["", "33.10", "", "25.10"], "and back")
+assert.equal(relayTimesLabel(medley, [0, 33100, 0, 25100]), "Breast 33.10, Free 25.10")
+assert.equal(relayTimesLabel(freeRelay, [25100]), "25.10")
+const blank = { [medley.id]: ["", "", "", ""] }
+assert.equal(readTyped(form, blank, true).error, "Enter a time for a stroke in the Mixed 200 Medley Relay")
+assert.deepEqual(readTyped(form, blank, false).entries[0].legMs, [], "a coach needn't")
+assert.equal(readTyped(form, { [medley.id]: ["abc", "", "", ""] }, false).error, "Check the 50 Back time for the Mixed 200 Medley Relay")
+// They stand in for the times on record, for the strokes given; someone who gave none keeps theirs.
+const relayMeet = { ...meet, events: [medley], legTimes: { ann: { "50 Back": 30000, "50 Free": 26000 }, bea: { "50 Fly": 29000 } },
+  swimmers: [person("ann", 1, [medley.id]), person("bea", 2, [medley.id])] }
+relayMeet.swimmers[0].entries[0].legMs = [0, 33100, 0, 25100]
+assert.deepEqual(enteredLegTimes(relayMeet, medley), { ann: { breast: 33100, free: 25100 } })
+assert.deepEqual(relayLegTimes(relayMeet, medley), { ann: { "50 Breast": 33100, "50 Free": 25100 }, bea: { "50 Fly": 29000 } })
+
+// Moving events: breaks stay in their spots, and one turned down is forgotten once its neighbors change.
+const lineup = [["a", 5], ["b", 0], ["c", null], ["d", null]].map(([id, breakMinutes], i) => ({ ...eventItem(id, i + 1), breakMinutes }))
+const breaksOf = (events) => events.map((e) => `${e.id}${e.breakMinutes ?? ""}`).join(" ")
+assert.equal(breaksOf(reorderEvents(lineup, ["b", "c", "a", "d"])), "b5 c a d")
+assert.equal(breaksOf(reorderEvents(lineup, ["d", "a", "b", "c"])), "d5 a b0 c")
+assert.equal(breaksOf(reorderEvents(lineup, ["a", "c", "b", "d"])), "a5 c b d")
+const open = { ...meet, heatSheetFinal: false, lanes: [], events: [eventItem("e1", 1), eventItem("none", 0), { ...eventItem("e2", 2), breakMinutes: null }] }
+assert.deepEqual(movedEventIds(open, "e2", 0), ["e2", "e1", "none"], "an event nobody entered stays last")
+const program = programOf(applyCommand(open, { type: "orderEvents", eventIds: movedEventIds(open, "e2", 0) }))
+assert.deepEqual(program.map((e) => [e.event.id, e.event.number, e.heats]), [["e2", 1, 1], ["e1", 2, 2]])
+assert.deepEqual(program.map((e) => e.suggestion?.swimmers ?? 0), [1, 0], "ann swims twice in a row")
+const refused = programOf(applyCommand(applyCommand(open, { type: "orderEvents", eventIds: ["e1", "e2", "none"] }), { type: "setBreak", eventId: "e1", minutes: 0 }))
+assert.deepEqual(refused.map((e) => e.suggestion), [null, null])
+
+// Checking events on and off.
+const offered = eventNames({ ...meet, events: [] })
+const eventsOf = (state, name) => state.events.filter((e) => e.event === name).map((e) => e.gender).sort().join("")
+const filled = (state, kind, genders) => applyCommand(state, { type: "setEvents", ...fillEvents(state, offered[kind], genders) })
+const mixedFree = { ...meet, eventsOrdered: false, heatSheetFinal: false, relays: [], lanes: [],
+  events: [{ id: "x50", number: 0, event: "50 Free", gender: "X", isRelay: false, posted: false }],
+  swimmers: [person("ann", null, ["x50"]), { ...person("bob", null, ["x50"]), gender: "M" }] }
+const seedsIn = (state, gender) => {
+  const { id } = state.events.find((e) => e.event === "50 Free" && e.gender === gender)
+  return state.swimmers.filter((s) => s.entries.some((e) => e.eventId === id && e.seedMs === 30000)).map((s) => s.athleteId).join()
+}
+const apart = filled(mixedFree, "individual", ["F", "M"])
+assert.equal(apart.events.length, offered.individual.length * 2)
+assert.deepEqual([eventsOf(apart, "50 Free"), seedsIn(apart, "F"), seedsIn(apart, "M")], ["FM", "ann", "bob"], "sign-ups follow the event")
+const together = filled(apart, "individual", ["X"])
+assert.deepEqual([together.events.length, seedsIn(together, "X")], [offered.individual.length, "ann,bob"], "and back")
+assert.equal(entriesDropped(mixedFree, fillEvents(mixedFree, offered.individual, ["F", "M"])), 0)
+// Relays only ever add up: mixed and women's and men's are different events.
+const bothRelays = filled(filled(mixedFree, "relay", ["X"]), "relay", ["F", "M"])
+assert.deepEqual([eventsOf(bothRelays, "200 Free Relay"), eventsOf(bothRelays, "50 Free")], ["FMX", "X"])
+assert.deepEqual(fillEvents(bothRelays, offered.relay, ["X"]), { add: [], remove: [] })
+// One box at a time: women's and men's go together.
+const women = { event: "50 Free", gender: "F" }
+const men = { event: "50 Free", gender: "M" }
+const mixed50 = { event: "50 Free", gender: "X" }
+assert.deepEqual(toggleEvents(mixedFree, ["50 Free"], ["F", "M"]), { add: [women, men], remove: [mixed50] })
+assert.equal(entriesDropped(mixedFree, toggleEvents(mixedFree, ["50 Free"], ["F", "M"])), 0)
+assert.deepEqual(toggleEvents(mixedFree, ["50 Free"], ["X"]), { add: [], remove: [mixed50] })
+assert.equal(entriesDropped(mixedFree, toggleEvents(mixedFree, ["50 Free"], ["X"])), 2)
+assert.deepEqual(toggleEvents(apart, ["50 Free"], ["F", "M"]), { add: [], remove: [women, men] })
+const toggled = (state, name, genders) => applyCommand(state, { type: "setEvents", ...toggleEvents(state, [name], genders) })
+assert.equal(eventsOf(toggled(bothRelays, "200 Free Relay", ["F", "M"]), "200 Free Relay"), "X")
+assert.equal(eventsOf(toggled(bothRelays, "200 Free Relay", ["X"]), "200 Free Relay"), "FM")
+// Only the women's left, from the order of events: the men's comes back.
+const womenOnly = applyCommand(apart, { type: "setEvents", add: [], remove: [men] })
+assert.deepEqual(toggleEvents(womenOnly, ["50 Free"], ["F", "M"]), { add: [men], remove: [] })
+assert.deepEqual([[women, men], [mixed50], [women]].map(eventPicksName), ["Women & Men 50 Free", "Mixed 50 Free", "Women 50 Free"])
+// All on, the fill clears them, and leaves the other kinds alone.
+const cleared = applyCommand(bothRelays, { type: "setEvents", ...toggleEvents(bothRelays, offered.relay, ["X"]) })
+assert.deepEqual([eventsOf(cleared, "200 Free Relay"), eventsOf(cleared, "50 Free")], ["FM", "X"])
+assert.equal(applyCommand(apart, { type: "setEvents", ...toggleEvents(apart, offered.individual, ["F", "M"]) }).events.length, 0)
+assert.equal(eventPicksName(toggleEvents(apart, offered.individual, ["F", "M"]).remove), "44 events")
+// A new event takes the place of the one it replaces.
+const three = ["50 Back", "50 Free", "50 Fly"].map((event) => ({ id: event, number: 0, event, gender: "X", isRelay: false, posted: false }))
+assert.deepEqual(
+  planEvents({ ...mixedFree, events: three }, { add: [women, { event: "50 Free", gender: "M" }], remove: [{ event: "50 Free", gender: "X" }] })
+    .order.map((e) => `${e.gender} ${e.event}`),
+  ["X 50 Back", "F 50 Free", "M 50 Free", "X 50 Fly"]
+)
+// Checked and unchecked faster than it saves.
+let onServer = { ...mixedFree, version: 1 }
+const quick = new RunSession(onServer, {
+  send: async (command) => (onServer = { ...applyCommand(onServer, command), version: onServer.version + 1 }),
+  poll: async () => null, buildLineup: async () => [],
+})
+for (let i = 0; i < 3; i++) void quick.run({ type: "setEvents", ...toggleEvents(quick.getSnapshot().state, ["50 Back"], ["F", "M"]) })
+assert.equal(eventsOf(quick.getSnapshot().state, "50 Back"), "FM")
+for (let i = 0; i < 10; i++) await settle()
+assert.deepEqual([eventsOf(onServer, "50 Back"), quick.getSnapshot().saving, quick.getSnapshot().error], ["FM", false, null])
 
 // Staff's commands: shown before they're saved, undone when they fail, newer answers only.
 let fail = false

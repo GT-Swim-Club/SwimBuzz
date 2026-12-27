@@ -8,7 +8,7 @@ import type { EventOrderRow } from "@/lib/meet/meet-event-order"
 import type { MeetResultEntry, ResultSplit, SheetEntry, SheetSummary } from "@/lib/meet/meet-sheet-summary"
 import { loadIntrasquadState } from "./load"
 import { toDateInput } from "@/lib/date-input"
-import type { IntrasquadEventItem, IntrasquadState, TeamStanding } from "@swimbuzz/shared"
+import { intrasquadEventName, type IntrasquadEventItem, type IntrasquadState, type TeamStanding } from "@swimbuzz/shared"
 import {
   eventEntries,
   eventLanes,
@@ -37,7 +37,9 @@ export function eventOrderRows(events: IntrasquadEventItem[]): EventOrderRow[] {
     if (last?.event === e.event && !last.breakMinutes && e.gender === "M" && last.men == null) last.men = e.number
     else if (last?.event === e.event && !last.breakMinutes && e.gender === "F" && last.women == null) last.women = e.number
     else {
-      row = { event: e.event, women: e.gender === "M" ? null : e.number, men: e.gender === "F" ? null : e.number }
+      // Named, as the women's or men's relay may be in the order too.
+      const event = e.isRelay && e.gender === "X" ? intrasquadEventName(e) : e.event
+      row = { event, women: e.gender === "M" ? null : e.number, men: e.gender === "F" ? null : e.number }
       rows.push(row)
     }
     // None after the last event.

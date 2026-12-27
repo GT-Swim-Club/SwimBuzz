@@ -154,13 +154,13 @@ export function RowIcon({
   )
 }
 
-/** The app's gold checkbox; its row does the pressing. */
-export function Check({ on, disabled = false }: { on: boolean; disabled?: boolean }) {
+/** The app's gold checkbox; its row does the pressing. `partial`: only some of what it stands for is on. */
+export function Check({ on, partial = false, disabled = false }: { on: boolean; partial?: boolean; disabled?: boolean }) {
   const c = usePalette()
   const styles = useStyles()
   return (
-    <View style={[styles.check, on && styles.checkOn, disabled && styles.disabled]}>
-      {on ? <Icon name="check" size={14} color={c.accent} /> : null}
+    <View style={[styles.check, (on || partial) && styles.checkOn, disabled && styles.disabled]}>
+      {partial ? <View style={styles.dash} /> : on ? <Icon name="check" size={14} color={c.accent} /> : null}
     </View>
   )
 }
@@ -252,6 +252,7 @@ function makeStyles(c: ColorPalette) {
       justifyContent: "center",
       width: 22,
     },
+    dash: { backgroundColor: c.accent, borderRadius: 1, height: 2, width: 10 },
     checkOn: { backgroundColor: c.primaryBg, borderColor: c.primary },
     empty: { alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.xl },
     emptyText: { color: c.textSecondary, fontSize: 14, textAlign: "center" },

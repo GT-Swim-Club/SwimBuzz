@@ -8,6 +8,7 @@ import type {
 } from "../index"
 import type { BalanceRelay, BalanceSwimmer } from "./balance"
 import type { OrderEvent } from "./order"
+import { relayLegTimes } from "./entry-times"
 import { formatTime } from "../format"
 import { projectRelays, relayLegEvents } from "./relay-projection"
 import { placeRows, scoreEvent, teamTotals, type Placed, type ScoredRow, type ScoringEvent, type TeamTotals } from "./scoring"
@@ -57,7 +58,8 @@ function isScratched(swimmer: IntrasquadSwimmerItem | undefined, eventId: string
 /** About what a relay with someone who has no time would swim. */
 function guessedSeed(state: IntrasquadState, event: IntrasquadEventItem, relay: IntrasquadRelayItem): number {
   const names = relayLegEvents(event.event)
-  const legs = relay.legs.map((id, i) => relay.customMs[i] || state.legTimes[id]?.[names[i] ?? names[0]] || 0)
+  const times = relayLegTimes(state, event)
+  const legs = relay.legs.map((id, i) => relay.customMs[i] || times[id]?.[names[i] ?? names[0]] || 0)
   const missing = Math.max(...legs) * 1.05 || parseInt(names[0], 10) * 800
   return Math.round(legs.reduce((sum, ms) => sum + (ms || missing), 0))
 }
@@ -171,7 +173,7 @@ export function projectedTotals(state: IntrasquadState): TeamTotals & { relays: 
 
 function relayGuess(state: IntrasquadState, event: IntrasquadEventItem) {
   const swimmers = state.swimmers.filter((s) => s.entries.some((e) => e.eventId === event.id) && !isScratched(s, event.id))
-  return projectRelays(event, swimmers.map((s) => ({ id: s.athleteId, gender: s.gender })), state.legTimes)
+  return projectRelays(event, swimmers.map((s) => ({ id: s.athleteId, gender: s.gender })), relayLegTimes(state, event))
 }
 
 const guessedRows = (team: 1 | 2, times: number[]): ScoredRow[] => times.map((ms, i) => ({ key: `${team}-${i}`, ms, team, gender: null }))
@@ -274,14 +276,16 @@ export function orderInput(state: IntrasquadState): OrderEvent[] {
   return swumEvents(state).map((event) => {
     const rows = eventLanes(state, event)
     const breakMs = (event.breakMinutes ?? 0) * 60_000
+    const noBreak = event.breakMinutes === 0
     if (rows.length === 0) {
       // A relay still to be built: anyone signed up may swim it.
       const swimmers = state.swimmers.filter((s) => s.entries.some((e) => e.eventId === event.id) && !isScratched(s, event.id))
-      return { id: event.id, breakMs, heats: [{ swimmers: swimmers.map((s) => s.athleteId), swimMs: parseInt(event.event, 10) * 600 }] }
+      return { id: event.id, breakMs, noBreak, heats: [{ swimmers: swimmers.map((s) => s.athleteId), swimMs: parseInt(event.event, 10) * 600 }] }
     }
     return {
       id: event.id,
       breakMs,
+      noBreak,
       heats: [...new Set(rows.map((r) => r.heat))].map((heat) => {
         const inHeat = rows.filter((r) => r.heat === heat)
         return {

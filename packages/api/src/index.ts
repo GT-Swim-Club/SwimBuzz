@@ -6,6 +6,7 @@ import type {
   ClearanceListResponse,
   IntrasquadCommand,
   IntrasquadSettings,
+  IntrasquadEntryInput,
   IntrasquadSignup,
   IntrasquadState,
   UpdateAthleteClearanceInput,
@@ -381,7 +382,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     },
 
     /** Replaces the athlete's whole sign-up; no entries withdraws them. */
-    saveMeetSignup(id: string, entries: { eventId: string; seedMs: number | null }[]) {
+    saveMeetSignup(id: string, entries: IntrasquadEntryInput[]) {
       return request<IntrasquadSignup>(`/api/meets/${id}/intrasquad/signup`, {
         method: "PUT",
         body: JSON.stringify({ entries }),
@@ -858,6 +859,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
     },
 
     saveRelayTeam(meetId: string, body: Record<string, unknown>) {
+      /** Times given at an intrasquad's sign-ups, by athlete id then stroke. */
+      signupTimes?: Record<string, Record<string, number>>
       return request(`/api/meets/${meetId}/relays`, {
         method: "POST",
         body: JSON.stringify(body),

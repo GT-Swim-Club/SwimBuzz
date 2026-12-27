@@ -15,7 +15,7 @@ export function doneSteps(state: IntrasquadState): Set<RunTab> {
     entries: final || entries,
     teams: final || (entries && teams),
     relays: final || (entries && teams && relays),
-    heats: final,
+    program: final,
     results: final && state.events.every((e) => e.posted),
   }
   return new Set(RUN_TABS.map((t) => t.value).filter((tab) => done[tab]))

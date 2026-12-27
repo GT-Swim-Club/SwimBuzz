@@ -15,6 +15,7 @@ import {
   type IntrasquadTiming,
   type WatchEntry,
 } from "@swimbuzz/shared/intrasquad"
+import { validTime } from "./leg-times"
 import { loadIntrasquadState } from "./load"
 import { syncUntilCurrent } from "./sync"
 
@@ -22,8 +23,6 @@ import { syncUntilCurrent } from "./sync"
 
 type Tx = Prisma.TransactionClient
 
-const MAX_TIME_MS = 60 * 60 * 1000
-const validTime = (ms: unknown): ms is number => typeof ms === "number" && Number.isInteger(ms) && ms > 0 && ms < MAX_TIME_MS
 
 /** Hold an event until the transaction ends, so lanes finishing together can't miss each other's watches. */
 export async function lockEvent(tx: Tx, eventId: string): Promise<{ postedAt: Date | null; held: boolean }> {
@@ -47,16 +46,15 @@ export async function scratchedFrom(intrasquadId: string, eventId: string): Prom
   return new Set(swimmers.map((s) => s.athleteId))
 }
 
-/** Post an event timed on phones once nothing's missing from its lanes. True when it was posted just now. */
+/** Post an event timed on phones once every lane has a time. True when it was posted just now. */
 export async function postIfSettled(
   tx: Tx,
   eventId: string,
   lanes: readonly IntrasquadLane[],
-  scratched: ReadonlySet<string>,
-  watches: number
+  scratched: ReadonlySet<string>
 ): Promise<boolean> {
   const swimming = lanes.filter((lane) => lane.relayId || (lane.athleteId && !scratched.has(lane.athleteId)))
-  if (!eventSettled(swimming, watches)) return false
+  if (!eventSettled(swimming)) return false
   await tx.intrasquadEvent.update({ where: { id: eventId }, data: { postedAt: new Date() } })
   return true
 }
@@ -102,8 +100,8 @@ export async function saveWatch(meetId: string, userId: string, raw: unknown): P
       if (row.staffSet) throw new IntrasquadError("Staff entered this lane's time")
       const mine = watches.find((w) => w.userId === userId)
       if (!mine && !entry) return null
-      // Once it's up, a timer can still fix their own time.
-      if (postedAt && (!mine || !entry)) throw new IntrasquadError("This event's results are posted")
+      // Once it's up, more watches still count, but a lane can't lose its only one.
+      if (postedAt && !entry && watches.length === 1) throw new IntrasquadError("This event's results are posted")
       if (!mine && watches.length >= MAX_WATCHES) throw new IntrasquadError("This lane already has its times")
 
       if (!mine) await tx.intrasquadWatch.createMany({ data: { ...spot, userId, ...entry! } })
@@ -115,7 +113,7 @@ export async function saveWatch(meetId: string, userId: string, raw: unknown): P
       await tx.intrasquad.updateMany({ where: { id: run.id }, data: { version: { increment: 1 } } })
 
       const posted =
-        !postedAt && !held && (await postIfSettled(tx, eventId, lanes.map((l) => (l === row ? { ...l, ...times } : l)), scratched, run.watches))
+        !postedAt && !held && (await postIfSettled(tx, eventId, lanes.map((l) => (l === row ? { ...l, ...times } : l)), scratched))
       const first = posted && (await tx.intrasquadEvent.count({ where: { intrasquadId: run.id, postedAt: { not: null } } })) === 1
       return { results: posted || postedAt != null, first, meetName: run.meet.name }
     },
@@ -152,7 +150,6 @@ export async function loadTiming(meetId: string, userId: string, version?: numbe
     // From before the rest was read, so a change since then is picked up next time.
     version: run.version,
     lanes: state.settings.lanes,
-    watches: state.settings.watches,
     teams: [state.settings.teamOne, state.settings.teamTwo],
     score: postedTotals(state).combined,
     ...timerSwims(state, (swim) => {

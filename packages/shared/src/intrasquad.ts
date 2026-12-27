@@ -4,11 +4,12 @@ import { INDIVIDUAL_SWIM_EVENTS, RELAY_SWIM_EVENTS } from "./swim-events"
 
 export type IntrasquadEventGender = "F" | "M" | "X"
 
+/** An event by what it is, whether or not the meet has it. */
+export type IntrasquadEventPick = { event: string; gender: IntrasquadEventGender }
+
 export type IntrasquadSettings = {
   /** Lane numbers in use, in order: [4, 5, 6, 7]. */
   lanes: number[]
-  /** Watches per lane, 1–3. */
-  watches: number
   splits: boolean
   /** Timers type times on their phones; otherwise they write them on printed sheets. */
   phoneTiming: boolean
@@ -20,7 +21,6 @@ export type IntrasquadSettings = {
 
 export const DEFAULT_INTRASQUAD_SETTINGS: IntrasquadSettings = {
   lanes: [1, 2, 3, 4, 5, 6, 7, 8],
-  watches: 2,
   splits: false,
   phoneTiming: true,
   teamOne: "Gold",
@@ -44,7 +44,7 @@ export type IntrasquadEventItem = {
   gender: IntrasquadEventGender
   isRelay: boolean
   posted: boolean
-  /** Minutes of break after it. */
+  /** Minutes of break after it; 0 when a suggested one was turned down. */
   breakMinutes?: number | null
 }
 
@@ -54,8 +54,13 @@ export type IntrasquadEntryItem = {
   seedMs: number | null
   /** A coach's time, used in its place. */
   coachSeedMs: number | null
+  /** For a relay, what they'd go on each different leg, 0 for a stroke they won't swim; empty when they gave none. */
+  legMs: number[]
   scratched: boolean
 }
+
+/** An entry as it's sent to be saved. Without `legMs` a relay's times stay as they were. */
+export type IntrasquadEntryInput = { eventId: string; seedMs: number | null; legMs?: number[] }
 
 export type IntrasquadSwimmerItem = {
   id: string
@@ -120,15 +125,18 @@ export type IntrasquadState = {
 
 export type IntrasquadCommand =
   | ({ type: "settings" } & Partial<IntrasquadSettings & IntrasquadSignupSettings>)
-  | { type: "addEvents"; events: { event: string; gender: IntrasquadEventGender }[] }
+  /** Take events out of the meet and put others in. */
+  | { type: "setEvents"; add: IntrasquadEventPick[]; remove: IntrasquadEventPick[] }
+  /** Phones that haven't updated the app still send these two. */
+  | { type: "addEvents"; events: IntrasquadEventPick[] }
   | { type: "removeEvent"; eventId: string }
   /** Put the events in the order that rests everyone best, and close sign-ups. */
   | { type: "makeOrder" }
-  /** A break after an event, or none. */
+  /** A break after an event, or none; 0 turns down a suggested one. */
   | { type: "setBreak"; eventId: string; minutes: number | null }
-  /** Move events by hand. */
+  /** Move events by hand. Breaks stay in their spots. */
   | { type: "orderEvents"; eventIds: string[] }
-  | { type: "saveSwimmer"; athleteId: string; entries: { eventId: string; seedMs: number | null }[] }
+  | { type: "saveSwimmer"; athleteId: string; entries: IntrasquadEntryInput[] }
   | { type: "removeSwimmer"; athleteId: string }
   | { type: "scratch"; athleteId: string; eventId?: string; scratched: boolean }
   | { type: "balance" }
@@ -157,15 +165,27 @@ export type IntrasquadSignup = {
   eligible: boolean
   events: IntrasquadEventItem[]
   /** `locked`: a coach set the time. */
-  entries: { eventId: string; seedMs: number | null; locked: boolean }[]
-  /** Best time by event id. */
+  entries: { eventId: string; seedMs: number | null; legMs: number[]; locked: boolean }[]
+  /** Best time by event name, the swims of a relay's legs too. */
   bests: Record<string, number>
+  /** The same from the season before the meet's. */
+  lastSeason: Record<string, number>
 }
 
 /** "Women 50 Free", "Mixed 200 Medley Relay". */
 export function intrasquadEventName(event: { event: string; gender: IntrasquadEventGender }): string {
   return `${event.gender === "F" ? "Women" : event.gender === "M" ? "Men" : "Mixed"} ${event.event}`
 }
+
+/**
+ * An event as a swimmer picks it. A mixed relay is a different event from the women's or men's, so relays
+ * say which; an individual event is the same swim either way.
+ */
+export function intrasquadEntryName(event: { event: string; gender: IntrasquadEventGender; isRelay: boolean }): string {
+  return event.isRelay ? intrasquadEventName(event) : event.event
+}
+
+export const isIntrasquadRelay = (event: string) => / Relay$/i.test(event)
 
 const STROKES = ["Free", "Back", "Breast", "Fly", "IM", "Free Relay", "Medley Relay"]
 const GENDERS: IntrasquadEventGender[] = ["F", "M", "X"]

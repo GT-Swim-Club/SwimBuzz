@@ -205,7 +205,7 @@ function LaneTimer({
                     subtitle={`${intrasquadEventName(event)} · Heat ${swim.heat}`}
                     subtitleLines={1}
                     chevron={false}
-                    onPress={canTime(swim, posted.has(swim.eventId)) ? () => setPicked(key) : undefined}
+                    onPress={canTime(swim) ? () => setPicked(key) : undefined}
                     left={<EventBadge number={event.number} />}
                     right={
                       <View style={styles.rowEnd}>

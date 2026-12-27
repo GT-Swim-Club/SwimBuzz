@@ -187,6 +187,15 @@ export const ICONS = {
   chevronDown: [
     { tag: "path", d: "m6 9 6 6 6-6" },
   ],
+  /** The handle a row is dragged by. */
+  grip: [
+    { tag: "circle", cx: 9, cy: 5, r: 1 },
+    { tag: "circle", cx: 9, cy: 12, r: 1 },
+    { tag: "circle", cx: 9, cy: 19, r: 1 },
+    { tag: "circle", cx: 15, cy: 5, r: 1 },
+    { tag: "circle", cx: 15, cy: 12, r: 1 },
+    { tag: "circle", cx: 15, cy: 19, r: 1 },
+  ],
   arrowRight: [
     { tag: "path", d: "M5 12h14" },
     { tag: "path", d: "m12 5 7 7-7 7" },

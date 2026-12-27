@@ -12,18 +12,26 @@ import type { Course, Prisma } from "@prisma/client"
 import { defaultBuildSettings } from "@/lib/meet/relay-builder"
 import { RELAY_SPLIT_TAG_PREFIX } from "@/lib/meet/relay-results"
 import { withRelaySplitSwims } from "../../../soft-delete-policy"
-import { type LegTimes, numberEvents, relayLegEvents } from "@swimbuzz/shared/intrasquad"
+import { entrySwims, type LegTimes, numberEvents, relayLegEvents } from "@swimbuzz/shared/intrasquad"
 
-/** Best flat-start time per athlete and event in one course (relay splits are never read here). */
+/** Best flat-start time per athlete and event in one course (relay splits are never read here), ever or in one season. */
 export async function loadBests(
   athlete: Prisma.AthleteWhereInput,
   events: string[],
-  course: Course
+  course: Course,
+  season?: string
 ): Promise<Record<string, Record<string, number>>> {
   if (events.length === 0) return {}
+  // Sep–Aug, as `seasonFromDate` has it.
+  const start = season ? parseInt(season, 10) : null
   const rows = await prisma.swim.groupBy({
     by: ["athleteId", "event"],
-    where: { athlete, event: { in: events }, course },
+    where: {
+      athlete,
+      event: { in: events },
+      course,
+      ...(start ? { date: { gte: new Date(`${start}-09-01`), lt: new Date(`${start + 1}-09-01`) } } : {}),
+    },
     _min: { timeMs: true },
   })
   const bests: Record<string, Record<string, number>> = {}
@@ -94,7 +102,7 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
   const run = meet?.intrasquad
   if (!meet || !run) return null
 
-  const individual = [...new Set(events.filter((e) => !e.isRelay).map((e) => e.event))]
+  const swims = [...new Set(events.flatMap(entrySwims))]
   const known =
     before === "swims" ? { roster: [], bests: {}, legTimes: {} } : before && sameTimes(before, events, swimmers) ? before : null
   const [roster, bests, legTimes] = known
@@ -106,7 +114,7 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
           select: { id: true, firstName: true, lastName: true, preferredName: true, gender: true },
         }),
         // The whole roster's, so a swimmer being added has theirs to pick from.
-        loadBests({ OR: [{ seasons: { has: meet.season } }, { id: { in: swimmers.map((s) => s.athleteId) } }] }, individual, meet.course),
+        loadBests({ OR: [{ seasons: { has: meet.season } }, { id: { in: swimmers.map((s) => s.athleteId) } }] }, swims, meet.course),
         loadLegTimes(swimmers.map((s) => s.athleteId), events.filter((e) => e.isRelay).map((e) => e.event), meet.course),
       ])
   const athleteById = new Map(athletes.map((a) => [a.id, a]))
@@ -136,7 +144,6 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
     },
     settings: {
       lanes: run.lanes,
-      watches: run.watches,
       splits: run.splits,
       phoneTiming: run.phoneTiming,
       teamOne: run.teamOne,
@@ -170,7 +177,7 @@ export async function loadIntrasquadState(meetId: string, before?: IntrasquadSta
         team: s.team === 1 || s.team === 2 ? (s.team as 1 | 2) : null,
         teamLocked: s.teamLocked,
         scratched: s.scratched,
-        entries: (entriesBySwimmer.get(s.id) ?? []).filter((e) => shownIds.has(e.eventId)).map(({ eventId, seedMs, coachSeedMs, scratched }) => ({ eventId, seedMs, coachSeedMs, scratched })),
+        entries: (entriesBySwimmer.get(s.id) ?? []).filter((e) => shownIds.has(e.eventId)).map(({ eventId, seedMs, coachSeedMs, legMs, scratched }) => ({ eventId, seedMs, coachSeedMs, legMs, scratched })),
       }))
       .sort((a, b) => (order.get(a.athleteId) ?? Infinity) - (order.get(b.athleteId) ?? Infinity) || a.name.localeCompare(b.name)),
     relays: relays.map(({ id, eventId, team, letter, legs, customMs, seedMs }) => ({ id, eventId, team: team as 1 | 2, letter, legs, customMs, seedMs })),

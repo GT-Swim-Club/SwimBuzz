@@ -11,6 +11,7 @@ import {
   eventLanes,
   heatCount,
   type LaneRow,
+  MAX_WATCHES,
   officialTime,
   postedTotals,
   splitDistances,
@@ -19,6 +20,8 @@ import {
 } from "@swimbuzz/shared/intrasquad"
 
 const isIn = (row: LaneRow) => row.timeMs != null || row.status != null
+/** Watches too far apart, maybe a typo. */
+const needsLook = (row: LaneRow) => !row.status && !row.staffSet && watchesDisagree(row.watchMs)
 
 export default function ResultsTab(props: RunProps) {
   const { state, run, pending, goTo } = props
@@ -41,12 +44,12 @@ export default function ResultsTab(props: RunProps) {
     return (
       <Empty
         action={
-          <button type="button" onClick={() => goTo("heats")} className={primaryButtonClass}>
-            Go to Heats
+          <button type="button" onClick={() => goTo("program")} className={primaryButtonClass}>
+            Go to Program
           </button>
         }
       >
-        Finalize the heat sheet first.
+        Finalize the program first.
       </Empty>
     )
   }
@@ -86,13 +89,14 @@ export default function ResultsTab(props: RunProps) {
         <ol>
           {events.map((e, index) => {
             const entered = e.rows.filter(isIn).length
+            const look = e.rows.some(needsLook)
             return (
               <li key={e.event.id} className="border-t border-border">
                 <button
                   type="button"
                   aria-current={index === at.index ? "step" : undefined}
                   disabled={pending}
-                  onClick={() => index !== at.index && go({ index, heat: e.rows.find((r) => !isIn(r))?.heat ?? 1 })}
+                  onClick={() => index !== at.index && go({ index, heat: (e.rows.find((r) => !isIn(r)) ?? e.rows.find(needsLook))?.heat ?? 1 })}
                   className={`flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm transition-colors ${
                     index === at.index ? "bg-primary-bg text-accent" : "text-foreground hover:bg-background-hover"
                   }`}
@@ -100,14 +104,9 @@ export default function ResultsTab(props: RunProps) {
                   <EventBadge number={e.event.number} />
                   <span className="min-w-0 flex-1 truncate font-medium">{intrasquadEventName(e.event)}</span>
                   {e.event.posted ? (
-                    <AppIcon name="check" aria-label="Posted" className="h-4 w-4 shrink-0 text-success-text" />
+                    <AppIcon name="check" aria-label="Posted" className={`h-4 w-4 shrink-0 ${look ? "text-warning-text" : "text-success-text"}`} />
                   ) : entered > 0 ? (
-                    // Watches too far apart: it won't post itself until someone looks.
-                    <span
-                      className={`shrink-0 text-xs tabular-nums ${
-                        e.rows.some((r) => !r.status && !r.staffSet && watchesDisagree(r.watchMs)) ? "text-warning-text" : "text-foreground-secondary"
-                      }`}
-                    >
+                    <span className={`shrink-0 text-xs tabular-nums ${look ? "text-warning-text" : "text-foreground-secondary"}`}>
                       {entered}/{e.rows.length}
                     </span>
                   ) : null}
@@ -184,10 +183,10 @@ export default function ResultsTab(props: RunProps) {
 
 type LaneDraft = { watches: string[]; splits: string[]; status: "" | "NS" | "DQ" }
 
-function laneDraft(row: LaneRow, watches: number, marks: number): LaneDraft {
+function laneDraft(row: LaneRow, marks: number): LaneDraft {
   const text = (ms: number | undefined) => (ms != null ? formatTime(ms) : "")
   return {
-    watches: Array.from({ length: Math.max(watches, row.watchMs.length) }, (_, i) => text(row.watchMs[i])),
+    watches: Array.from({ length: MAX_WATCHES }, (_, i) => text(row.watchMs[i])),
     splits: Array.from({ length: marks }, (_, i) => text(row.splitMs[i])),
     status: row.status ?? "",
   }
@@ -217,7 +216,7 @@ function HeatForm({
   const marks = state.settings.splits ? splitDistances(event.event, event.isRelay) : []
   // Only the lanes changed here: the others fill in as their timers type.
   const [changed, setChanged] = useState<Record<number, LaneDraft>>({})
-  const drafts = rows.map((row) => changed[row.lane] ?? laneDraft(row, state.settings.watches, marks.length))
+  const drafts = rows.map((row) => changed[row.lane] ?? laneDraft(row, marks.length))
   const [error, setError] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
@@ -316,7 +315,7 @@ function HeatForm({
             </span>
             <span className="flex flex-wrap items-center gap-2">
               {marks.map((mark, m) => input("splits", m, `split at ${mark}`, String(mark)))}
-              {draft.watches.map((_, w) => input("watches", w, `watch ${w + 1}`, draft.watches.length > 1 ? `Watch ${w + 1}` : "Time"))}
+              {draft.watches.map((_, w) => input("watches", w, `watch ${w + 1}`, `Watch ${w + 1}`))}
             </span>
             <span
               className={`w-14 text-right text-sm font-semibold sm:w-16 tabular-nums ${watchesDisagree(watchMs) ? "text-warning-text" : "text-foreground"}`}

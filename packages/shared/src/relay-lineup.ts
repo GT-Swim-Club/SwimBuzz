@@ -20,6 +20,8 @@ export type Leg = {
   relaySplit?: boolean
   /** The time is from an unofficial meet (intrasquad): shown "*22.31". */
   unofficial?: boolean
+  /** What the swimmer said they'd go when they signed up for an intrasquad. */
+  signup?: boolean
 }
 
 export type RelayTeam = {
@@ -37,6 +39,7 @@ type StrokeTime = {
   custom?: boolean
   relaySplit?: boolean
   unofficial?: boolean
+  signup?: boolean
 }
 
 export type StrokeTimes = Record<
@@ -451,6 +454,7 @@ export function legFor(result: RelayResult, person: LegAthlete, index: number): 
     custom: time?.custom ?? false,
     relaySplit: time?.relaySplit ?? false,
     unofficial: time?.unofficial ?? false,
+    signup: time?.signup ?? false,
     ...(isMedleyRelay(result.relay) ? { leg: stroke } : {}),
   }
 }
@@ -502,6 +506,7 @@ export function setLegTime(result: RelayResult, letter: string, index: number, t
     custom: true,
     relaySplit: false,
     unofficial: false,
+    signup: false,
   }
   const prior = result.strokeTimes?.[leg.athleteId]
   return {

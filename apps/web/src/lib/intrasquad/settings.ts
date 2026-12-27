@@ -11,9 +11,6 @@ import {
 } from "@swimbuzz/shared"
 import { IntrasquadError } from "@swimbuzz/shared/intrasquad"
 
-const whole = (value: unknown, min: number, max: number) =>
-  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null
-
 /** The settings in a request, checked; keys it leaves out are left out here too. */
 export function parseSettings(raw: Record<string, unknown>): Partial<IntrasquadSettings> {
   const out: Partial<IntrasquadSettings> = {}
@@ -23,11 +20,6 @@ export function parseSettings(raw: Record<string, unknown>): Partial<IntrasquadS
       throw new IntrasquadError("Choose at least two lanes")
     }
     out.lanes = lanes
-  }
-  if ("watches" in raw) {
-    const watches = whole(raw.watches, 1, 3)
-    if (watches == null) throw new IntrasquadError("Watches must be 1 to 3")
-    out.watches = watches
   }
   if ("splits" in raw) out.splits = raw.splits === true
   if ("phoneTiming" in raw) out.phoneTiming = raw.phoneTiming === true
@@ -90,7 +82,7 @@ export async function applyMeetIntrasquad(meetId: string, body: Record<string, u
   const next = { ...DEFAULT_INTRASQUAD_SETTINGS, ...(existing ?? {}), ...input }
   assertTeamNames(next.teamOne, next.teamTwo)
   if (existing?.heatSheetFinalAt && !sameLanes(next.lanes, existing.lanes)) {
-    throw new IntrasquadError("The heat sheet is final, so lanes can't change")
+    throw new IntrasquadError("The meet program is final, so lanes can't change")
   }
   await prisma.$transaction([
     prisma.intrasquad.upsert({

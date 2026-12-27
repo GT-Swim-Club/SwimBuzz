@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import { Alert } from "react-native"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from "react"
+import { Alert, type ScrollView } from "react-native"
 import { useLocalSearchParams } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { IntrasquadState } from "@swimbuzz/shared"
@@ -10,10 +10,11 @@ import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "..
 import { FilePreviewModal } from "../../../../src/components/FilePreviewModal"
 import { EntriesTab } from "../../../../src/components/intrasquad/EntriesTab"
 import { EventsTab } from "../../../../src/components/intrasquad/EventsTab"
-import { HeatsTab } from "../../../../src/components/intrasquad/HeatsTab"
+import { ProgramTab } from "../../../../src/components/intrasquad/ProgramTab"
 import { RelaysTab } from "../../../../src/components/intrasquad/RelaysTab"
 import { confirmLeave, ResultsTab } from "../../../../src/components/intrasquad/ResultsTab"
 import { TeamsTab } from "../../../../src/components/intrasquad/TeamsTab"
+import type { PageScroll } from "../../../../src/components/intrasquad/use-drag-order"
 import { PageSkeleton } from "../../../../src/components/ListSkeletons"
 import { PageTitle } from "../../../../src/components/PageHeader"
 import { TextToggle } from "../../../../src/components/TextToggle"
@@ -26,8 +27,22 @@ import { usePoll } from "../../../../src/lib/use-poll"
 /** Staff: everything to run an intrasquad, from its events to its results. */
 export default function RunMeetScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const collapse = useCollapsingHeader({ largeTitle: true })
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const scrolledTo = useRef<number | null>(null)
+  /** An event is being dragged, so the page holds still. */
+  const [dragging, setDragging] = useState(false)
+  const collapse = useCollapsingHeader({
+    largeTitle: true,
+    onScroll: (event) => {
+      scrolledTo.current = event.nativeEvent.contentOffset.y
+    },
+  })
   const tabBarPad = useTabBarScrollPadding()
+  const { progressViewOffset: top, restOffset } = collapse
+  const page = useMemo<PageScroll>(
+    () => ({ ref: scrollRef, offset: () => scrolledTo.current ?? restOffset, setDragging, top, bottom: tabBarPad }),
+    [restOffset, tabBarPad, top]
+  )
   const { data, isPending, error } = useQuery({
     queryKey: ["intrasquad", id] as const,
     queryFn: () => api.getIntrasquad(id as string),
@@ -51,6 +66,8 @@ export default function RunMeetScreen() {
     <Screen style={{ paddingTop: 0 }}>
       <AnimatedScrollView
         {...collapse.scrollProps}
+        ref={scrollRef}
+        scrollEnabled={!dragging}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -58,14 +75,14 @@ export default function RunMeetScreen() {
       >
         <PageTitle>Run Meet</PageTitle>
         {error ? <ErrorBlock message={error.message} /> : null}
-        {data ? <RunMeet initial={data} /> : null}
+        {data ? <RunMeet initial={data} page={page} /> : null}
       </AnimatedScrollView>
       {header}
     </Screen>
   )
 }
 
-function RunMeet({ initial }: { initial: IntrasquadState }) {
+function RunMeet({ initial, page }: { initial: IntrasquadState; page: PageScroll }) {
   const queryClient = useQueryClient()
   const { meetId } = initial
   const [session] = useState(() => openRunSession(initial))
@@ -104,7 +121,7 @@ function RunMeet({ initial }: { initial: IntrasquadState }) {
       {tab === "entries" ? <EntriesTab {...props} /> : null}
       {tab === "teams" ? <TeamsTab {...props} /> : null}
       {tab === "relays" ? <RelaysTab {...props} /> : null}
-      {tab === "heats" ? <HeatsTab {...props} openSheet={sheet.open} openingSheet={sheet.opening} /> : null}
+      {tab === "program" ? <ProgramTab {...props} openSheet={sheet.open} openingSheet={sheet.opening} page={page} /> : null}
       {tab === "results" ? <ResultsTab {...props} dirty={dirty} setDirty={setDirty} /> : null}
       <FilePreviewModal {...sheet.preview} />
     </>

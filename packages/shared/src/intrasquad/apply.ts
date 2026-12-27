@@ -1,5 +1,7 @@
-import type { IntrasquadCommand, IntrasquadLaneItem, IntrasquadState } from "../index"
+import { isIntrasquadRelay, type IntrasquadCommand, type IntrasquadEventPick, type IntrasquadLaneItem, type IntrasquadState } from "../intrasquad"
 import { IntrasquadError } from "./error"
+import { planEvents } from "./events"
+import { reorderEvents } from "./program"
 import { relaySetsWith } from "./relay-sets"
 import { eventLanes, numberEvents } from "./view"
 
@@ -64,17 +66,36 @@ export function applyCommand(state: IntrasquadState, command: IntrasquadCommand)
     case "setBreak":
       return { ...state, events: state.events.map((e) => (e.id === command.eventId ? { ...e, breakMinutes: command.minutes } : e)) }
     case "orderEvents": {
-      const byId = new Map(state.events.map((e) => [e.id, e]))
-      const events = command.eventIds.flatMap((id) => byId.get(id) ?? [])
+      const events = reorderEvents(state.events, command.eventIds)
       return final || events.length !== state.events.length ? null : numberEvents({ ...state, events })
     }
-    case "removeEvent": {
+    case "setEvents": {
       if (final) return null
-      const others = <T extends { eventId: string }>(rows: T[]) => rows.filter((r) => r.eventId !== command.eventId)
+      let plan: ReturnType<typeof planEvents>
+      try {
+        plan = planEvents(state, command)
+      } catch {
+        return null
+      }
+      const { removed, order, movesTo } = plan
+      // Until it's saved, an event goes by its name.
+      const newId = (pick: IntrasquadEventPick) => `${pick.gender} ${pick.event}`
+      const gone = new Map(removed.map((e) => [e.id, e]))
+      const others = <T extends { eventId: string }>(rows: T[]) => rows.filter((r) => !gone.has(r.eventId))
       return numberEvents({
         ...state,
-        events: state.events.filter((e) => e.id !== command.eventId),
-        swimmers: state.swimmers.map((s) => ({ ...s, entries: others(s.entries) })),
+        events: order.map((e) =>
+          "id" in e ? e : { ...e, id: newId(e), number: 0, isRelay: isIntrasquadRelay(e.event), posted: false }
+        ),
+        swimmers: state.swimmers.map((s) => ({
+          ...s,
+          entries: s.entries.flatMap((entry) => {
+            const from = gone.get(entry.eventId)
+            if (!from) return [entry]
+            const to = movesTo(from, s.gender)
+            return to ? [{ ...entry, eventId: newId(to) }] : []
+          }),
+        })),
         relays: others(state.relays),
         lanes: others(state.lanes),
       })

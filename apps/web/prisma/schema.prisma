@@ -784,7 +784,7 @@ model Intrasquad {
   meet             Meet                @relation(fields: [meetId], references: [id], onDelete: Cascade)
   /// Lane numbers in use, e.g. 4–7 of an 8-lane pool.
   lanes            Int[]               @default([1, 2, 3, 4, 5, 6, 7, 8])
-  /// Watches per lane, 1–3.
+  /// No longer used: a lane takes up to three watches and averages them.
   watches          Int                 @default(2)
   splits           Boolean             @default(false)
   /// Timers type times on their phones, and events post themselves; otherwise printed timer sheets.
@@ -817,7 +817,7 @@ model IntrasquadEvent {
   event        String
   gender       RecordGender
   isRelay      Boolean           @default(false)
-  /// Minutes of break after this event.
+  /// Minutes of break after this event; 0 when a suggested one was turned down.
   breakMinutes Int?
   /// Results are visible on the meet page.
   postedAt     DateTime?
@@ -849,7 +849,7 @@ model IntrasquadSwimmer {
   @@index([athleteId])
 }
 
-/// One event a swimmer signed up for. A relay's has no time: it only says they want to swim it.
+/// One event a swimmer signed up for. A relay's has a time per leg in place of its own.
 model IntrasquadEntry {
   id          String            @id @default(cuid())
   swimmerId   String
@@ -860,6 +860,8 @@ model IntrasquadEntry {
   seedMs      Int?
   /// A coach's time in its place; the swimmer can't change the entry's time while it's set.
   coachSeedMs Int?
+  /// A relay's: what they'd go on each different leg (Back, Breast, Fly, Free, or just Free), 0 for a stroke they won't swim.
+  legMs       Int[]             @default([])
   scratched   Boolean           @default(false)
 
   @@unique([swimmerId, eventId])

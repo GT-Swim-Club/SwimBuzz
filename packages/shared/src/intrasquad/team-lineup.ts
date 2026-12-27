@@ -9,6 +9,7 @@ import {
   type LineupTeam,
   type RelayResult,
 } from "../relay-lineup"
+import { relayLegTimes } from "./entry-times"
 import { relayLegEvents } from "./relay-projection"
 import { relayPool } from "./relays"
 
@@ -62,6 +63,7 @@ export function timedLineup(
 /** Leg times that came with the meet, so saved relays show at once while the dated ones load. */
 export function roughRelayTimes(state: IntrasquadState, event: IntrasquadEventItem): RelayResult {
   const legEvents = relayLegEvents(event.event)
+  const legTimes = relayLegTimes(state, event)
   return {
     relay: event.event,
     course: state.course,
@@ -74,7 +76,7 @@ export function roughRelayTimes(state: IntrasquadState, event: IntrasquadEventIt
           gender: s.gender,
           times: Object.fromEntries(
             legEvents.flatMap((name) => {
-              const timeMs = state.legTimes[s.athleteId]?.[name]
+              const timeMs = legTimes[s.athleteId]?.[name]
               return timeMs != null ? [[name.split(" ")[1].toLowerCase(), { timeMs, event: name }]] : []
             })
           ),

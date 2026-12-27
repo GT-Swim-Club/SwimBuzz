@@ -3,20 +3,21 @@
 import { useMemo, useState } from "react"
 import { DatePicker, TimePicker } from "@/components/ui/CustomDateTimePicker"
 import HoverDetail from "@/components/ui/HoverDetail"
-import { DialogActions, Field, fieldInputClass, FieldRow, FormError, TimeInput } from "@/components/ui/FormFields"
+import { DialogActions, Field, fieldInputClass, FieldRow, FormError } from "@/components/ui/FormFields"
 import Modal from "@/components/ui/Modal"
 import AthletePairingSelect, { rosterOptionsFromLastFirst } from "@/components/meet/AthletePairingSelect"
 import { toDateInput, toTimeInput } from "@/lib/date-input"
-import { parseTypedTime } from "@swimbuzz/shared"
 import { formatTime } from "@/lib/utils"
 import {
   formatZonedInstant,
+  intrasquadEntryName,
   zonedTimeToUtc,
   type IntrasquadEventItem,
   type IntrasquadSwimmerItem,
 } from "@swimbuzz/shared"
-import { cardClass, Checkbox, ConfirmModal, Empty, EventBadge, pbButtonClass, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
-import { entrySeed, seedCheck } from "@swimbuzz/shared/intrasquad"
+import { cardClass, Checkbox, ConfirmModal, Empty, EventBadge, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
+import { entrySeed, readTyped, relayTimesLabel, seedCheck, toggleTyped, typedTimes, type TypedTimes } from "@swimbuzz/shared/intrasquad"
+import { EventTime, RelayTimes } from "./EntryTimes"
 
 const CHECK_LABELS = { fast: "Faster than best", slow: "Slower than best", none: "No time on record" } as const
 
@@ -118,7 +119,10 @@ export default function EntriesTab(props: RunProps) {
                           key={entry.eventId}
                           className={`relative whitespace-nowrap ${entry.scratched ? "text-foreground-tertiary line-through" : "text-foreground-secondary"}`}
                         >
-                          {event.event}
+                          {intrasquadEntryName(event)}
+                          {event.isRelay && entry.legMs.length > 0 ? (
+                            <span className="ml-1.5 tabular-nums text-foreground">{relayTimesLabel(event, entry.legMs)}</span>
+                          ) : null}
                           {seedMs != null ? (
                             <span className={`ml-1.5 tabular-nums ${check && !entry.scratched ? "text-warning-text" : "text-foreground"}`}>
                               {formatTime(seedMs)}
@@ -210,13 +214,8 @@ function SwimmerModal({ state, run, pending, error: failure, athleteId, onClose 
   const events = state.events
     .filter((e) => e.gender === "X" || e.gender === gender)
     .sort((a, b) => Number(entered.has(b.id)) - Number(entered.has(a.id)))
-  const [picked, setPicked] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      (swimmer?.entries ?? []).map((e) => {
-        const seed = entrySeed(swimmer!, e.eventId)
-        return [e.eventId, seed != null ? formatTime(seed) : ""]
-      })
-    )
+  const [picked, setPicked] = useState<TypedTimes>(() =>
+    typedTimes(events, (swimmer?.entries ?? []).map((e) => ({ ...e, seedMs: entrySeed(swimmer!, e.eventId) })))
   )
   const [error, setError] = useState<string | null>(null)
   // Whether the page's latest error came from this dialog.
@@ -224,14 +223,9 @@ function SwimmerModal({ state, run, pending, error: failure, athleteId, onClose 
   const bests = state.bests[athleteId] ?? {}
 
   async function save() {
-    const entries: { eventId: string; seedMs: number | null }[] = []
-    for (const event of events) {
-      if (!(event.id in picked)) continue
-      const seedMs = event.isRelay ? null : parseTypedTime(picked[event.id])
-      if (!event.isRelay && seedMs == null) return setError(`Enter a time for ${event.event}`)
-      entries.push({ eventId: event.id, seedMs })
-    }
-    await act({ type: "saveSwimmer", athleteId, entries })
+    const read = readTyped(events, picked, false)
+    if ("error" in read) return setError(read.error)
+    await act({ type: "saveSwimmer", athleteId, entries: read.entries })
   }
 
   async function act(command: Parameters<RunProps["run"]>[0]) {
@@ -275,53 +269,35 @@ function SwimmerModal({ state, run, pending, error: failure, athleteId, onClose 
         {events.map((event) => {
           const on = event.id in picked
           const entry = swimmer?.entries.find((e) => e.eventId === event.id)
-          const best = bests[event.event]
+          const setTimes = (values: string[]) => setPicked((prev) => ({ ...prev, [event.id]: values }))
           return (
-            <li key={event.id} className="flex min-h-12 items-center gap-3 border-t border-border first:border-t-0">
-              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
-                <Checkbox
-                  checked={on}
-                  disabled={state.heatSheetFinal && Boolean(entry)}
-                  onChange={() =>
-                    setPicked((prev) => {
-                      const { [event.id]: had, ...rest } = prev
-                      return had !== undefined ? rest : { ...prev, [event.id]: "" }
-                    })
-                  }
-                />
-                <EventBadge number={event.number} />
-                <span className={`truncate ${entry?.scratched ? "line-through" : ""}`}>{event.event}</span>
-              </label>
-              {on && entry && (state.heatSheetFinal || entry.scratched) ? (
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => run({ type: "scratch", athleteId, eventId: event.id, scratched: !entry.scratched })}
-                  className="text-sm font-medium text-foreground-secondary hover:text-primary"
-                >
-                  {entry.scratched ? "Restore" : "Scratch"}
-                </button>
-              ) : null}
-              {on && !event.isRelay ? (
-                <>
-                  {best && picked[event.id] !== formatTime(best) ? (
-                    <button
-                      type="button"
-                      onClick={() => setPicked((prev) => ({ ...prev, [event.id]: formatTime(best) }))}
-                      className={pbButtonClass}
-                    >
-                      Use PB {formatTime(best)}
-                    </button>
-                  ) : null}
-                  <span className="w-24">
-                    <TimeInput
-                      ariaLabel={`${event.event} time`}
-                      placeholder=""
-                      value={picked[event.id]}
-                      onChange={(value) => setPicked((prev) => ({ ...prev, [event.id]: value }))}
-                    />
-                  </span>
-                </>
+            <li key={event.id} className="border-t border-border first:border-t-0">
+              <div className="flex min-h-12 flex-wrap items-center gap-x-3">
+                <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-foreground">
+                  <Checkbox
+                    checked={on}
+                    disabled={state.heatSheetFinal && Boolean(entry)}
+                    onChange={() => setPicked((prev) => toggleTyped(events, prev, event))}
+                  />
+                  <EventBadge number={event.number} />
+                  <span className={`truncate ${entry?.scratched ? "line-through" : ""}`}>{intrasquadEntryName(event)}</span>
+                </label>
+                {on && entry && (state.heatSheetFinal || entry.scratched) ? (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => run({ type: "scratch", athleteId, eventId: event.id, scratched: !entry.scratched })}
+                    className="text-sm font-medium text-foreground-secondary hover:text-primary"
+                  >
+                    {entry.scratched ? "Restore" : "Scratch"}
+                  </button>
+                ) : null}
+                {on && !event.isRelay ? (
+                  <EventTime event={event} values={picked[event.id]} known={{ bests }} onChange={setTimes} />
+                ) : null}
+              </div>
+              {on && event.isRelay ? (
+                <RelayTimes event={event} values={picked[event.id]} known={{ bests }} onChange={setTimes} />
               ) : null}
             </li>
           )

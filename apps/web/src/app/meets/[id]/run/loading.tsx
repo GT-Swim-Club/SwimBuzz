@@ -13,7 +13,7 @@ export default function Loading() {
           </div>
         </div>
       </header>
-      <Skeleton className="h-10 w-full max-w-xl rounded-lg" />
+      <Skeleton className="h-10 w-full rounded-lg" />
       <div className="overflow-hidden rounded-xl border border-border bg-background">
         {Array.from({ length: 10 }, (_, i) => (
           <div key={i} className={`flex items-center gap-3 px-4 py-3 ${i > 0 ? "border-t border-border" : ""}`}>

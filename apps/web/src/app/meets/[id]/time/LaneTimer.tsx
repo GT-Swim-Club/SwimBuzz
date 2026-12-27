@@ -173,7 +173,7 @@ export default function LaneTimer({ meetId, userId, initial }: { meetId: string;
                     <button
                       type="button"
                       aria-current={on ? "step" : undefined}
-                      disabled={!canTime(swim, posted.has(swim.eventId))}
+                      disabled={!canTime(swim)}
                       onClick={() => {
                         setPicked(key)
                         setPadOpen(true)

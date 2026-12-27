@@ -13,6 +13,7 @@ export function SourceDate({ leg }: { leg: Leg }) {
   if (leg.custom) {
     return <span className="mt-0.5 text-[11px] text-foreground-secondary">Custom time</span>
   }
+  if (leg.signup) return <span className="mt-0.5 text-[11px] text-foreground-secondary">Sign-up time</span>
   if (!leg.sourceDate && !leg.relaySplit) return null
   return (
     <span

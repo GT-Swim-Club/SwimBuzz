@@ -1,12 +1,10 @@
 /** Watches on one lane further apart than this are worth a second look. */
 export const WATCH_SPREAD_MS = 300
 
-/** A lane's official time: the middle of three watches, the average of two (cut to hundredths). */
+/** A lane's official time: the average of its watches, however many there are (cut to hundredths). */
 export function officialTime(watchMs: readonly number[]): number | null {
-  const sorted = [...watchMs].sort((a, b) => a - b)
-  if (sorted.length === 0) return null
-  if (sorted.length === 2) return Math.floor((sorted[0] + sorted[1]) / 20) * 10
-  return sorted[Math.floor(sorted.length / 2)]
+  if (watchMs.length === 0) return null
+  return Math.floor(watchMs.reduce((sum, ms) => sum + ms, 0) / watchMs.length / 10) * 10
 }
 
 export function watchesDisagree(watchMs: readonly number[]): boolean {

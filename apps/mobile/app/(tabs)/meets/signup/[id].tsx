@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react"
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
+import { Alert, StyleSheet, Text, View } from "react-native"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { formatTime, formatZonedInstant, parseTypedTime, type IntrasquadSignup } from "@swimbuzz/shared"
-import { Button, ErrorBlock, Screen, TextField, usePalette, useToast } from "@swimbuzz/ui"
+import { formatZonedInstant, intrasquadEntryName, type IntrasquadEntryInput, type IntrasquadSignup } from "@swimbuzz/shared"
+import { readTyped, relayTimesLabel, toggleTyped, typedTimes, type TypedTimes } from "@swimbuzz/shared/intrasquad"
+import { Button, ErrorBlock, Screen, usePalette, useToast } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../../../../src/lib/api"
 import { AnimatedScrollView, CollapsingTabHeader, useCollapsingHeader } from "../../../../src/components/CollapsingTabHeader"
 import { Icon } from "../../../../src/components/Icon"
+import { EntryTime, RelayTimes } from "../../../../src/components/intrasquad/EntryTimes"
 import { PageSkeleton } from "../../../../src/components/ListSkeletons"
 import { PageTitle } from "../../../../src/components/PageHeader"
 import { EmptyPanel, GroupLabel, Panel, PanelRow } from "../../../../src/components/Panel"
@@ -65,9 +67,7 @@ function SignupForm({ meetId, signup }: { meetId: string; signup: IntrasquadSign
   const router = useRouter()
   const queryClient = useQueryClient()
   const { showToast } = useToast()
-  const [picked, setPicked] = useState<Record<string, string>>(() =>
-    Object.fromEntries(signup.entries.map((e) => [e.eventId, e.seedMs != null ? formatTime(e.seedMs) : ""]))
-  )
+  const [picked, setPicked] = useState<TypedTimes>(() => typedTimes(signup.events, signup.entries))
   const [saving, setSaving] = useState(false)
   const locked = new Set(signup.entries.filter((e) => e.locked).map((e) => e.eventId))
   const closes = signup.closesAt ? formatZonedInstant(signup.closesAt, signup.timeZone) : null
@@ -76,7 +76,7 @@ function SignupForm({ meetId, signup }: { meetId: string; signup: IntrasquadSign
     { label: "Relays", events: signup.events.filter((e) => e.isRelay), max: signup.maxRelays },
   ].filter((group) => group.events.length > 0)
 
-  async function save(entries: { eventId: string; seedMs: number | null }[]) {
+  async function save(entries: IntrasquadEntryInput[]) {
     setSaving(true)
     try {
       await api.saveMeetSignup(meetId, entries)
@@ -90,22 +90,11 @@ function SignupForm({ meetId, signup }: { meetId: string; signup: IntrasquadSign
   }
 
   function submit() {
-    const entries: { eventId: string; seedMs: number | null }[] = []
-    for (const event of signup.events) {
-      if (!(event.id in picked)) continue
-      const seedMs = event.isRelay ? null : parseTypedTime(picked[event.id])
-      if (!event.isRelay && seedMs == null) return Alert.alert(`Enter a time for ${event.event}`)
-      entries.push({ eventId: event.id, seedMs })
-    }
+    const read = readTyped(signup.events, picked, true)
+    if ("error" in read) return Alert.alert(read.error)
+    const { entries } = read
     if (entries.length === 0) return Alert.alert("Choose at least one event")
     void save(entries)
-  }
-
-  function toggle(eventId: string) {
-    setPicked((prev) => {
-      const { [eventId]: had, ...rest } = prev
-      return had !== undefined ? rest : { ...prev, [eventId]: "" }
-    })
   }
 
   return (
@@ -123,50 +112,43 @@ function SignupForm({ meetId, signup }: { meetId: string; signup: IntrasquadSign
             <Panel>
               {events.map((event, index) => {
                 const on = event.id in picked
-                const best = signup.bests[event.id]
+                const entered = signup.entries.find((e) => e.eventId === event.id)
                 const canToggle = signup.open && (on || max == null || count < max)
                 const editable = signup.open && !locked.has(event.id)
+                const setTimes = (values: string[]) => setPicked((prev) => ({ ...prev, [event.id]: values }))
                 return (
-                  <PanelRow
-                    key={event.id}
-                    first={index === 0}
-                    title={event.event}
-                    onPress={canToggle ? () => toggle(event.id) : undefined}
-                    chevron={false}
-                    accessibilityLabel={`${event.event}, ${on ? "selected" : "not selected"}`}
-                    left={
-                      <View style={[styles.check, on && styles.checkOn]}>
-                        {on ? <Icon name="check" size={14} color={c.accent} /> : null}
-                      </View>
-                    }
-                    right={
-                      on && !event.isRelay ? (
-                        editable ? (
-                          <View style={styles.time}>
-                            {best && picked[event.id] !== formatTime(best) ? (
-                              <Pressable
-                                accessibilityRole="button"
-                                hitSlop={8}
-                                onPress={() => setPicked((prev) => ({ ...prev, [event.id]: formatTime(best) }))}
-                              >
-                                <Text style={styles.usePb}>Use PB</Text>
-                              </Pressable>
-                            ) : null}
-                            <View style={styles.inputWrap}><TextField
-                              accessibilityLabel={`${event.event} time`}
-                              placeholder="Time"
-                              keyboardType="numbers-and-punctuation"
-                              value={picked[event.id]}
-                              onChangeText={(value) => setPicked((prev) => ({ ...prev, [event.id]: value }))}
-                              style={styles.input}
-                            /></View>
-                          </View>
-                        ) : (
-                          <Text style={styles.fixed}>{picked[event.id]}</Text>
+                  <View key={event.id}>
+                    <PanelRow
+                      first={index === 0}
+                      title={intrasquadEntryName(event)}
+                      onPress={canToggle ? () => setPicked((prev) => toggleTyped(signup.events, prev, event)) : undefined}
+                      chevron={false}
+                      accessibilityLabel={`${intrasquadEntryName(event)}, ${on ? "selected" : "not selected"}`}
+                      left={
+                        <View style={[styles.check, on && styles.checkOn]}>
+                          {on ? <Icon name="check" size={14} color={c.accent} /> : null}
+                        </View>
+                      }
+                      right={
+                        !on ? null : !editable ? (
+                          <Text style={styles.fixed}>
+                            {event.isRelay ? relayTimesLabel(event, entered?.legMs ?? []) : picked[event.id]![0]}
+                          </Text>
+                        ) : event.isRelay ? null : (
+                          <EntryTime
+                            swim={event.event}
+                            label={`${event.event} time`}
+                            value={picked[event.id]![0]!}
+                            known={signup}
+                            onChange={(value) => setTimes([value])}
+                          />
                         )
-                      ) : null
-                    }
-                  />
+                      }
+                    />
+                    {on && editable && event.isRelay ? (
+                      <RelayTimes event={event} values={picked[event.id]!} known={signup} onChange={setTimes} />
+                    ) : null}
+                  </View>
                 )
               })}
             </Panel>
@@ -209,12 +191,7 @@ function makeStyles(c: ColorPalette) {
       width: 22,
     },
     checkOn: { backgroundColor: c.primaryBg, borderColor: c.primary },
-    time: { alignItems: "center", flexDirection: "row", gap: spacing.sm },
-    usePb: { color: c.accent, fontSize: 13, fontWeight: "600" },
-    input: { minWidth: 92, textAlign: "right" },
-    // TextField leaves room below for a form, which sets it too high in a row.
-    inputWrap: { marginBottom: -spacing.sm },
-    fixed: { color: c.textSecondary, fontSize: 15, fontVariant: ["tabular-nums"] },
+    fixed: { color: c.textSecondary, flexShrink: 1, fontSize: 15, fontVariant: ["tabular-nums"] },
     actions: { gap: spacing.sm },
   })
 }

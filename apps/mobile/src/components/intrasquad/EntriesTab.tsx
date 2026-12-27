@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
 import {
   formatTime,
   formatZonedInstant,
+  intrasquadEntryName,
   parseTypedTime,
   utcToZonedParts,
   zonedTimeToUtc,
@@ -10,13 +11,14 @@ import {
   type IntrasquadEventItem,
   type IntrasquadSwimmerItem,
 } from "@swimbuzz/shared"
-import { entrySeed, seedCheck } from "@swimbuzz/shared/intrasquad"
+import { entrySeed, readTyped, relayTimesLabel, seedCheck, toggleTyped, typedTimes, type TypedTimes } from "@swimbuzz/shared/intrasquad"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { BottomSheet, Button, SheetPresence, TextField, usePalette } from "@swimbuzz/ui"
+import { BottomSheet, Button, SheetPresence, usePalette } from "@swimbuzz/ui"
 import { DateSelector, TimeSelector } from "../DateTimeSelector"
 import { FormGroup, FormInputRow, FormRow } from "../FormRows"
 import { EmptyPanel, Panel, PanelRow } from "../Panel"
 import { SearchField } from "../SearchField"
+import { EntryTime, RelayTimes } from "./EntryTimes"
 import { ButtonRow, Check, Empty, TeamPillFor, type RunProps } from "./ui"
 
 const CHECK_LABELS = { fast: "Faster than best", slow: "Slower than best", none: "No time on record" } as const
@@ -104,7 +106,10 @@ export function EntriesTab(props: RunProps) {
                         const check = seedMs != null ? seedCheck(seedMs, state.bests[s.athleteId]?.[event.event]) : null
                         return (
                           <Text key={entry.eventId} style={[styles.entry, entry.scratched && styles.scratched]}>
-                            {event.event}
+                            {intrasquadEntryName(event)}
+                            {event.isRelay && entry.legMs.length > 0 ? (
+                              <Text style={{ color: entry.scratched ? c.textTertiary : c.text }}>{`  ${relayTimesLabel(event, entry.legMs)}`}</Text>
+                            ) : null}
                             {seedMs != null ? (
                               <Text style={{ color: entry.scratched ? c.textTertiary : check ? c.warningText : c.text }}>
                                 {`  ${formatTime(seedMs)}`}
@@ -180,13 +185,8 @@ function SwimmerSheet({ state, run, pending, athleteId, onClose }: RunProps & { 
   const events = state.events
     .filter((e) => e.gender === "X" || e.gender === gender)
     .sort((a, b) => Number(entered.has(b.id)) - Number(entered.has(a.id)))
-  const [picked, setPicked] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      (swimmer?.entries ?? []).map((e) => {
-        const seed = entrySeed(swimmer!, e.eventId)
-        return [e.eventId, seed != null ? formatTime(seed) : ""]
-      })
-    )
+  const [picked, setPicked] = useState<TypedTimes>(() =>
+    typedTimes(events, (swimmer?.entries ?? []).map((e) => ({ ...e, seedMs: entrySeed(swimmer!, e.eventId) })))
   )
   const bests = state.bests[athleteId] ?? {}
 
@@ -195,21 +195,9 @@ function SwimmerSheet({ state, run, pending, athleteId, onClose }: RunProps & { 
   }
 
   function save() {
-    const entries: { eventId: string; seedMs: number | null }[] = []
-    for (const event of events) {
-      if (!(event.id in picked)) continue
-      const seedMs = event.isRelay ? null : parseTypedTime(picked[event.id]!)
-      if (!event.isRelay && seedMs == null) return Alert.alert(`Enter a time for ${event.event}`)
-      entries.push({ eventId: event.id, seedMs })
-    }
-    void act({ type: "saveSwimmer", athleteId, entries })
-  }
-
-  function toggle(eventId: string) {
-    setPicked((prev) => {
-      const { [eventId]: had, ...rest } = prev
-      return had !== undefined ? rest : { ...prev, [eventId]: "" }
-    })
+    const read = readTyped(events, picked, false)
+    if ("error" in read) return Alert.alert(read.error)
+    void act({ type: "saveSwimmer", athleteId, entries: read.entries })
   }
 
   const row = (event: IntrasquadEventItem, index: number) => {
@@ -217,54 +205,47 @@ function SwimmerSheet({ state, run, pending, athleteId, onClose }: RunProps & { 
     const entry = swimmer?.entries.find((e) => e.eventId === event.id)
     const best = bests[event.event]
     const fixed = final && Boolean(entry)
-    const seedMs = on && !event.isRelay ? parseTypedTime(picked[event.id]!) : null
+    const seedMs = on && !event.isRelay ? parseTypedTime(picked[event.id]![0]!) : null
+    const setTimes = (values: string[]) => setPicked((prev) => ({ ...prev, [event.id]: values }))
     const check = seedMs != null ? seedCheck(seedMs, best) : null
     return (
-      <PanelRow
-        key={event.id}
-        first={index === 0}
-        title={event.event}
-        subtitle={check ? (best ? `${CHECK_LABELS[check]} (${formatTime(best)})` : CHECK_LABELS[check]) : undefined}
-        chevron={false}
-        accessibilityLabel={`${event.event}, ${on ? "selected" : "not selected"}`}
-        onPress={fixed ? undefined : () => toggle(event.id)}
-        left={<Check on={on} disabled={fixed} />}
-        right={
-          on ? (
-            <View style={styles.time}>
-              {entry && (final || entry.scratched) ? (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={pending}
-                  hitSlop={8}
-                  onPress={() => void run({ type: "scratch", athleteId, eventId: event.id, scratched: !entry.scratched })}
-                >
-                  <Text style={styles.link}>{entry.scratched ? "Restore" : "Scratch"}</Text>
-                </Pressable>
-              ) : null}
-              {!event.isRelay && best && picked[event.id] !== formatTime(best) ? (
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  onPress={() => setPicked((prev) => ({ ...prev, [event.id]: formatTime(best) }))}
-                >
-                  <Text style={styles.usePb}>Use PB</Text>
-                </Pressable>
-              ) : null}
-              {event.isRelay ? null : (
-                <View style={styles.inputWrap}><TextField
-                  accessibilityLabel={`${event.event} time`}
-                  placeholder="Time"
-                  keyboardType="numbers-and-punctuation"
-                  value={picked[event.id]}
-                  onChangeText={(value) => setPicked((prev) => ({ ...prev, [event.id]: value }))}
-                  style={styles.input}
-                /></View>
-              )}
-            </View>
-          ) : null
-        }
-      />
+      <View key={event.id}>
+        <PanelRow
+          first={index === 0}
+          title={intrasquadEntryName(event)}
+          subtitle={check ? (best ? `${CHECK_LABELS[check]} (${formatTime(best)})` : CHECK_LABELS[check]) : undefined}
+          chevron={false}
+          accessibilityLabel={`${intrasquadEntryName(event)}, ${on ? "selected" : "not selected"}`}
+          onPress={fixed ? undefined : () => setPicked((prev) => toggleTyped(events, prev, event))}
+          left={<Check on={on} disabled={fixed} />}
+          right={
+            on ? (
+              <View style={styles.time}>
+                {entry && (final || entry.scratched) ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={pending}
+                    hitSlop={8}
+                    onPress={() => void run({ type: "scratch", athleteId, eventId: event.id, scratched: !entry.scratched })}
+                  >
+                    <Text style={styles.link}>{entry.scratched ? "Restore" : "Scratch"}</Text>
+                  </Pressable>
+                ) : null}
+                {event.isRelay ? null : (
+                  <EntryTime
+                    swim={event.event}
+                    label={`${event.event} time`}
+                    value={picked[event.id]![0]!}
+                    known={{ bests }}
+                    onChange={(value) => setTimes([value])}
+                  />
+                )}
+              </View>
+            ) : null
+          }
+        />
+        {on && event.isRelay ? <RelayTimes event={event} values={picked[event.id]!} known={{ bests }} onChange={setTimes} /> : null}
+      </View>
     )
   }
 
@@ -366,10 +347,6 @@ function makeStyles(c: ColorPalette) {
     entries: { columnGap: 14, flexDirection: "row", flexWrap: "wrap", rowGap: 2 },
     entry: { color: c.textSecondary, fontSize: 14, fontVariant: ["tabular-nums"] },
     time: { alignItems: "center", flexDirection: "row", gap: spacing.sm },
-    usePb: { color: c.accent, fontSize: 13, fontWeight: "600" },
     link: { color: c.textSecondary, fontSize: 14, fontWeight: "600" },
-    input: { minWidth: 92, textAlign: "right" },
-    // TextField leaves room below for a form, which sets it too high in a row.
-    inputWrap: { marginBottom: -spacing.sm },
   })
 }

@@ -61,18 +61,37 @@ export function IconAction({
   )
 }
 
-/** The app's gold checkbox. Put it in a label with its text. */
-export function Checkbox({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange: () => void }) {
+/** The app's gold checkbox. Put it in a label with its text. `partial`: only some of what it stands for is on. */
+export function Checkbox({
+  checked,
+  partial = false,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  partial?: boolean
+  disabled?: boolean
+  onChange: () => void
+}) {
   return (
     <span className={`relative inline-flex shrink-0 ${disabled ? "opacity-50" : ""}`}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} className="peer sr-only" />
+      <input
+        type="checkbox"
+        checked={checked}
+        ref={(input) => {
+          if (input) input.indeterminate = partial
+        }}
+        disabled={disabled}
+        onChange={onChange}
+        className="peer sr-only"
+      />
       <span
         aria-hidden
         className={`flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors duration-200 peer-focus-visible:border-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-primary/34 ${
-          checked ? "border-primary bg-primary-bg text-accent" : "border-border bg-background text-transparent"
+          checked || partial ? "border-primary bg-primary-bg text-accent" : "border-border bg-background text-transparent"
         }`}
       >
-        <AppIcon name="check" className="h-3 w-3" strokeWidth={3} />
+        {partial ? <span className="h-0.5 w-2 rounded-full bg-current" /> : <AppIcon name="check" className="h-3 w-3" strokeWidth={3} />}
       </span>
     </span>
   )

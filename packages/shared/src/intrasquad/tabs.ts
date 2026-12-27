@@ -3,7 +3,7 @@ export const RUN_TABS = [
   { value: "entries", label: "Entries" },
   { value: "teams", label: "Teams" },
   { value: "relays", label: "Relays" },
-  { value: "heats", label: "Heats" },
+  { value: "program", label: "Program" },
   { value: "results", label: "Results" },
 ] as const
 

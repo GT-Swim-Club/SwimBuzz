@@ -260,6 +260,8 @@ export async function fetchOptimalRelay(
     withinDays?: number | null
     limitDays?: number | null
     athleteIds?: string[] | null
+    /** Times given at an intrasquad's sign-ups, by athlete id then stroke. */
+    signupTimes?: Record<string, Record<string, number>>
   },
   signal?: AbortSignal
 ): Promise<{ ok: true; result: RelayResult } | { ok: false; error: string }> {
@@ -276,6 +278,7 @@ export async function fetchOptimalRelay(
       withinDays: params.withinDays ?? null,
       limitDays: params.limitDays ?? null,
       ...(params.athleteIds ? { athleteIds: params.athleteIds } : {}),
+      ...(params.signupTimes ? { signupTimes: params.signupTimes } : {}),
     }),
   })
   const data = await res.json().catch(() => ({}))

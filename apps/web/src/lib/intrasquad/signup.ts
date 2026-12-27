@@ -1,8 +1,9 @@
 import type { Intrasquad } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
-import { compareIntrasquadEvents, type IntrasquadSignup } from "@swimbuzz/shared"
+import { compareIntrasquadEvents, intrasquadEntryName, type IntrasquadSignup } from "@swimbuzz/shared"
+import { parseLegMs, validTime } from "./leg-times"
 import { loadBests } from "./load"
-import { IntrasquadError, relaySetsWith } from "@swimbuzz/shared/intrasquad"
+import { entrySwims, IntrasquadError, relaySetsWith } from "@swimbuzz/shared/intrasquad"
 
 type SignupWindow = Pick<Intrasquad, "signupsOpen" | "signupClosesAt" | "heatSheetFinalAt">
 
@@ -56,7 +57,15 @@ async function loadContext(meetId: string, userId: string) {
 export async function loadSignup(meetId: string, userId: string): Promise<IntrasquadSignup> {
   const { meet, run, athlete, swimmer, eligible, open } = await loadContext(meetId, userId)
   const events = run.events.filter((e) => e.gender === "X" || e.gender === athlete?.gender).sort(compareIntrasquadEvents)
-  const bests = athlete ? (await loadBests({ id: athlete.id }, events.map((e) => e.event), meet.course))[athlete.id] : undefined
+  const swims = [...new Set(events.flatMap(entrySwims))]
+  const seasonStart = parseInt(meet.season, 10)
+  const [bests, lastSeason] = athlete
+    ? await Promise.all(
+        [undefined, `${seasonStart - 1}-${seasonStart}`].map((season) =>
+          loadBests({ id: athlete.id }, swims, meet.course, season).then((times) => times[athlete.id] ?? {})
+        )
+      )
+    : [{}, {}]
   return {
     open,
     closesAt: run.signupClosesAt?.toISOString() ?? null,
@@ -76,9 +85,11 @@ export async function loadSignup(meetId: string, userId: string): Promise<Intras
     entries: (swimmer?.entries ?? []).map((e) => ({
       eventId: e.eventId,
       seedMs: e.coachSeedMs ?? e.seedMs,
+      legMs: e.legMs,
       locked: e.coachSeedMs != null,
     })),
-    bests: Object.fromEntries(events.flatMap((e) => (!e.isRelay && bests?.[e.event] ? [[e.id, bests[e.event]]] : []))),
+    bests,
+    lastSeason,
   }
 }
 
@@ -90,16 +101,20 @@ export async function saveSignup(meetId: string, userId: string, raw: unknown): 
 
   const body = (raw && typeof raw === "object" ? raw : {}) as { entries?: unknown }
   if (!Array.isArray(body.entries)) throw new IntrasquadError("Choose your events")
-  const entries = new Map<string, number | null>()
-  for (const item of body.entries as { eventId?: unknown; seedMs?: unknown }[]) {
+  const entries = new Map<string, { seedMs: number | null; legMs?: number[] }>()
+  for (const item of body.entries as { eventId?: unknown; seedMs?: unknown; legMs?: unknown }[]) {
     const event = run.events.find((e) => e.id === item?.eventId)
     if (!event || (event.gender !== "X" && event.gender !== athlete.gender)) throw new IntrasquadError("Choose your events again")
-    const ms = item.seedMs
-    const valid = typeof ms === "number" && Number.isInteger(ms) && ms > 0 && ms < 3_600_000
-    if (!event.isRelay && !valid) throw new IntrasquadError(`Enter a time for ${event.event}`)
-    entries.set(event.id, event.isRelay ? null : (ms as number))
+    if (event.isRelay) {
+      const legMs = parseLegMs(event, item.legMs)
+      if (legMs?.length === 0) throw new IntrasquadError(`Enter a time for the ${intrasquadEntryName(event)}`)
+      entries.set(event.id, { seedMs: null, legMs })
+    } else {
+      if (!validTime(item.seedMs)) throw new IntrasquadError(`Enter a time for ${event.event}`)
+      entries.set(event.id, { seedMs: item.seedMs })
+    }
   }
-  const relays = [...entries.values()].filter((ms) => ms == null).length
+  const relays = [...entries.values()].filter((e) => e.seedMs == null).length
   if (run.maxEvents != null && entries.size - relays > run.maxEvents) {
     throw new IntrasquadError(`Choose up to ${run.maxEvents} individual events`)
   }
@@ -128,14 +143,14 @@ export async function saveSignup(meetId: string, userId: string, raw: unknown): 
       update: {},
     })
     await tx.intrasquadEntry.deleteMany({ where: { swimmerId: saved.id, eventId: { in: dropped } } })
-    for (const [eventId, seedMs] of entries) {
+    for (const [eventId, times] of entries) {
       const current = swimmer?.entries.find((e) => e.eventId === eventId)
       // A coach's time stays, whatever is sent.
       if (current?.coachSeedMs != null) continue
       await tx.intrasquadEntry.upsert({
         where: { swimmerId_eventId: { swimmerId: saved.id, eventId } },
-        create: { swimmerId: saved.id, eventId, seedMs },
-        update: { seedMs },
+        create: { swimmerId: saved.id, eventId, ...times },
+        update: times,
       })
     }
   }, { timeout: 20_000 })

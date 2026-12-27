@@ -9,7 +9,7 @@ import { RelayEditHint } from "../relays/RelayLegs"
 import { fetchRelays } from "./build-relays"
 import TeamRelays from "./TeamRelays"
 import { cardClass, Empty, EventTitle, primaryButtonClass, type RunProps } from "./ui"
-import { eventHappens, relayPool, roughRelayTimes, savedRelaysKey, unbuiltRelays } from "@swimbuzz/shared/intrasquad"
+import { enteredLegTimes, eventHappens, relayPool, roughRelayTimes, savedRelaysKey, unbuiltRelays } from "@swimbuzz/shared/intrasquad"
 
 const TEAMS = [1, 2] as const
 
@@ -18,7 +18,8 @@ const timesCache = new Map<string, Promise<RelayResult>>()
 
 function useRelayTimes(state: IntrasquadState, event: IntrasquadEventItem) {
   const ids = TEAMS.flatMap((team) => relayPool(state, event, team).pool.map((s) => s.athleteId)).sort()
-  const key = [state.meetId, event.id, ...ids].join()
+  // Times given at sign-up can change too.
+  const key = [state.meetId, event.id, ...ids, JSON.stringify(enteredLegTimes(state, event))].join()
   const [loaded, setLoaded] = useState<{ key: string; times: RelayResult; error: string | null } | null>(null)
   useEffect(() => {
     let current = true
@@ -39,7 +40,7 @@ function useRelayTimes(state: IntrasquadState, event: IntrasquadEventItem) {
     return () => {
       current = false
     }
-    // The key covers the event and who can swim it.
+    // The key covers the event, who can swim it and the times they gave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   return loaded?.key === key ? loaded : null

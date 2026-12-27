@@ -17,6 +17,20 @@ const MEDLEY_LEG_EVENTS: Record<string, string[]> = {
 }
 
 const RELAY_LETTERS = ["A", "B", "C", "D"] as const
+
+/** Times given at an intrasquad's sign-ups, by athlete id then stroke. Anything malformed is left out. */
+function parseSignupTimes(raw: unknown): Map<string, Record<string, number>> {
+  const out = new Map<string, Record<string, number>>()
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out
+  for (const [id, strokes] of Object.entries(raw)) {
+    if (!strokes || typeof strokes !== "object") continue
+    const times = Object.entries(strokes).filter(
+      (entry): entry is [string, number] => typeof entry[1] === "number" && Number.isInteger(entry[1]) && entry[1] > 0
+    )
+    if (times.length > 0) out.set(id, Object.fromEntries(times))
+  }
+  return out
+}
 const MEDLEY_LEGS = ["back", "breast", "fly", "free"] as const
 
 function permutations<T>(arr: T[]): T[][] {
@@ -87,6 +101,8 @@ type TimePick = {
   sourceDate: Date | null
   /** A relay split swum at an unofficial meet (flat-start picks learn theirs in attachSourceDates). */
   unofficial?: boolean
+  /** Given at sign-up rather than swum. */
+  signup?: boolean
 }
 
 /** `leadoff`: flat-start best (leg 1). `rolling`: a relay split, set only when it beats leadoff for legs 2–4. */
@@ -107,6 +123,8 @@ type BuiltLeg = {
   relaySplit?: boolean
   /** The time is from an unofficial meet (intrasquad): shown "*22.31". */
   unofficial?: boolean
+  /** What the swimmer said they'd go when they signed up. */
+  signup?: boolean
 }
 
 type StrokeTime = {
@@ -116,6 +134,7 @@ type StrokeTime = {
   outsideWindow: boolean
   relaySplit?: boolean
   unofficial?: boolean
+  signup?: boolean
 }
 
 type StrokeTimes = Record<
@@ -154,6 +173,9 @@ export async function POST(req: Request) {
     athleteIds = null,
     meetId = null,
   } = body
+  // In place of those swimmers' times on record. They only swim the strokes they gave one for.
+  const signupTimes = parseSignupTimes(body.signupTimes)
+  const sitsOut = (id: string, stroke: string) => signupTimes.has(id) && !signupTimes.get(id)![stroke]
   const relayCount = parseRelayCount(body.relayCount ?? body.count ?? 1)
 
   if (!relayEvent || typeof relayEvent !== "string") {
@@ -197,7 +219,7 @@ export async function POST(req: Request) {
     !a ? b : !b ? a : b.timeMs < a.timeMs ? b : a
 
   // Lead-off and relay-split times per athlete for one stroke's events.
-  const strokeBests = async (events: string[], ids: string[]): Promise<Map<string, AthleteTimes>> => {
+  const strokeBests = async (stroke: string, events: string[], ids: string[]): Promise<Map<string, AthleteTimes>> => {
     const where: Prisma.SwimWhereInput = {
       event: { in: events },
       course: courseEnum,
@@ -247,6 +269,11 @@ export async function POST(req: Request) {
       const best = inWin ?? faster(flatAny.get(id), splitAny.get(id))
       out.set(id, { leadoff, rolling: best?.relaySplit ? best : undefined })
     }
+    for (const id of ids) {
+      const timeMs = signupTimes.get(id)?.[stroke]
+      if (timeMs) out.set(id, { leadoff: { timeMs, relaySplit: false, sourceDate: null, signup: true } })
+      else if (sitsOut(id, stroke)) out.delete(id)
+    }
     return out
   }
 
@@ -259,7 +286,7 @@ export async function POST(req: Request) {
     if (legs.length === 0) return legs
     // Relay splits already carry their date; look up the swim behind every flat-start time.
     const swimLegs = legs.filter(
-      (leg): leg is BuiltLeg & { timeMs: number } => !leg.relaySplit && leg.timeMs != null
+      (leg): leg is BuiltLeg & { timeMs: number } => !leg.relaySplit && !leg.signup && leg.timeMs != null
     )
     const sourceSwims = swimLegs.length
       ? await prisma.swim.findMany({
@@ -288,7 +315,7 @@ export async function POST(req: Request) {
       if (!sources.has(key)) sources.set(key, { date: swim.date, unofficial: swim.meetRef?.unofficial ?? false })
     }
     return legs.map((leg) => {
-      if (leg.timeMs == null) return { ...leg, sourceDate: null, outsideWindow: false }
+      if (leg.timeMs == null || leg.signup) return { ...leg, sourceDate: null, outsideWindow: false }
       const source = leg.relaySplit ? null : sources.get(sourceKey(leg))
       const sourceDate = leg.relaySplit ? (leg.sourceDate ?? null) : (source?.date ?? null)
       const unofficial = leg.relaySplit ? leg.unofficial === true : source?.unofficial === true
@@ -361,6 +388,7 @@ export async function POST(req: Request) {
         outsideWindow: row.outsideWindow ?? false,
         ...(row.relaySplit ? { relaySplit: true } : {}),
         ...(row.unofficial ? { unofficial: true } : {}),
+        ...(row.signup ? { signup: true } : {}),
       }
       if (row.relaySplit) (entry.splitTimes ??= {})[row.leg] = time
       else entry.times[row.leg] = time
@@ -378,6 +406,7 @@ export async function POST(req: Request) {
     ...(pick?.relaySplit
       ? { relaySplit: true, sourceDate: pick.sourceDate, ...(pick.unofficial ? { unofficial: true } : {}) }
       : {}),
+    ...(pick?.signup ? { signup: true } : {}),
     ...(leg ? { leg } : {}),
   })
 
@@ -449,7 +478,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const times = await strokeBests([eventName], eligibleIds)
+    const times = await strokeBests("free", [eventName], eligibleIds)
     const strokeTimes = await buildStrokeTimes(strokeTimeRows(times, eventName, "free"))
     /** Legs 2–4 fastest first — in a mixed relay, the other man, then the women (MMFF). */
     const orderRest = (legs: BuiltLeg[]) =>
@@ -572,7 +601,7 @@ export async function POST(req: Request) {
   const strokeTimeLegs: BuiltLeg[] = []
   for (const leg of MEDLEY_LEGS) {
     const eventNames = MEDLEY_LEG_EVENTS[leg].filter((e) => e.startsWith(`${legDist}`))
-    const times = await strokeBests(eventNames, eligibleIds)
+    const times = await strokeBests(leg, eventNames, eligibleIds)
     for (const [id, t] of times) {
       // Backstroke leads off from the water (flat start only); breast, fly and free follow an exchange.
       const pick = leg === "back" ? t.leadoff : rollingPick(t)
@@ -675,7 +704,7 @@ export async function POST(req: Request) {
         MEDLEY_LEGS.map((stroke) => (id: string) => timeLookup[id]?.[stroke])
       ),
       (id, slot) => timeLookup[id]?.[MEDLEY_LEGS[slot]],
-      gender === "X" ? hasMixedSplit : () => true
+      (order) => order.every((id, slot) => !sitsOut(id, MEDLEY_LEGS[slot])) && (gender !== "X" || hasMixedSplit(order))
     )
     if (!found) break
     for (const id of found.order) usedIds.add(id)

@@ -1010,29 +1010,6 @@ function IntrasquadFields({
             </div>
           </div>
           <div>
-            <label htmlFor="intrasquad-watches" className={labelClass}>
-              Watches per Lane
-            </label>
-            <div className="relative">
-              <select
-                id="intrasquad-watches"
-                value={settings.watches}
-                onChange={(e) => update({ watches: Number(e.target.value) })}
-                className={`${inputClass} appearance-none pr-9`}
-              >
-                {[1, 2, 3].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              <AppIcon
-                name="chevronDown"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-              />
-            </div>
-          </div>
-          <div>
             <label htmlFor="intrasquad-timing" className={labelClass}>
               Timing
             </label>

@@ -1,107 +1,101 @@
-import { useState } from "react"
-import { Alert, View } from "react-native"
-import { intrasquadEventChoices, intrasquadEventName, type IntrasquadEventItem } from "@swimbuzz/shared"
-import { spacing } from "@swimbuzz/tokens"
-import { Button } from "@swimbuzz/ui"
-import { FormGroup, FormRow } from "../FormRows"
-import { choiceSection } from "../HeaderMenu"
-import { Panel, PanelRow } from "../Panel"
-import { ButtonRow, EventBadge, RowIcon, type RunProps } from "./ui"
+import { useMemo } from "react"
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
+import {
+  entriesDropped,
+  EVENT_COLUMNS,
+  eventNames,
+  removeEventsQuestion,
+  toggleEvents,
+  type EventChange,
+} from "@swimbuzz/shared/intrasquad"
+import { spacing, type ColorPalette } from "@swimbuzz/tokens"
+import { usePalette } from "@swimbuzz/ui"
+import { GroupLabel, Panel } from "../Panel"
+import { Check, SmallButton, type RunProps } from "./ui"
 
-const GENDERS = [
-  { value: "X", label: "Mixed" },
-  { value: "WM", label: "Women & Men" },
-  { value: "F", label: "Women" },
-  { value: "M", label: "Men" },
-] as const
-
-export function EventsTab({ state, run, pending }: RunProps) {
-  const [event, setEvent] = useState("")
-  const [gender, setGender] = useState<(typeof GENDERS)[number]["value"]>("X")
+export function EventsTab({ state, run }: RunProps) {
+  const c = usePalette()
+  const styles = useMemo(() => makeStyles(c), [c])
   const locked = state.heatSheetFinal
-  const choices = intrasquadEventChoices(state.course)
-  const missing = choices.filter((name) => !state.events.some((e) => e.event === name))
-  /** The events with a place in the order, which can be moved within it. */
-  const ordered = state.events.filter((e) => e.number > 0).length
+  const names = eventNames(state)
 
-  async function add(names: string[]) {
-    const genders = gender === "WM" ? (["F", "M"] as const) : ([gender] as const)
-    const events = names.flatMap((name) => genders.map((g) => ({ event: name, gender: g })))
-    if (await run({ type: "addEvents", events })) setEvent("")
-  }
-
-  function move(index: number, by: number) {
-    const ids = state.events.map((e) => e.id)
-    const [id] = ids.splice(index, 1)
-    ids.splice(index + by, 0, id!)
-    void run({ type: "orderEvents", eventIds: ids })
-  }
-
-  const entered = (e: IntrasquadEventItem) => state.swimmers.filter((s) => s.entries.some((x) => x.eventId === e.id)).length
-  const entries = (count: number) => `${count} ${count === 1 ? "entry" : "entries"}`
-
-  function remove(e: IntrasquadEventItem) {
-    const command = { type: "removeEvent", eventId: e.id } as const
-    if (entered(e) === 0) return void run(command)
-    Alert.alert(`Remove ${intrasquadEventName(e)} and its ${entries(entered(e))}?`, undefined, [
+  function change(next: EventChange) {
+    const command = { type: "setEvents", ...next } as const
+    if (entriesDropped(state, next) === 0) return void run(command)
+    Alert.alert(removeEventsQuestion(state, next), undefined, [
       { text: "Cancel", style: "cancel" },
       { text: "Remove", style: "destructive", onPress: () => void run(command) },
     ])
   }
 
-  return (
-    <View style={{ gap: spacing.md }}>
+  const picker = (label: string, events: string[]) => (
+    <View>
+      <GroupLabel>{label}</GroupLabel>
       {locked ? null : (
-        <View style={{ gap: spacing.xs }}>
-          <FormGroup flush>
-            <FormRow
-              first
-              icon="eventOrder"
-              label="Event"
-              value={event}
-              placeholder="Choose"
-              menu={[choiceSection(choices.map((value) => ({ value, label: value })), event, setEvent)]}
-            />
-            <FormRow
-              label="Gender"
-              value={GENDERS.find((g) => g.value === gender)!.label}
-              menu={[choiceSection(GENDERS, gender, setGender)]}
-            />
-          </FormGroup>
-          <ButtonRow>
-            <Button label="Add" disabled={!event || pending} onPress={() => void add([event])} style={{ flex: 1 }} />
-            {missing.length > 0 ? (
-              <Button label="Add All" variant="secondary" disabled={pending} onPress={() => void add(missing)} style={{ flex: 1 }} />
-            ) : null}
-          </ButtonRow>
+        <View style={styles.fills}>
+          {EVENT_COLUMNS.map((column) => {
+            const next = toggleEvents(state, events, column.genders)
+            const label = `${next.add.length > 0 ? "All" : "Clear"} ${column.label}`
+            return <SmallButton key={column.label} label={label} onPress={() => change(next)} />
+          })}
         </View>
       )}
-      {state.events.length > 0 ? (
-        <Panel>
-          {state.events.map((e, i) => (
-            <PanelRow
-              key={e.id}
-              first={i === 0}
-              left={<EventBadge number={e.number} />}
-              title={intrasquadEventName(e)}
-              subtitle={entered(e) > 0 ? entries(entered(e)) : undefined}
-              right={
-                locked ? undefined : (
-                  <View style={{ flexDirection: "row" }}>
-                    {e.number > 0 ? (
-                      <>
-                        <RowIcon icon="arrowUp" label="Move Up" disabled={i === 0 || pending} onPress={() => move(i, -1)} />
-                        <RowIcon icon="arrowDown" label="Move Down" disabled={i === ordered - 1 || pending} onPress={() => move(i, 1)} />
-                      </>
-                    ) : null}
-                    <RowIcon icon="x" label="Remove" disabled={pending} onPress={() => remove(e)} />
-                  </View>
-                )
-              }
-            />
+      <Panel>
+        <View style={styles.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.head, styles.name]}>Event</Text>
+          {EVENT_COLUMNS.map((column) => (
+            <Text key={column.label} style={[styles.head, styles.headCell]}>
+              {column.label}
+            </Text>
           ))}
-        </Panel>
-      ) : null}
+        </View>
+        {events.map((event) => (
+          <View key={event} style={[styles.row, styles.divided]}>
+            <Text numberOfLines={1} style={[styles.event, styles.name]}>
+              {event}
+            </Text>
+            {EVENT_COLUMNS.map(({ label: column, genders }) => {
+              const offered = state.events.filter((e) => e.event === event && genders.some((g) => g === e.gender))
+              const on = offered.length === genders.length
+              const partial = offered.length > 0 && !on
+              return (
+                <Pressable
+                  key={column}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: partial ? "mixed" : on, disabled: locked }}
+                  accessibilityLabel={`${column} ${event}`}
+                  disabled={locked}
+                  onPress={() => change(toggleEvents(state, [event], genders))}
+                  style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+                >
+                  <Check on={on} partial={partial} disabled={locked} />
+                </Pressable>
+              )
+            })}
+          </View>
+        ))}
+      </Panel>
     </View>
   )
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      {picker("Individual", names.individual)}
+      {picker("Relays", names.relay)}
+    </View>
+  )
+}
+
+function makeStyles(c: ColorPalette) {
+  return StyleSheet.create({
+    fills: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginBottom: spacing.xs },
+    row: { alignItems: "center", flexDirection: "row", paddingLeft: spacing.sm },
+    divided: { borderTopColor: c.borderSecondary, borderTopWidth: StyleSheet.hairlineWidth },
+    name: { flex: 1 },
+    head: { color: c.textTertiary, fontSize: 12, fontWeight: "600", paddingVertical: 7 },
+    headCell: { textAlign: "center", width: 88 },
+    event: { color: c.text, fontSize: 15, fontWeight: "500" },
+    cell: { alignItems: "center", height: 46, justifyContent: "center", width: 88 },
+    pressed: { backgroundColor: c.bgHover },
+  })
 }

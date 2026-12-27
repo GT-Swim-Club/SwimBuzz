@@ -13,6 +13,7 @@ import {
 } from "@/lib/meet/meet-pdf-details"
 import { formatTime } from "@/lib/utils"
 import {
+  MAX_WATCHES,
   entryTime,
   eventEntries,
   type EventEntry,
@@ -449,9 +450,7 @@ export function buildIntrasquadPdf({ kind, meetName, details, iconPng, state }: 
       doc.text(label, boxX + px(5), top + px(11))
     })
   }
-  const watchLabels = Array.from({ length: state.settings.watches }, (_, i) =>
-    state.settings.watches === 1 ? "Time" : `Watch ${i + 1}`
-  )
+  const watchLabels = Array.from({ length: MAX_WATCHES }, (_, i) => `Watch ${i + 1}`)
   const splitLabels = (event: IntrasquadEventItem) =>
     state.settings.splits ? splitDistances(event.event, event.isRelay).map(String) : []
   const SPLITS_PER_LINE = 8

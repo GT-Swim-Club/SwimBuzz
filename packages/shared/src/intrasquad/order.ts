@@ -1,5 +1,8 @@
-/** An event as the order sees it: who swims in each heat, about how long the heat takes, and any break after it. */
-export type OrderEvent = { id: string; heats: { swimmers: string[]; swimMs: number }[]; breakMs?: number }
+/**
+ * An event as the order sees it: who swims in each heat, about how long the heat takes, and any break after it.
+ * `noBreak`: a suggested one was turned down.
+ */
+export type OrderEvent = { id: string; heats: { swimmers: string[]; swimMs: number }[]; breakMs?: number; noBreak?: boolean }
 
 /** Between one heat's finish and the next one's start. */
 const TURNOVER_MS = 30_000
@@ -122,48 +125,34 @@ export function orderForRest(events: readonly OrderEvent[]): string[] {
   return best.map((i) => events[i].id)
 }
 
-/** Rest shorter than this is worth a break when enough swimmers have it at once. */
-export const SHORT_REST_MINUTES = 5
-const SHORT_REST_MS = SHORT_REST_MINUTES * 60_000
-const SHORT_REST_SWIMMERS = 4
-/** Long enough to lift anyone's rest past the short one. */
+/** Anyone with less rest than this between two swims gets a break suggested. */
+export const BREAK_REST_MINUTES = 3
+/** Long enough to lift anyone's rest past that. */
 export const BREAK_MINUTES = 5
-const MAX_BREAKS = 3
 
+/** A break after an event, and how many swimmers are short of rest without it. */
 export type BreakSuggestion = { afterEventId: string; swimmers: number }
 
 /**
- * Where a break would help the most: between two events that many swimmers have little rest across.
- * Each break counts before the next is looked for, so one break isn't suggested twice over.
+ * Breaks that would leave nobody short of rest, the one that helps the most swimmers first. Each counts
+ * before the next is looked for, so one break isn't suggested twice over. One turned down counts too, or
+ * the next gap over would be suggested instead.
  */
 export function suggestBreaks(events: readonly OrderEvent[]): BreakSuggestion[] {
-  const plan = events.map((e) => ({ ...e }))
+  const plan = events.map((e) => ({ ...e, breakMs: e.noBreak ? BREAK_MINUTES * 60_000 : (e.breakMs ?? 0) }))
   const order = plan.map((_, i) => i)
   const suggestions: BreakSuggestion[] = []
-  while (suggestions.length < MAX_BREAKS) {
-    // Who has a short rest across the gap after each event.
+  while (true) {
+    // Who's short of rest across the gap after each event.
     const short = plan.map(() => new Set<string>())
     eachRest(prepare(plan), order, (swimmer, from, to, restMs) => {
-      if (restMs >= SHORT_REST_MS) return
+      if (restMs >= BREAK_REST_MINUTES * 60_000) return
       for (let gap = from; gap < to; gap++) short[gap].add(swimmer)
     })
     const most = Math.max(0, ...short.map((s) => s.size))
-    if (most < SHORT_REST_SWIMMERS) break
+    if (most === 0) return suggestions
     const gap = short.findIndex((s) => s.size === most)
     suggestions.push({ afterEventId: plan[gap].id, swimmers: most })
-    plan[gap].breakMs = (plan[gap].breakMs ?? 0) + BREAK_MINUTES * 60_000
+    plan[gap].breakMs += BREAK_MINUTES * 60_000
   }
-  return suggestions
-}
-
-/** Everyone with a short rest somewhere in the current order, breaks included: their least, in whole minutes, lowest first. */
-export function shortRests(events: readonly OrderEvent[]): { swimmer: string; minutes: number }[] {
-  const least = new Map<string, number>()
-  eachRest(prepare(events), events.map((_, i) => i), (swimmer, _from, _to, restMs) => {
-    least.set(swimmer, Math.min(least.get(swimmer) ?? Infinity, Math.max(0, Math.floor(restMs / 60_000))))
-  })
-  return [...least]
-    .filter(([, minutes]) => minutes < SHORT_REST_MINUTES)
-    .sort((a, b) => a[1] - b[1])
-    .map(([swimmer, minutes]) => ({ swimmer, minutes }))
 }

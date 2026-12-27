@@ -1,6 +1,6 @@
 import type { IntrasquadEventItem, IntrasquadState } from "../intrasquad"
 import { formatTime } from "../format"
-import { splitDistances, splitIntervals, watchesDisagree } from "./timing"
+import { splitDistances, splitIntervals } from "./timing"
 import { eventLanes } from "./view"
 
 /** The most watches a lane's time is worked out from. */
@@ -22,18 +22,9 @@ export function laneFromWatches(watches: readonly WatchEntry[], splitCount: numb
   }
 }
 
-type Lane = { watchMs: number[]; status: string | null; staffSet: boolean }
-
-/** Whether a lane needs nothing more: every watch in and close together, a status, or staff's word. */
-export function laneSettled(lane: Lane, watches: number): boolean {
-  if (lane.status) return true
-  if (lane.staffSet) return lane.watchMs.length > 0
-  return lane.watchMs.length >= watches && !watchesDisagree(lane.watchMs)
-}
-
-/** Whether an event timed on phones can post itself. */
-export function eventSettled(lanes: readonly Lane[], watches: number): boolean {
-  return lanes.length > 0 && lanes.every((lane) => laneSettled(lane, watches))
+/** Whether an event timed on phones can post itself: every lane has a time or a status. Later watches still count. */
+export function eventSettled(lanes: readonly { watchMs: number[]; status: string | null }[]): boolean {
+  return lanes.length > 0 && lanes.every((lane) => lane.status != null || lane.watchMs.length > 0)
 }
 
 /** One swim for a timer to time. */
@@ -63,7 +54,6 @@ export type TimerEvent = Pick<IntrasquadEventItem, "id" | "number" | "event" | "
 export type IntrasquadTiming = {
   version: number
   lanes: number[]
-  watches: number
   teams: [string, string]
   /** The score from posted events. */
   score: [number, number]
@@ -74,21 +64,25 @@ export type IntrasquadTiming = {
 
 export const swimKey = (swim: Pick<TimerSwim, "eventId" | "heat" | "lane">) => `${swim.eventId}/${swim.heat}/${swim.lane}`
 
-/** Whether this timer can type a time for a swim: theirs to change, or one still short of watches. */
-export function canTime(swim: TimerSwim, posted: boolean): boolean {
-  if (swim.staffSet) return false
-  return swim.mine != null || (!posted && swim.entered < MAX_WATCHES)
+/** Whether this timer can type a time for a swim: theirs to change, or one with room for another watch. */
+export function canTime(swim: TimerSwim): boolean {
+  return !swim.staffSet && (swim.mine != null || swim.entered < MAX_WATCHES)
 }
 
-/** A lane's swims, and where its timer is up to: the first they haven't timed that still needs it. */
+/** A lane's swims, and where its timer is up to: the first they haven't timed. */
 export function laneSwims(timing: IntrasquadTiming, lane: number) {
   const posted = new Set(timing.events.filter((e) => e.posted).map((e) => e.id))
   const swims = timing.swims.filter((s) => s.lane === lane)
   const lastMine = swims.findLastIndex((s) => s.mine != null)
-  const open = (s: TimerSwim) => s.mine == null && !s.staffSet && !posted.has(s.eventId) && s.entered < timing.watches
-  // Someone taking over a lane starts from the first heat short of a watch; after that, straight on from their last.
-  const next = swims.findIndex((s, i) => i > lastMine && open(s))
-  return { swims, next: next >= 0 ? swims[next] : (swims.find(open) ?? null), posted }
+  /** How far anyone's got with this lane. */
+  const lastTimed = swims.findLastIndex((s) => s.entered > 0)
+  const open = (s: TimerSwim) => s.mine == null && canTime(s)
+  // Straight on from their last. An event can post before a lane's second watch is in, so its last swim stays
+  // up until the lane has moved on. Someone new to the lane starts from where it's up to.
+  const next = swims.findIndex(
+    (s, i) => i > lastMine && open(s) && (i >= lastTimed || (lastMine >= 0 && !posted.has(s.eventId)))
+  )
+  return { swims, next: next >= 0 ? swims[next] : (swims.find((s) => open(s) && s.entered === 0) ?? null), posted }
 }
 
 /** The events and swims as a timer's screen lists them; `mine` finds this timer's entry. */
