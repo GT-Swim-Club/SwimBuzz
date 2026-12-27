@@ -18,7 +18,6 @@ import {
   highlightLists,
   isDropCounterValue,
   meetHighlightsExportRequest,
-  highlightTileRows,
   paginateMeetHighlights,
   TEAM_SCORE_SECTIONS,
   teamPlaceLabel,
@@ -46,6 +45,7 @@ import { HeaderMenu } from "./HeaderMenu"
 import { HighlightTile, medalColor } from "./HighlightTile"
 import { CAPTURE_LAYOUT_MS, rosterSummaryPdfFile, saveCaptureToPhotos } from "../lib/roster-summary-share"
 import { RosterSummaryExportCapture } from "./RosterSummaryExportCapture"
+import { TextToggle } from "./TextToggle"
 
 const AUTOPLAY_MS = 6000
 const TILE_GAP = spacing.xs
@@ -364,17 +364,10 @@ export function MeetHighlightsCarousel({
 }) {
   const c = usePalette()
   const share = useHighlightsShare(meetId, meetName, highlights)
-  // At a meet split by team (an intrasquad), the team score cards, then each team's pages.
-  // Six score tiles (an intrasquad's two teams) don't fit a phone's width: a page per team instead.
-  const pages = useMemo(
-    () =>
-      paginateMeetHighlights(highlights).flatMap((page) =>
-        page.counters.length > 3
-          ? highlightTileRows(page.counters).map((row) => ({ ...page, counters: row.counters }))
-          : [page]
-      ),
-    [highlights]
-  )
+  // At a meet split by team (an intrasquad), one team's at a time.
+  const teams = (highlights.teams ?? []).map((t) => t.team)
+  const [team, setTeam] = useState(teams[0])
+  const pages = useMemo(() => paginateMeetHighlights(highlights, team), [highlights, team])
   const teamScores = highlights.teamScores ?? null
   /** The lists a page's tiles open: its team's, or the meet's. */
   const listsFor = (team: string | undefined) =>
@@ -427,6 +420,18 @@ export function MeetHighlightsCarousel({
   if (pageCount === 0) return null
 
   const pageAt = (x: number) => Math.min(pageCount - 1, Math.max(0, Math.round(x / width)))
+  const switchTeam = (next: string) => {
+    // Stays on the same page of the other team's, or their last.
+    const last = paginateMeetHighlights(highlights, next).length - 1
+    setStopped(true)
+    targetRef.current = null
+    setTeam(next)
+    if (index > last) {
+      scrollRef.current?.scrollTo({ x: last * width, animated: false })
+      setIndex(last)
+    }
+  }
+
   // The dots follow a swipe live: the page more than half in view is the current one.
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!width) return
@@ -474,10 +479,24 @@ export function MeetHighlightsCarousel({
   return (
     <Section style={{ marginBottom: 0 }}>
       <SectionHeader
-        title={pages[index]?.team ? `Highlights · ${pages[index].team}` : "Highlights"}
+        title="Highlights"
         right={
           <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.sm }}>
-            {dots}
+            {teams.length > 1 ? (
+              <TextToggle
+                options={teams.map((name) => ({ value: name, label: name }))}
+                value={team}
+                onChange={switchTeam}
+                // Every option is as wide as the longest name.
+                style={{
+                  alignSelf: "center",
+                  height: 34,
+                  width: Math.min(200, teams.length * (Math.max(...teams.map((name) => name.length)) * 8 + 24)),
+                }}
+              />
+            ) : (
+              dots
+            )}
             <HeaderMenu
               icon="share"
               label="Share highlights"
@@ -542,7 +561,7 @@ export function MeetHighlightsCarousel({
                     const open =
                       teamScores && section
                         ? {
-                            label: `${counter.label} team scores: ${counter.value}, ${counter.hint ?? ""}`,
+                            label: `${page.team ? `${page.team} ` : ""}${counter.label} team scores: ${counter.value}, ${counter.hint ?? ""}`,
                             run: () => setScoresSection(section),
                           }
                         : list
@@ -577,6 +596,8 @@ export function MeetHighlightsCarousel({
             : null}
         </RNScrollView>
       </View>
+      {/* The toggle takes their place in the heading. */}
+      {teams.length > 1 && dots ? <View style={{ alignItems: "center", marginTop: spacing.sm }}>{dots}</View> : null}
       {teamScores ? (
         <TeamScoresSheet
           teamScores={teamScores}

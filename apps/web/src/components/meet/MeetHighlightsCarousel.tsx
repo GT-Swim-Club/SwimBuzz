@@ -16,6 +16,7 @@ import {
 import { LedgerIcon, LedgerPanel, LedgerStatTile, ledgerHeaderClass } from "./Ledger"
 import TeamScoresModal from "./TeamScoresModal"
 import HighlightListsModal, { medalTextClass } from "./HighlightListsModal"
+import { SegmentedToggle, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
 import ShareHighlightsButton from "@/app/meets/[id]/ShareHighlightsButton"
 
 const AUTOPLAY_MS = 6000
@@ -104,8 +105,10 @@ export default function MeetHighlightsCarousel({
   details: MeetHeaderDetails
   iconUrl: string | null
 }) {
-  // At a meet split by team (an intrasquad), the team score cards, then each team's pages.
-  const pages = paginateMeetHighlights(highlights)
+  // At a meet split by team (an intrasquad), one team's at a time.
+  const teams = (highlights.teams ?? []).map((t) => t.team)
+  const [team, setTeam] = useState(teams[0])
+  const pages = paginateMeetHighlights(highlights, team)
   const teamScores = highlights.teamScores ?? null
   /** The lists a page's tiles open: its team's, or the meet's. */
   const listsFor = (team: string | undefined) =>
@@ -134,25 +137,23 @@ export default function MeetHighlightsCarousel({
   const [dotsBelow, setDotsBelow] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const asideRef = useRef<HTMLDivElement>(null)
-  const labelsMeasureRef = useRef<HTMLDivElement>(null)
+  const labelMeasureRef = useRef<HTMLDivElement>(null)
   const dotsMeasureRef = useRef<HTMLDivElement>(null)
-  const labels = [...new Set(pages.map((page) => panelLabel(page.team)))]
 
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current
     const aside = asideRef.current
-    const labelsBox = labelsMeasureRef.current
+    const label = labelMeasureRef.current
     const dots = dotsMeasureRef.current
-    if (!wrapper || !aside || !labelsBox || !dots) return
+    if (!wrapper || !aside || !label || !dots) return
     const measure = () => {
       if (wrapper.clientWidth === 0) return
-      // Sized for the longest label, so autoplay moving between teams can't move the dots.
-      const needed = labelsBox.offsetWidth + PANEL_LABEL_GAP + dots.offsetWidth + PANEL_HEADER_GAP + aside.offsetWidth
+      const needed = label.offsetWidth + PANEL_LABEL_GAP + dots.offsetWidth + PANEL_HEADER_GAP + aside.offsetWidth
       setDotsBelow(wrapper.clientWidth - PANEL_CHROME < needed)
     }
     measure()
     const observer = new ResizeObserver(measure)
-    for (const el of [wrapper, aside, labelsBox, dots]) observer.observe(el)
+    for (const el of [wrapper, aside, label, dots]) observer.observe(el)
     return () => observer.disconnect()
   }, [])
 
@@ -189,11 +190,16 @@ export default function MeetHighlightsCarousel({
 
   if (pageCount === 0) return null
   const current = Math.min(index, pageCount - 1)
-  const currentTeam = pages[current]?.team
 
   const go = (next: number) => {
     setStopped(true)
     scrollToPage(next)
+  }
+
+  // Stays on the same page of the other team's. With fewer pages, the track stops at their last.
+  const switchTeam = (next: string) => {
+    setStopped(true)
+    setTeam(next)
   }
 
   // The dots follow a swipe live: the page more than half in view is the current one. Once the
@@ -252,12 +258,30 @@ export default function MeetHighlightsCarousel({
       }}
     >
       <LedgerPanel
-        label={panelLabel(currentTeam)}
+        label="Highlights"
         onMouseEnter={() => (hoverRef.current = true)}
         onMouseLeave={() => (hoverRef.current = false)}
         labelExtra={pageCount > 1 && !dotsBelow ? dotsRow("shrink-0") : null}
         aside={
           <div ref={asideRef} className="flex shrink-0 items-center gap-1">
+            {teams.length > 1 ? (
+              <SegmentedToggle
+                selectedIndex={Math.max(0, teams.indexOf(team))}
+                className="mr-1 rounded-lg border border-border-secondary bg-background"
+              >
+                {teams.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={name === team}
+                    onClick={() => switchTeam(name)}
+                    className={`${segmentedOptionClass} !px-2 !py-1 !text-xs pointer-coarse:!py-2`}
+                  >
+                    <span className="max-w-24 truncate leading-normal">{name}</span>
+                  </button>
+                ))}
+              </SegmentedToggle>
+            ) : null}
             <ShareHighlightsButton
               meetId={meetId}
               meetName={meetName}
@@ -295,7 +319,7 @@ export default function MeetHighlightsCarousel({
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft" || e.key === "ArrowRight") setStopped(true)
           }}
-          className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {pages.map((page, i) => {
             const pageLists = listsFor(page.team)
@@ -315,7 +339,7 @@ export default function MeetHighlightsCarousel({
                 const list = listKey ? pageLists.find((l) => l.key === listKey) : undefined
                 const open =
                   teamScores && section
-                    ? { label: `${c.label} team scores: ${c.value}, ${c.hint ?? ""}`, run: () => setScoresSection(section) }
+                    ? { label: `${page.team ? `${page.team} ` : ""}${c.label} team scores: ${c.value}, ${c.hint ?? ""}`, run: () => setScoresSection(section) }
                     : list
                       ? {
                           label: `${page.team ? `${page.team} ` : ""}${c.label}: ${c.value}. Show ${list.title}`,
@@ -368,14 +392,10 @@ export default function MeetHighlightsCarousel({
           />
         ) : null}
       </LedgerPanel>
-      {/* Hidden copies of the label(s) and dots, measured to decide where the dots fit. */}
+      {/* Hidden copies of the label and dots, measured to decide where the dots fit. */}
       <div aria-hidden className="pointer-events-none invisible absolute left-0 top-0 -z-10 flex flex-col">
-        <div ref={labelsMeasureRef} className="flex w-max flex-col">
-          {labels.map((label) => (
-            <span key={label} className={`whitespace-nowrap ${ledgerHeaderClass}`}>
-              {label}
-            </span>
-          ))}
+        <div ref={labelMeasureRef} className={`w-max whitespace-nowrap ${ledgerHeaderClass}`}>
+          Highlights
         </div>
         <div ref={dotsMeasureRef} className="flex w-max items-center gap-[5px] pointer-coarse:gap-0">
           {pageCount > 1
@@ -385,8 +405,4 @@ export default function MeetHighlightsCarousel({
       </div>
     </div>
   )
-}
-
-function panelLabel(team: string | undefined) {
-  return team ? `Highlights · ${team}` : "Highlights"
 }

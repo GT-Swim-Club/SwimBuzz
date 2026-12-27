@@ -170,19 +170,25 @@ export function paginateHighlights(counters: StatCounter[]): HighlightsPage[] {
   return pages
 }
 
+/** A team's own score cards, named without it ("Gold · Women" as "Women"); everyone's when none are theirs. */
+function teamScoreCards(counters: StatCounter[], team: string): StatCounter[] {
+  const cards = counters.filter((c) => c.page === "teamScores")
+  const own = cards.filter((c) => c.label.startsWith(`${team} · `))
+  return own.length > 0 ? own.map((c) => ({ ...c, label: c.label.slice(team.length + 3) })) : cards
+}
+
 /**
  * The carousel's pages for a meet's highlights: as paginateHighlights, or at a meet split by team,
- * the team score cards first, then each team's pages (top scorers, then stats) tagged with the team.
+ * one team's pages: its scores, top scorers and stats. The first team's unless one is chosen.
  */
-export function paginateMeetHighlights(highlights: MeetHighlights): HighlightsPage[] {
+export function paginateMeetHighlights(highlights: MeetHighlights, chosen?: string): HighlightsPage[] {
   const teams = highlights.teams ?? []
   if (teams.length < 2) return paginateHighlights(highlights.counters)
-  return [
-    ...paginateHighlights(highlights.counters.filter((c) => c.page === "teamScores")),
-    ...teams.flatMap((team) =>
-      paginateHighlights(team.counters.filter((c) => c.page !== "teamScores")).map((page) => ({ ...page, team: team.team }))
-    ),
-  ]
+  const { team, counters } = teams.find((t) => t.team === chosen) ?? teams[0]!
+  return paginateHighlights([
+    ...teamScoreCards(highlights.counters, team),
+    ...counters.filter((c) => c.page !== "teamScores"),
+  ]).map((page) => ({ ...page, team }))
 }
 
 /** A row of highlight tiles, each `1 / perRow` of the row's width (a short row leaves room after it). */
