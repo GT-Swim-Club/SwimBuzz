@@ -22,7 +22,7 @@ export type RunTransport = {
   buildLineup: BuildLineup
 }
 
-const CHANGES_RELAYS = new Set<IntrasquadCommand["type"]>(["balance", "setTeams", "scratch", "removeSwimmer"])
+const CHANGES_RELAYS = new Set<IntrasquadCommand["type"]>(["balance", "setTeams", "saveSwimmer", "scratch", "removeSwimmer"])
 
 /** Staff running a meet: the state they see and the commands they send. Web and the phone app share it. */
 export class RunSession {

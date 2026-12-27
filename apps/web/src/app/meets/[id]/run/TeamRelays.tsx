@@ -1,7 +1,6 @@
 "use client"
 
 import { useRef, useState, type ReactNode, type RefObject } from "react"
-import { FormError } from "@/components/ui/FormFields"
 import UnofficialMark from "@/components/ui/UnofficialMark"
 import {
   ALTERNATES_SHOWN,
@@ -9,18 +8,15 @@ import {
   canDropOnSlot,
   formatLegTime,
   isMedleyRelay,
-  lineupTeamsOf,
   locKey,
   medleyStrokeGroups,
   moveRelayRow,
-  RELAY_LETTERS,
   replaceLeg,
   setLegTime,
-  type LineupTeam,
   type RelayResult,
   type RowLoc,
 } from "@/lib/meet/relay-builder"
-import type { IntrasquadEventItem } from "@swimbuzz/shared"
+import type { IntrasquadEventItem, IntrasquadState } from "@swimbuzz/shared"
 import {
   AlternateLeg,
   animateRowSwap,
@@ -30,18 +26,12 @@ import {
   LegTimeEditor,
   SourceDate,
 } from "../relays/RelayLegs"
-import { buildLineup } from "./build-relays"
-import { IconAction, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
+import { cardClass } from "./ui"
 import {
   legCandidates,
-  lineupChanged,
-  lineupProblem,
   relayPool,
-  savedLineup,
   savedRelays,
   teamName,
-  timedLineup,
-  toRelaySet,
 } from "@swimbuzz/shared/intrasquad"
 
 type Drag = {
@@ -122,18 +112,22 @@ function DragRow({
 /** One team's relays in one event, edited like a meet's relay builder. */
 export default function TeamRelays({
   state,
-  run,
-  pending,
   event,
   team,
-  times,
+  result,
+  onChange,
   loading,
-}: RunProps & {
+  busy,
+}: {
+  state: IntrasquadState
   event: IntrasquadEventItem
   team: 1 | 2
-  times: RelayResult
-  /** Shown with rough times while the real ones load: nothing can be changed yet. */
+  result: RelayResult
+  onChange: (update: (current: RelayResult) => RelayResult) => void
+  /** Shown with rough times while the real ones load. */
   loading: boolean
+  /** Nothing can be changed yet. */
+  busy: boolean
 }) {
   const { pool, signedUp } = relayPool(state, event, team)
   const saved = savedRelays(state, event, team)
@@ -141,59 +135,21 @@ export default function TeamRelays({
   const signedUpIds = new Set(signedUp.map((s) => s.athleteId))
   const medley = isMedleyRelay(event.event)
   const mixed = event.gender === "X"
-  const timed = (lineup: LineupTeam[]) => timedLineup(state, event, team, times, lineup)
 
-  const [result, setResult] = useState<RelayResult>(() => timed(savedLineup(state, event, team)))
   const [editing, setEditing] = useState<{ key: string; field: "name" | "time" } | null>(null)
   const [dragFrom, setDragFrom] = useState<RowLoc | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [showAlternates, setShowAlternates] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const [building, setBuilding] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
-
-  const lineup = lineupTeamsOf(result)
-  const dirty = !loading && lineupChanged(state, event, team, result)
-
-  /** As many relays as sign-ups fill, or one from the whole team when too few signed up. */
-  async function build() {
-    setBuilding(true)
-    setEditing(null)
-    setError(null)
-    try {
-      const from = signedUp.length >= 4 ? signedUp : pool
-      const count = Math.min(RELAY_LETTERS.length, Math.max(1, Math.floor(signedUp.length / 4)))
-      const relays = toRelaySet(await buildLineup(state, event, from.map((s) => s.athleteId), count))
-      await run({ type: "saveRelays", sets: [{ eventId: event.id, team, relays }] })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't build relays")
-    } finally {
-      setBuilding(false)
-    }
-  }
-
-  function removeRelay(letter: string) {
-    setEditing(null)
-    setResult(timed(lineup.filter((t) => t.letter !== letter).map((t, i) => ({ ...t, letter: RELAY_LETTERS[i] }))))
-  }
-
-  async function save() {
-    const problem = lineupProblem(state, event, team, result)
-    if (problem) return setError(problem)
-    setError(null)
-    await run({ type: "saveRelays", sets: [{ eventId: event.id, team, relays: toRelaySet(lineup) }] })
-  }
 
   function swap(change: (current: RelayResult) => RelayResult) {
     const previous = captureRowPositions(rows.current)
     setEditing(null)
-    setError(null)
-    setResult(change)
+    onChange(change)
     animateRowSwap(rows.current, previous)
   }
 
-  const busy = building || pending || loading
   const drag = { from: dragFrom, target: dropTarget, setFrom: setDragFrom, setTarget: setDropTarget }
   const canDrop = (to: RowLoc) => dragFrom != null && canDropOnSlot(result, dragFrom, to, mixed)
   function drop(to: RowLoc) {
@@ -215,36 +171,23 @@ export default function TeamRelays({
   const hasAlternates = result.teams.length > 0 && groups.some((g) => g.count > 0)
 
   return (
-    <div className="flex min-w-0 flex-col gap-3 p-4 max-md:border-t max-md:border-border max-md:first:border-t-0">
-      <div className="flex min-h-9 flex-wrap items-center gap-2">
-        <TeamPillToneFor settings={state.settings} team={team} className="" />
-        <span className="text-sm text-foreground-tertiary">{signedUp.length} signed up</span>
-        <span className="ml-auto flex gap-2">
-          {state.heatSheetFinal ? null : (
-            <button type="button" disabled={busy || pool.length < 4} onClick={build} className={secondaryButtonClass}>
-              {building ? "Building…" : "Build"}
-            </button>
-          )}
-          {dirty ? (
-            <button type="button" disabled={busy} onClick={save} className={primaryButtonClass}>
-              Save
-            </button>
-          ) : null}
-        </span>
-      </div>
+    <div className="flex min-w-0 flex-col gap-3">
+      {result.teams.length === 0 ? (
+        <div className={`${cardClass} flex items-center justify-between gap-2 px-3 py-2.5 text-[15px] font-medium text-foreground`}>
+          <span className="truncate">{teamName(state, team)}</span>
+          <span className="shrink-0 text-sm font-normal text-foreground-tertiary">{signedUp.length} signed up</span>
+        </div>
+      ) : null}
 
       <div aria-busy={loading} className={`grid gap-3 transition-opacity ${loading ? "opacity-60" : ""}`}>
         {result.teams.map((relay) => (
-          <div key={relay.letter} className="min-w-0 rounded-lg border border-border bg-background">
+          <div key={relay.letter} className="min-w-0 rounded-xl border border-border bg-background">
             <div className="flex items-center justify-between gap-2 border-b border-border py-1.5 pl-3 pr-1.5 text-[15px] font-medium text-foreground">
               <span className="truncate">
                 {teamName(state, team)} {relay.letter}
               </span>
-              <span className="flex min-h-8 shrink-0 items-center gap-1">
-                <span className={`font-mono tabular-nums ${state.heatSheetFinal ? "pr-1.5" : ""}`}>{formatLegTime(loading ? saved.find((s) => s.letter === relay.letter)?.seedMs || null : relay.totalMs)}</span>
-                {state.heatSheetFinal ? null : (
-                  <IconAction icon="x" label="Remove Relay" disabled={busy} onClick={() => removeRelay(relay.letter)} />
-                )}
+              <span className="flex min-h-8 shrink-0 items-center pr-1.5 font-mono tabular-nums">
+                {formatLegTime(loading ? saved.find((s) => s.letter === relay.letter)?.seedMs || null : relay.totalMs)}
               </span>
             </div>
             {relay.legs.map((leg, i) => {
@@ -262,7 +205,7 @@ export default function TeamRelays({
                   draggable={!busy && field == null}
                   canDrop={canDrop}
                   onDrop={drop}
-                  className="gap-2.5 py-1.5 last:rounded-b-lg"
+                  className="gap-2.5 py-1.5 last:rounded-b-xl"
                 >
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
@@ -301,8 +244,7 @@ export default function TeamRelays({
                         timeMs={leg.timeMs}
                         onSave={(timeMs) => {
                           setEditing(null)
-                          setError(null)
-                          setResult((current) => setLegTime(current, relay.letter, i, timeMs))
+                          onChange((current) => setLegTime(current, relay.letter, i, timeMs))
                         }}
                         onCancel={() => setEditing(null)}
                       />
@@ -339,12 +281,11 @@ export default function TeamRelays({
           {showAlternates ? "Hide Alternates" : "Show Alternates"}
         </button>
       ) : null}
-      <FormError>{error}</FormError>
 
       {hasAlternates && showAlternates ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] items-start gap-3">
           {groups.map((group) => (
-            <div key={group.key} className="min-w-0 rounded-lg border border-border">
+            <div key={group.key} className="min-w-0 rounded-xl border border-border bg-background">
               {medley ? (
                 <div className="flex items-baseline justify-between gap-2 border-b border-border px-3 py-2">
                   <span className="text-[13px] font-medium text-foreground">{group.label}</span>
@@ -370,7 +311,7 @@ export default function TeamRelays({
                 <button
                   type="button"
                   onClick={() => setExpanded((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                  className="w-full rounded-b-lg border-t border-border px-3 py-2 text-left text-xs font-medium text-foreground-secondary transition-colors hover:bg-background-hover hover:text-foreground"
+                  className="w-full rounded-b-xl border-t border-border px-3 py-2 text-left text-xs font-medium text-foreground-secondary transition-colors hover:bg-background-hover hover:text-foreground"
                 >
                   {expanded[group.key] ? "Show less" : "Show more"}
                 </button>

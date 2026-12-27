@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
-import { intrasquadEventName, type IntrasquadEventItem } from "@swimbuzz/shared"
+import { intrasquadEventName, type IconName, type IntrasquadEventItem } from "@swimbuzz/shared"
 import {
   BREAK_MINUTES,
   BREAK_REST_MINUTES,
@@ -16,6 +16,9 @@ import { Panel } from "../Panel"
 import { HeatLanes } from "./HeatLanes"
 import { Empty, EventBadge, RowIcon, SmallButton, Working, type RunProps } from "./ui"
 import { useDragOrder, type PageScroll } from "./use-drag-order"
+import { useOrderOptimal } from "./use-order-optimal"
+
+const SHEET_ICONS = { psych: "psych", heats: "heat", timers: "stopwatch", results: "trophy" } as const satisfies Record<IntrasquadSheet, IconName>
 
 export function ProgramTab({
   state,
@@ -32,6 +35,7 @@ export function ProgramTab({
   const [ordering, setOrdering] = useState(false)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const program = useMemo(() => programOf(state), [state])
+  const optimal = useOrderOptimal(state)
   const move = (id: string, to: number) => void run({ type: "orderEvents", eventIds: movedEventIds(state, id, to) })
   const { drag, rowRef, handleProps } = useDragOrder(
     program.map(({ event }) => event.id),
@@ -69,6 +73,7 @@ export function ProgramTab({
   const names = new Map(state.swimmers.map((s) => [s.athleteId, s.name]))
   const started = state.lanes.some((l) => l.watchMs.length > 0 || l.status)
   const final = state.heatSheetFinal
+  const hasBreaks = program.some(({ event }) => event.breakMinutes)
   const sheets: IntrasquadSheet[] = state.settings.phoneTiming ? ["psych", "heats"] : ["psych", "heats", "timers"]
   const dragFrom = program.findIndex(({ event }) => event.id === drag?.id)
 
@@ -134,35 +139,43 @@ export function ProgramTab({
           <SmallButton
             key={kind}
             label={INTRASQUAD_SHEETS[kind]}
+            icon={SHEET_ICONS[kind]}
             busy={openingSheet === kind}
             // The sheet comes from what's saved.
             disabled={saving || openingSheet != null}
             onPress={() => openSheet(kind)}
           />
         ))}
-        {final ? null : (
-          <SmallButton
-            label="Reset to Optimal Order"
-            disabled={pending}
-            onPress={() => confirmOrder("Reset to the optimal order and clear breaks?", "Reset")}
-          />
-        )}
-        {final && !started ? (
-          <SmallButton label="Reopen Meet Program" disabled={pending} onPress={() => void run({ type: "finalizeHeats", final: false })} />
-        ) : null}
+        <View style={styles.actions}>
+          {final ? null : (
+            <SmallButton
+              label="Optimize"
+              icon="play"
+              disabled={pending || optimal !== false}
+              onPress={() =>
+                confirmOrder(hasBreaks ? "Optimize the event order and clear breaks?" : "Optimize the event order?", "Optimize")
+              }
+            />
+          )}
+          {final && !started ? (
+            <SmallButton label="Reopen" icon="unlock" disabled={pending} onPress={() => void run({ type: "finalizeHeats", final: false })} />
+          ) : null}
+          {final ? null : (
+            <SmallButton
+              label="Finalize"
+              icon="lock"
+              primary
+              disabled={pending}
+              onPress={() =>
+                Alert.alert("Finalize and post the meet program?", undefined, [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Finalize", onPress: () => void run({ type: "finalizeHeats", final: true }) },
+                ])
+              }
+            />
+          )}
+        </View>
       </View>
-      {final ? null : (
-        <Button
-          label="Finalize Meet Program"
-          disabled={pending}
-          onPress={() =>
-            Alert.alert("Finalize and post the meet program?", undefined, [
-              { text: "Cancel", style: "cancel" },
-              { text: "Finalize", onPress: () => void run({ type: "finalizeHeats", final: true }) },
-            ])
-          }
-        />
-      )}
 
       <Panel>
         {program.map((item, index) => {
@@ -230,6 +243,7 @@ export function ProgramTab({
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
+    actions: { flexDirection: "row", gap: spacing.xs, marginLeft: "auto" },
     sheets: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
     fill: { flex: 1 },
     row: { alignItems: "stretch", flexDirection: "row", minHeight: 54 },

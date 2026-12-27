@@ -1,156 +1,202 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { AppIcon } from "@/components/ui/AppIcon"
 import { DatePicker, TimePicker } from "@/components/ui/CustomDateTimePicker"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { DialogActions, Field, fieldInputClass, FieldRow, FormError } from "@/components/ui/FormFields"
 import Modal from "@/components/ui/Modal"
+import { SegmentedToggle, segmentedIconClass, segmentedIconOptionClass, segmentedIconStroke } from "@/components/ui/SegmentedToggle"
 import AthletePairingSelect, { rosterOptionsFromLastFirst } from "@/components/meet/AthletePairingSelect"
 import { toDateInput, toTimeInput } from "@/lib/date-input"
-import { formatTime } from "@/lib/utils"
+import { intrasquadEntryName, intrasquadEventName, zonedTimeToUtc, type IntrasquadSwimmerItem } from "@swimbuzz/shared"
 import {
-  formatZonedInstant,
-  intrasquadEntryName,
-  zonedTimeToUtc,
-  type IntrasquadEventItem,
-  type IntrasquadSwimmerItem,
-} from "@swimbuzz/shared"
-import { cardClass, Checkbox, ConfirmModal, Empty, EventBadge, primaryButtonClass, secondaryButtonClass, TeamPillToneFor, type RunProps } from "./ui"
-import { entrySeed, readTyped, relayTimesLabel, seedCheck, toggleTyped, typedTimes, type TypedTimes } from "@swimbuzz/shared/intrasquad"
+  bandClass,
+  cardClass,
+  Checkbox,
+  ConfirmModal,
+  Empty,
+  EventBadge,
+  iconButtonClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  TeamPillToneFor,
+  type RunProps,
+} from "./ui"
+import {
+  entriesByEvent,
+  entrySeed,
+  readTyped,
+  signupsOpenAt,
+  swimmerEntries,
+  swimmersByGender,
+  toggleTyped,
+  typedTimes,
+  type ListedEntry,
+  type TypedTimes,
+} from "@swimbuzz/shared/intrasquad"
 import { EventTime, RelayTimes } from "./EntryTimes"
 
-const CHECK_LABELS = { fast: "Faster than best", slow: "Slower than best", none: "No time on record" } as const
+const VIEWS = [
+  { value: "swimmers", label: "Swimmers", icon: "roster" },
+  { value: "events", label: "Events", icon: "eventOrder" },
+] as const
+
+const rowClass = "flex w-full border-t border-border px-4 text-left text-sm transition-colors hover:bg-background-hover"
+
+/** The time now, kept up to date only for when `at` passes. */
+function useNowPast(at: string | null): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const wait = at ? Date.parse(at) - Date.now() : NaN
+    // Longer than a timer can wait; the page won't be open that long.
+    if (!(wait < 2 ** 31)) return
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, wait))
+    return () => clearTimeout(timer)
+  }, [at])
+  return now
+}
 
 export default function EntriesTab(props: RunProps) {
-  const { state, run, pending } = props
+  const { state } = props
   const [editing, setEditing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [reopening, setReopening] = useState(false)
+  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("swimmers")
+  const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState("")
+  const now = useNowPast(state.settings.signupClosesAt)
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const shown = state.swimmers.filter((s) => words.every((w) => s.name.toLowerCase().includes(w)))
-  const events = new Map(state.events.map((e) => [e.id, e]))
-  const closes = state.settings.signupClosesAt
+  const open = signupsOpenAt(state.settings, now)
+  const noEvents = state.events.length === 0
+  const hasSwimmers = state.swimmers.length > 0
+  const searchLabel = `Search ${state.swimmers.length} ${state.swimmers.length === 1 ? "swimmer" : "swimmers"}…`
   // Someone who hasn't signed up yet has nothing to edit until they're picked.
   const available = state.roster.filter((a) => !state.swimmers.some((s) => s.athleteId === a.athleteId))
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {state.heatSheetFinal ? null : (
-          <>
-            <button
-              type="button"
-              disabled={pending || state.events.length === 0}
-              onClick={() =>
-                // Opening them again drops the event order.
-                state.eventsOrdered && !state.settings.signupsOpen
-                  ? setReopening(true)
-                  : run({ type: "settings", signupsOpen: !state.settings.signupsOpen })
-              }
-              className={state.settings.signupsOpen ? secondaryButtonClass : primaryButtonClass}
-            >
-              {state.settings.signupsOpen ? "Close Sign-Ups" : "Open Sign-Ups"}
-            </button>
-            <button type="button" onClick={() => setSettingsOpen(true)} className={secondaryButtonClass}>
-              Sign-Up Settings
-            </button>
-          </>
-        )}
-        <button type="button" disabled={state.events.length === 0} onClick={() => setAdding(true)} className={secondaryButtonClass}>
-          Add Swimmer
-        </button>
-        {state.settings.signupsOpen && closes ? (
-          <span className="text-sm tabular-nums text-foreground-secondary">Closes {formatZonedInstant(closes, state.timeZone).date}</span>
-        ) : null}
-        {state.swimmers.length > 0 ? (
-          <input
-            type="search"
-            aria-label="Search swimmers"
-            placeholder={`Search ${state.swimmers.length} ${state.swimmers.length === 1 ? "swimmer" : "swimmers"}…`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className={`${fieldInputClass} max-sm:w-full sm:ml-auto sm:max-w-64`}
-          />
-        ) : null}
-      </div>
+  function closeSearch() {
+    setSearching(false)
+    setQuery("")
+  }
 
-      {state.swimmers.length === 0 ? (
-        <Empty
-          action={
-            state.events.length === 0 ? (
-              <button type="button" onClick={() => props.goTo("events")} className={primaryButtonClass}>
-                Add Events
-              </button>
-            ) : null
-          }
-        >
-          {state.events.length === 0 ? "No events yet." : "No sign-ups yet."}
-        </Empty>
-      ) : shown.length === 0 ? (
-        <Empty>No matching swimmers.</Empty>
-      ) : (
-        <ul className={cardClass}>
-          {shown.map((s) => (
-            <li key={s.athleteId} className="border-t border-border first:border-t-0">
+  if (noEvents && !hasSwimmers) {
+    return (
+      <Empty
+        action={
+          <button type="button" onClick={() => props.goTo("events")} className={primaryButtonClass}>
+            Add Events
+          </button>
+        }
+      >
+        No events yet.
+      </Empty>
+    )
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          {hasSwimmers ? (
+            <>
+              <SegmentedToggle
+                selectedIndex={VIEWS.findIndex((v) => v.value === view)}
+                className="shrink-0 rounded-lg border border-border bg-background"
+              >
+                {VIEWS.map((v) => (
+                  <button
+                    key={v.value}
+                    type="button"
+                    aria-label={v.label}
+                    aria-pressed={v.value === view}
+                    onClick={() => setView(v.value)}
+                    className={segmentedIconOptionClass}
+                  >
+                    <AppIcon name={v.icon} className={segmentedIconClass} strokeWidth={segmentedIconStroke} />
+                    <HoverDetail label={v.label} />
+                  </button>
+                ))}
+              </SegmentedToggle>
+              {searching ? (
+                <div className="relative min-w-0 max-sm:flex-1 sm:w-64">
+                  <input
+                    type="search"
+                    autoFocus
+                    aria-label="Search swimmers"
+                    placeholder={searchLabel}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") closeSearch()
+                    }}
+                    onBlur={() => {
+                      if (!query.trim()) closeSearch()
+                    }}
+                    className={`${fieldInputClass} pr-9 [&::-webkit-search-cancel-button]:hidden`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Close search"
+                    onClick={closeSearch}
+                    className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-foreground-tertiary transition-colors hover:text-foreground"
+                  >
+                    <AppIcon name="x" className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Search swimmers"
+                  onClick={() => setSearching(true)}
+                  className={`${iconButtonClass} border-border bg-background text-foreground hover:bg-background-hover`}
+                >
+                  <AppIcon name="search" className="h-4 w-4" />
+                  <HoverDetail label="Search" />
+                </button>
+              )}
+            </>
+          ) : null}
+          {/* On a phone the search takes the rest of the row. */}
+          <div className={`ml-auto flex shrink-0 items-center gap-2 ${searching ? "max-sm:hidden" : ""}`}>
+            {state.heatSheetFinal ? null : (
               <button
                 type="button"
-                onClick={() => setEditing(s.athleteId)}
-                className="flex w-full flex-col gap-1.5 px-4 py-2.5 text-left transition-colors hover:bg-background-hover md:flex-row md:items-center md:gap-4"
+                aria-haspopup="dialog"
+                aria-label={open ? "Sign-Ups Open" : "Sign-Ups Closed"}
+                onClick={() => setSettingsOpen(true)}
+                className={`${secondaryButtonClass} h-[38px] whitespace-nowrap`}
               >
-                <span
-                  className={`flex w-56 shrink-0 items-center text-sm font-medium ${s.scratched ? "text-foreground-tertiary line-through" : "text-foreground"}`}
-                >
-                  <span className="truncate">{s.name}</span>
-                  <TeamPillToneFor settings={state.settings} team={s.team} />
-                </span>
-                <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  {s.entries
-                    .map((entry) => ({ entry, event: events.get(entry.eventId) }))
-                    .filter((x): x is { entry: (typeof x)["entry"]; event: IntrasquadEventItem } => x.event != null)
-                    .sort((a, b) => state.events.indexOf(a.event) - state.events.indexOf(b.event))
-                    .map(({ entry, event }) => {
-                      const seedMs = entry.coachSeedMs ?? entry.seedMs
-                      const best = state.bests[s.athleteId]?.[event.event]
-                      const check = seedMs != null ? seedCheck(seedMs, best) : null
-                      return (
-                        <span
-                          key={entry.eventId}
-                          className={`relative whitespace-nowrap ${entry.scratched ? "text-foreground-tertiary line-through" : "text-foreground-secondary"}`}
-                        >
-                          {intrasquadEntryName(event)}
-                          {event.isRelay && entry.legMs.length > 0 ? (
-                            <span className="ml-1.5 tabular-nums text-foreground">{relayTimesLabel(event, entry.legMs)}</span>
-                          ) : null}
-                          {seedMs != null ? (
-                            <span className={`ml-1.5 tabular-nums ${check && !entry.scratched ? "text-warning-text" : "text-foreground"}`}>
-                              {formatTime(seedMs)}
-                            </span>
-                          ) : null}
-                          {check ? <HoverDetail label={best ? `${CHECK_LABELS[check]} (${formatTime(best)})` : CHECK_LABELS[check]} /> : null}
-                        </span>
-                      )
-                    })}
-                </span>
+                <span aria-hidden className={`size-2 rounded-full ${open ? "bg-success-text" : "bg-foreground-tertiary"}`} />
+                {open ? "Open" : "Closed"}
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+            <button
+              type="button"
+              aria-label="Add Swimmer"
+              disabled={noEvents}
+              onClick={() => setAdding(true)}
+              className={`${iconButtonClass} border-primary bg-primary-bg text-accent hover:bg-primary-bg-hover`}
+            >
+              <AppIcon name="plus" className="h-4 w-4" />
+              <HoverDetail label="Add Swimmer" />
+            </button>
+          </div>
+        </div>
 
-      {reopening ? (
-        <ConfirmModal
-          title="Open sign-ups and clear the event order?"
-          confirmLabel="Open Sign-Ups"
-          pending={pending}
-          onClose={() => setReopening(false)}
-          onConfirm={async () => {
-            await run({ type: "settings", signupsOpen: true })
-            setReopening(false)
-          }}
-        />
-      ) : null}
+        {shown.length === 0 ? (
+          <Empty>{hasSwimmers ? "No matching swimmers." : "No sign-ups yet."}</Empty>
+        ) : (
+          <section className={cardClass}>
+            {view === "swimmers" ? (
+              <SwimmerList state={state} swimmers={shown} onEdit={setEditing} />
+            ) : (
+              <EventList state={state} swimmers={shown} onEdit={setEditing} />
+            )}
+          </section>
+        )}
+      </div>
+
       {adding ? (
         <AddSwimmerModal
           available={available}
@@ -163,8 +209,99 @@ export default function EntriesTab(props: RunProps) {
       ) : null}
       {editing ? <SwimmerModal key={editing} {...props} athleteId={editing} onClose={() => setEditing(null)} /> : null}
       {settingsOpen ? <SignupSettingsModal {...props} onClose={() => setSettingsOpen(false)} /> : null}
-    </div>
+    </>
   )
+}
+
+type ListProps = Pick<RunProps, "state"> & { swimmers: IntrasquadSwimmerItem[]; onEdit: (athleteId: string) => void }
+
+/** An entry's time, or a relay's leg times. */
+function EntryTimes({ entry }: { entry: ListedEntry }) {
+  const color = entry.scratched ? "text-foreground-tertiary line-through" : entry.check ? "text-warning-text" : "text-foreground"
+  if (entry.legs.length === 0) return entry.time ? <span className={`font-medium tabular-nums ${color}`}>{entry.time}</span> : null
+  return (
+    <span className={`flex flex-wrap gap-x-2 text-[13px] font-medium tabular-nums ${color}`}>
+      {entry.legs.map((leg, i) => (
+        <span key={i} className={`relative whitespace-nowrap ${leg.check ? "text-warning-text" : ""}`}>
+          {leg.tag ? <span className="mr-1 text-[10px] font-semibold text-foreground-tertiary">{leg.tag}</span> : null}
+          {leg.time}
+          {leg.check ? <HoverDetail label={leg.check} /> : null}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function SwimmerList({ state, swimmers, onEdit }: ListProps) {
+  return swimmersByGender(swimmers).map((group) => (
+    <section key={group.label} className="border-t border-border first:border-t-0">
+      <h2 className={bandClass}>
+        <span className="flex-1">{group.label}</span>
+        <span className="tabular-nums">{group.count}</span>
+      </h2>
+      <ul>
+        {group.rows.map((s) => (
+          <li key={s.athleteId}>
+            <button type="button" onClick={() => onEdit(s.athleteId)} className={`${rowClass} flex-col gap-1.5 py-2.5 md:flex-row md:gap-4`}>
+              <span className="flex w-full shrink-0 items-center self-start font-medium md:w-52">
+                <span className={`truncate ${s.scratched ? "text-foreground-tertiary line-through" : "text-foreground"}`}>{s.name}</span>
+                <TeamPillToneFor settings={state.settings} team={s.team} />
+              </span>
+              {/* One width for every entry, so they line up and a longer row is more events. */}
+              <span className="grid w-full min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-x-3 gap-y-2 md:grid-cols-[repeat(auto-fill,7.75rem)]">
+                {swimmerEntries(state, s).map((entry) => (
+                  <span key={entry.event.id} className="flex min-w-0 flex-col">
+                    <span className={`text-xs ${entry.scratched ? "text-foreground-tertiary line-through" : "text-foreground-secondary"}`}>
+                      {entry.shortName}
+                    </span>
+                    <span className="relative self-start">
+                      <EntryTimes entry={entry} />
+                      {entry.check ? <HoverDetail label={entry.check} /> : null}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
+}
+
+function EventList({ state, swimmers, onEdit }: ListProps) {
+  return entriesByEvent(state, swimmers).map(({ event, rows, count }) => (
+    <section key={event.id} className="border-t border-border first:border-t-0">
+      <h2 className={bandClass}>
+        <EventBadge number={event.number} />
+        <span className="min-w-0 flex-1 truncate">{intrasquadEventName(event)}</span>
+        <span className="tabular-nums">{count}</span>
+      </h2>
+      {/* Fastest first, across and then down. */}
+      <ul className="grid grid-cols-2 border-t border-border p-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {rows.map((entry) => (
+          <li key={entry.swimmer.athleteId} className="min-w-0">
+            <button
+              type="button"
+              onClick={() => onEdit(entry.swimmer.athleteId)}
+              className="flex h-full w-full flex-col rounded-lg px-3 py-1.5 text-left text-sm transition-colors hover:bg-background-hover"
+            >
+              <span className="flex w-full min-w-0 items-center">
+                <span className={`truncate ${entry.scratched ? "text-foreground-tertiary line-through" : "text-foreground"}`}>
+                  {entry.swimmer.name}
+                </span>
+                <TeamPillToneFor settings={state.settings} team={entry.swimmer.team} />
+              </span>
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                <EntryTimes entry={entry} />
+                {entry.check ? <span className="text-xs tabular-nums text-warning-text">{entry.check}</span> : null}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))
 }
 
 function AddSwimmerModal({
@@ -318,7 +455,9 @@ function SwimmerModal({ state, run, pending, error: failure, athleteId, onClose 
 }
 
 function SignupSettingsModal({ state, run, pending, onClose }: RunProps & { onClose: () => void }) {
-  const { signupClosesAt, maxEvents, maxRelays } = state.settings
+  const { signupsOpen, signupClosesAt, maxEvents, maxRelays } = state.settings
+  const [open, setOpen] = useState(signupsOpen)
+  const [confirming, setConfirming] = useState(false)
   const [date, setDate] = useState(toDateInput(signupClosesAt, state.timeZone))
   const [time, setTime] = useState(toTimeInput(signupClosesAt, state.timeZone) || "23:59")
   const [events, setEvents] = useState(maxEvents?.toString() ?? "")
@@ -332,6 +471,30 @@ function SignupSettingsModal({ state, run, pending, onClose }: RunProps & { onCl
       ] as const,
     [events, relays]
   )
+
+  async function save() {
+    const saved = await run({
+      type: "settings",
+      // Only when it changes: opening them clears the event order.
+      ...(open === signupsOpen ? {} : { signupsOpen: open }),
+      signupClosesAt: date ? zonedTimeToUtc(date, time || "23:59", state.timeZone).toISOString() : null,
+      maxEvents: limit(events),
+      maxRelays: limit(relays),
+    })
+    if (saved) onClose()
+  }
+
+  if (confirming) {
+    return (
+      <ConfirmModal
+        title="Open sign-ups and clear the event order?"
+        confirmLabel="Open Sign-Ups"
+        pending={pending}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => void save()}
+      />
+    )
+  }
   return (
     <Modal
       open
@@ -339,18 +502,33 @@ function SignupSettingsModal({ state, run, pending, onClose }: RunProps & { onCl
       closeDisabled={pending}
       maxWidth="sm"
       title="Sign-Up Settings"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault()
-        const saved = await run({
-          type: "settings",
-          signupClosesAt: date ? zonedTimeToUtc(date, time || "23:59", state.timeZone).toISOString() : null,
-          maxEvents: limit(events),
-          maxRelays: limit(relays),
-        })
-        if (saved) onClose()
+        if (open && !signupsOpen && state.eventsOrdered) setConfirming(true)
+        else void save()
       }}
       footer={<DialogActions onCancel={onClose} submitLabel="Save" pending={pending} />}
     >
+      <div className="flex items-center justify-between gap-3 text-sm font-medium text-foreground">
+        Sign-Ups Open
+        <button
+          type="button"
+          role="switch"
+          aria-checked={open}
+          aria-label="Sign-Ups Open"
+          disabled={pending || (!open && state.events.length === 0)}
+          onClick={() => setOpen(!open)}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            open ? "bg-primary" : "bg-fill-secondary"
+          }`}
+        >
+          <span
+            className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full shadow transition-transform ${
+              open ? "translate-x-5 bg-background" : "translate-x-0 bg-primary"
+            }`}
+          />
+        </button>
+      </div>
       <FieldRow>
         <Field label="Closes">
           <DatePicker value={date} onChange={setDate} ariaLabel="Closing date" clearable />

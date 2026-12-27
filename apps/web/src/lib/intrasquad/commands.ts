@@ -24,8 +24,9 @@ import {
   MAX_WATCHES,
   movedLanes,
   orderForRest,
-  orderInput,
+  newOrderInput,
   planEvents,
+  relaySetsLost,
   relaySetsWith,
   reorderEvents,
   swumEvents,
@@ -152,6 +153,7 @@ async function saveSwimmer(ctx: Context, command: Extract<IntrasquadCommand, { t
         })
     : []
 
+  const lostRelays = relaySetsLost(state, command.athleteId, removed)
   const changed: { event: string; seedMs: number }[] = []
   await prisma.$transaction(async (tx) => {
     const swimmer = await tx.intrasquadSwimmer.upsert({
@@ -160,6 +162,7 @@ async function saveSwimmer(ctx: Context, command: Extract<IntrasquadCommand, { t
       update: {},
     })
     await tx.intrasquadEntry.deleteMany({ where: { swimmerId: swimmer.id, eventId: { in: removed } } })
+    if (lostRelays.length > 0) await tx.intrasquadRelay.deleteMany({ where: { OR: lostRelays } })
     await tx.intrasquadEntry.createMany({
       data: added.map((eventId) => ({
         swimmerId: swimmer.id,
@@ -401,10 +404,9 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       break
     case "makeOrder": {
       assertOpen(state)
-      const events = orderInput(state)
+      const events = newOrderInput(state)
       if (events.length === 0) throw new IntrasquadError("No entries yet")
-      // A new order starts without breaks: the old ones were for the old order.
-      const order = orderForRest(events.map((e) => ({ ...e, breakMs: 0 })))
+      const order = orderForRest(events)
       const placed = new Set(order)
       await renumber([...order, ...state.events.filter((e) => !placed.has(e.id)).map((e) => e.id)])
       await prisma.$transaction([
@@ -444,7 +446,7 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       assertOpen(state)
       await prisma.$transaction([
         prisma.intrasquadRelay.deleteMany({
-          where: { event: { intrasquadId }, OR: relaySetsWith(state.relays, new Set([command.athleteId])) },
+          where: { event: { intrasquadId }, OR: relaySetsLost(state, command.athleteId, state.events.map((e) => e.id)) },
         }),
         prisma.intrasquadSwimmer.deleteMany({ where: { intrasquadId, athleteId: command.athleteId } }),
         reseed({ event: { intrasquadId } }),
@@ -461,12 +463,13 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
         })
       } else {
         await prisma.intrasquadSwimmer.update({ where: { id: swimmer.id }, data: { scratched: command.scratched } })
-        // Before meet day their relays are built again; on it, the coach swaps someone in.
-        if (command.scratched && !state.heatSheetFinal) {
-          await prisma.intrasquadRelay.deleteMany({
-            where: { event: { intrasquadId }, OR: relaySetsWith(state.relays, new Set([command.athleteId])) },
-          })
-        }
+      }
+      // Before meet day their relays are built again; on it, the coach swaps someone in.
+      if (command.scratched && !state.heatSheetFinal) {
+        const from = command.eventId ? [command.eventId] : state.events.map((e) => e.id)
+        await prisma.intrasquadRelay.deleteMany({
+          where: { event: { intrasquadId }, OR: relaySetsLost(state, command.athleteId, from) },
+        })
       }
       if (!state.heatSheetFinal) await reseed({ event: { intrasquadId } })
       break
@@ -478,6 +481,14 @@ export async function runIntrasquadCommand(meetId: string, command: IntrasquadCo
       await setTeams(ctx, [...balanceTeams(swimmers, balanceRelays(state))].map(([athleteId, team]) => ({ athleteId, team })), true)
       break
     }
+    case "clearTeams":
+      assertOpen(state)
+      await prisma.$transaction([
+        prisma.intrasquadRelay.deleteMany({ where: { event: { intrasquadId } } }),
+        prisma.intrasquadSwimmer.updateMany({ where: { intrasquadId }, data: { team: null, teamLocked: false } }),
+        reseed({ event: { intrasquadId } }),
+      ])
+      break
     case "setTeams":
       await setTeams(ctx, command.teams)
       break

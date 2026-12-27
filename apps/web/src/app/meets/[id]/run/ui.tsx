@@ -31,6 +31,11 @@ export type RunProps = {
 }
 
 export const cardClass = "overflow-hidden rounded-xl border border-border bg-background"
+/** Heads a group of rows inside a card. */
+export const bandClass = "flex items-center gap-2 bg-fill-secondary/60 px-4 py-1.5 text-xs font-medium text-foreground-secondary"
+/** A square button in a card's heading; add its colors. */
+export const iconButtonClass =
+  "relative inline-flex size-[38px] shrink-0 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 /** A best time that fills in the entry when pressed. */
 export const pbButtonClass =
   "shrink-0 whitespace-nowrap rounded-md border border-border px-2 py-1 text-xs font-medium tabular-nums text-foreground transition-colors hover:bg-background-hover"

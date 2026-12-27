@@ -1,4 +1,5 @@
 import { INTRASQUAD_RELAY_MIN, type IntrasquadCommand, type IntrasquadEventItem, type IntrasquadState } from "../intrasquad"
+import { relaySetsWith } from "./relay-sets"
 import { eventHappens } from "./view"
 
 export type RelaySets = Extract<IntrasquadCommand, { type: "saveRelays" }>["sets"]
@@ -34,6 +35,24 @@ export function toRelaySet(lineup: RelayLineup[]): RelaySets[number]["relays"] {
 
 /** As many relays as this many sign-ups fill. */
 export const relaysFor = (signedUp: number) => Math.min(MAX_RELAYS, Math.floor(signedUp / 4))
+
+/**
+ * The relays that go when a swimmer leaves some events: the sets they're on, to be built again from who's left,
+ * and any with more relays than the sign-ups left fill.
+ */
+export function relaySetsLost(state: IntrasquadState, athleteId: string, eventIds: readonly string[]) {
+  const team = state.swimmers.find((s) => s.athleteId === athleteId)?.team
+  if (!team) return []
+  const theirs = relaySetsWith(state.relays, new Set([athleteId]))
+  return state.events
+    .filter((e) => e.isRelay && eventIds.includes(e.id))
+    .filter((event) => {
+      const built = state.relays.filter((r) => r.eventId === event.id && r.team === team).length
+      const left = relayPool(state, event, team).signedUp.filter((s) => s.athleteId !== athleteId).length
+      return theirs.some((r) => r.eventId === event.id) || built > relaysFor(left)
+    })
+    .map((event) => ({ eventId: event.id, team }))
+}
 
 /** Relays a team has the sign-ups for and hasn't built. */
 export function unbuiltRelays(state: IntrasquadState) {

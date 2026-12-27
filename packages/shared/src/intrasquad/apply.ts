@@ -3,6 +3,7 @@ import { IntrasquadError } from "./error"
 import { planEvents } from "./events"
 import { reorderEvents } from "./program"
 import { relaySetsWith } from "./relay-sets"
+import { relaySetsLost } from "./relays"
 import { eventLanes, numberEvents } from "./view"
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -38,11 +39,12 @@ export function movedLanes(state: IntrasquadState, { eventId, from, to }: Move):
   })
 }
 
+const withoutSets = (state: IntrasquadState, gone: { eventId: string; team: number }[]) =>
+  state.relays.filter((r) => !gone.some((g) => g.eventId === r.eventId && g.team === r.team))
+
 /** Without the relay sets any of these swimmers are on. */
-function withoutRelays(state: IntrasquadState, athleteIds: ReadonlySet<string>) {
-  const gone = relaySetsWith(state.relays, athleteIds)
-  return state.relays.filter((r) => !gone.some((g) => g.eventId === r.eventId && g.team === r.team))
-}
+const withoutRelays = (state: IntrasquadState, athleteIds: ReadonlySet<string>) =>
+  withoutSets(state, relaySetsWith(state.relays, athleteIds))
 
 /**
  * The meet as a command will leave it, to show while it's being saved. Null for the ones only the
@@ -105,7 +107,7 @@ export function applyCommand(state: IntrasquadState, command: IntrasquadCommand)
       return reseeded({
         ...state,
         swimmers: state.swimmers.filter((s) => s.athleteId !== command.athleteId),
-        relays: withoutRelays(state, new Set([command.athleteId])),
+        relays: withoutSets(state, relaySetsLost(state, command.athleteId, state.events.map((e) => e.id))),
       })
     case "scratch": {
       const { athleteId, eventId, scratched } = command
@@ -115,7 +117,10 @@ export function applyCommand(state: IntrasquadState, command: IntrasquadCommand)
           if (s.athleteId !== athleteId) return s
           return eventId ? { ...s, entries: s.entries.map((e) => (e.eventId === eventId ? { ...e, scratched } : e)) } : { ...s, scratched }
         }),
-        relays: !eventId && scratched && !final ? withoutRelays(state, new Set([athleteId])) : state.relays,
+        relays:
+          scratched && !final
+            ? withoutSets(state, relaySetsLost(state, athleteId, eventId ? [eventId] : state.events.map((e) => e.id)))
+            : state.relays,
       })
     }
     case "lockTeam":
@@ -123,6 +128,9 @@ export function applyCommand(state: IntrasquadState, command: IntrasquadCommand)
         ...state,
         swimmers: state.swimmers.map((s) => (s.athleteId === command.athleteId ? { ...s, teamLocked: command.locked } : s)),
       }
+    case "clearTeams":
+      if (final) return null
+      return reseeded({ ...state, swimmers: state.swimmers.map((s) => ({ ...s, team: null, teamLocked: false })), relays: [] })
     case "setTeams": {
       const teams = new Map(command.teams.map((t) => [t.athleteId, t.team]))
       const moving = new Set(state.swimmers.filter((s) => (teams.get(s.athleteId) ?? s.team) !== s.team).map((s) => s.athleteId))

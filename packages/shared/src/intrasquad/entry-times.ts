@@ -22,6 +22,19 @@ export function relayTimesLabel(event: Pick<EntryEvent, "event" | "isRelay">, le
     .join(", ")
 }
 
+const LEG_TAGS: Record<string, string> = { Back: "BK", Breast: "BR", Fly: "FL", Free: "FR" }
+
+/** One leg time given for a relay. `tag` is its stroke, or null when every leg is the same. */
+export type RelayLegTag = { tag: string | null; swim: string; ms: number }
+
+/** A relay entry's times where there's little room: "BR" and 33.10. */
+export function relayLegTags(event: Pick<EntryEvent, "event" | "isRelay">, legMs: readonly number[]): RelayLegTag[] {
+  const swims = entrySwims(event)
+  return swims.flatMap((swim, i) =>
+    legMs[i] ? [{ tag: swims.length > 1 ? (LEG_TAGS[strokeName(swim)] ?? strokeName(swim)) : null, swim, ms: legMs[i] }] : []
+  )
+}
+
 /** What's typed on an entry form: the events picked, by id, each with a box per swim. */
 export type TypedTimes = Record<string, string[]>
 

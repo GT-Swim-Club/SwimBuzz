@@ -82,11 +82,15 @@ function shuffled(count: number, seed: number): number[] {
   return order
 }
 
+/** The events in an order that's the same however they're listed, so the same entries always get the same search. */
+const listed = (events: readonly OrderEvent[]) => [...events].sort((a, b) => (a.id < b.id ? -1 : 1))
+
 /**
- * An order of events in which nobody swims two in a row and nobody's swims are too close together, as
+ * Looks for an order in which nobody swims two in a row and nobody's swims are too close together, as
  * far as the entries allow: move one event at a time while that helps, from several starting orders.
+ * Pauses often, for whoever can't wait for all of it at once.
  */
-export function orderForRest(events: readonly OrderEvent[]): string[] {
+function* search(events: readonly OrderEvent[]): Generator<void, { ids: string[]; cost: number }> {
   const prepared = prepare(events)
   let best = events.map((_, i) => i)
   let bestCost = costOf(prepared, best)
@@ -114,6 +118,7 @@ export function orderForRest(events: readonly OrderEvent[]): string[] {
             }
           }
         }
+        yield
       }
       order = next
     }
@@ -122,8 +127,53 @@ export function orderForRest(events: readonly OrderEvent[]): string[] {
       bestCost = cost
     }
   }
-  return best.map((i) => events[i].id)
+  return { ids: best.map((i) => events[i].id), cost: bestCost }
 }
+
+/** How far the events, as listed, are from everyone being rested. */
+export function orderCost(events: readonly OrderEvent[]): number {
+  return costOf(prepare(events), events.map((_, i) => i))
+}
+
+/** The most rested order of these events: theirs already, when nothing better is found. */
+export function orderForRest(events: readonly OrderEvent[]): string[] {
+  const searching = search(listed(events))
+  let step = searching.next()
+  while (!step.done) step = searching.next()
+  return step.value.cost < orderCost(events) - 1e-6 ? step.value.ids : events.map((e) => e.id)
+}
+
+/** The same for the same entries, whatever order the events are in. */
+export const orderKey = (events: readonly OrderEvent[]) => JSON.stringify(listed(events).map((e) => [e.id, e.breakMs ?? 0, e.heats]))
+
+/** How long the search may hold up a page before letting it catch up. */
+const SLICE_MS = 8
+let lastBest: { key: string; cost: number } | null = null
+
+/** Finds the `orderCost` of the most rested order a little at a time, so the page keeps up. Returns a way to stop. */
+export function findBestOrderCost(events: readonly OrderEvent[], found: (cost: number) => void): () => void {
+  const key = orderKey(events)
+  const searching = search(listed(events))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function work() {
+    if (lastBest?.key !== key) {
+      const until = Date.now() + SLICE_MS
+      let step = searching.next()
+      while (!step.done && Date.now() < until) step = searching.next()
+      if (!step.done) {
+        timer = setTimeout(work, 0)
+        return
+      }
+      lastBest = { key, cost: step.value.cost }
+    }
+    found(lastBest.cost)
+  }
+  timer = setTimeout(work, 0)
+  return () => clearTimeout(timer)
+}
+
+/** Whether nothing more rested than the events as listed was found. */
+export const orderOptimal = (events: readonly OrderEvent[], bestCost: number) => orderCost(events) <= bestCost + 1e-6
 
 /** Anyone with less rest than this between two swims gets a break suggested. */
 export const BREAK_REST_MINUTES = 3

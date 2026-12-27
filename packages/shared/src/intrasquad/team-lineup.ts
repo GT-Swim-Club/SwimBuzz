@@ -11,7 +11,7 @@ import {
 } from "../relay-lineup"
 import { relayLegTimes } from "./entry-times"
 import { relayLegEvents } from "./relay-projection"
-import { relayPool } from "./relays"
+import { relayPool, type RelayLineup } from "./relays"
 
 /** One team's relays in one event while staff put them together, on the web and in the phone app. */
 
@@ -91,6 +91,22 @@ export function lineupChanged(state: IntrasquadState, event: IntrasquadEventItem
   if (lineupKey(lineupTeamsOf(result)) !== lineupKey(savedLineup(state, event, team))) return true
   const saved = savedRelays(state, event, team)
   return !state.heatSheetFinal && result.teams.some((t, i) => (t.totalMs ?? 0) !== saved[i]?.seedMs)
+}
+
+/**
+ * Whether these relays are already the fastest ones: the same swimmers on every leg, or a tie. A coach's own
+ * time never counts as a tie, since the fastest relays are found without it.
+ */
+export function relaysOptimal(result: RelayResult, best: RelayLineup[]): boolean {
+  return (
+    result.teams.length === best.length &&
+    result.teams.every(({ legs, totalMs }, i) => {
+      const fastest = best[i].legs
+      if (legs.every((leg, j) => leg.athleteId === fastest[j]?.athleteId)) return true
+      if (totalMs == null || legs.some((leg) => leg.custom) || fastest.some((leg) => leg.timeMs == null)) return false
+      return totalMs <= fastest.reduce((sum, leg) => sum + leg.timeMs!, 0)
+    })
+  )
 }
 
 /** Why a lineup can't be saved, or null. */

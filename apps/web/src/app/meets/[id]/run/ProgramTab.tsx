@@ -8,6 +8,7 @@ import HoverDetail from "@/components/ui/HoverDetail"
 import HeatsGrid from "./HeatsGrid"
 import { cardClass, ConfirmModal, Empty, EventBadge, IconAction, primaryButtonClass, secondaryButtonClass, type RunProps } from "./ui"
 import { useDragOrder } from "./use-drag-order"
+import { useOrderOptimal } from "./use-order-optimal"
 import { intrasquadEventName, type IntrasquadEventItem } from "@swimbuzz/shared"
 import {
   BREAK_MINUTES,
@@ -18,19 +19,20 @@ import {
 } from "@swimbuzz/shared/intrasquad"
 
 const PRINTS = [
-  { kind: "psych", label: "Psych Sheet" },
-  { kind: "heats", label: "Heat Sheet" },
-  { kind: "timers", label: "Timer Sheets" },
+  { kind: "psych", label: "Psych Sheet", icon: "psych" },
+  { kind: "heats", label: "Heat Sheet", icon: "heat" },
+  { kind: "timers", label: "Timer Sheets", icon: "stopwatch" },
 ] as const
 
 const smallButtonClass =
   "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 
 export default function ProgramTab({ state, run, pending, saving, goTo }: RunProps) {
-  const [confirming, setConfirming] = useState<"close" | "reset" | "finalize" | null>(null)
+  const [confirming, setConfirming] = useState<"close" | "optimize" | "finalize" | null>(null)
   const [ordering, setOrdering] = useState(false)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const program = useMemo(() => programOf(state), [state])
+  const optimal = useOrderOptimal(state)
   const { drag, rowRef, handleProps } = useDragOrder(
     program.map(({ event }) => event.id),
     (id, to) => void run({ type: "orderEvents", eventIds: movedEventIds(state, id, to) })
@@ -86,6 +88,7 @@ export default function ProgramTab({ state, run, pending, saving, goTo }: RunPro
   const names = new Map(state.swimmers.map((s) => [s.athleteId, s.name]))
   const started = state.lanes.some((l) => l.watchMs.length > 0 || l.status)
   const final = state.heatSheetFinal
+  const hasBreaks = program.some(({ event }) => event.breakMinutes)
   const dragFrom = program.findIndex(({ event }) => event.id === drag?.id)
 
   function toggle(id: string) {
@@ -157,7 +160,7 @@ export default function ProgramTab({ state, run, pending, saving, goTo }: RunPro
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        {PRINTS.filter(({ kind }) => kind !== "timers" || !state.settings.phoneTiming).map(({ kind, label }) => (
+        {PRINTS.filter(({ kind }) => kind !== "timers" || !state.settings.phoneTiming).map(({ kind, label, icon }) => (
           <FilePreviewButton
             // A new preview after every change, never a cached one.
             key={kind}
@@ -168,24 +171,34 @@ export default function ProgramTab({ state, run, pending, saving, goTo }: RunPro
             disabled={saving}
             className={secondaryButtonClass}
           >
+            <AppIcon name={icon} className="h-4 w-4" />
             {label}
           </FilePreviewButton>
         ))}
-        {final ? null : (
-          <button type="button" disabled={pending} onClick={() => setConfirming("reset")} className={secondaryButtonClass}>
-            Reset to Optimal Order
-          </button>
-        )}
-        {started ? null : (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => (final ? run({ type: "finalizeHeats", final: false }) : setConfirming("finalize"))}
-            className={`${final ? secondaryButtonClass : primaryButtonClass} sm:ml-auto`}
-          >
-            {final ? "Reopen Meet Program" : "Finalize Meet Program"}
-          </button>
-        )}
+        <div className="ml-auto flex gap-2">
+          {final ? null : (
+            <button
+              type="button"
+              disabled={pending || ordering || optimal !== false}
+              onClick={() => setConfirming("optimize")}
+              className={secondaryButtonClass}
+            >
+              <AppIcon name="play" className="h-4 w-4" />
+              Optimize
+            </button>
+          )}
+          {started ? null : (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => (final ? run({ type: "finalizeHeats", final: false }) : setConfirming("finalize"))}
+              className={final ? secondaryButtonClass : primaryButtonClass}
+            >
+              <AppIcon name={final ? "unlock" : "lock"} className="h-4 w-4" />
+              {final ? "Reopen" : "Finalize"}
+            </button>
+          )}
+        </div>
       </div>
 
       {ordering ? (
@@ -245,10 +258,10 @@ export default function ProgramTab({ state, run, pending, saving, goTo }: RunPro
         </ol>
       )}
 
-      {confirming === "reset" ? (
+      {confirming === "optimize" ? (
         <ConfirmModal
-          title="Reset to the optimal order and clear breaks?"
-          confirmLabel="Reset"
+          title={hasBreaks ? "Optimize the event order and clear breaks?" : "Optimize the event order?"}
+          confirmLabel="Optimize"
           pending={pending}
           onClose={() => setConfirming(null)}
           onConfirm={makeOrder}

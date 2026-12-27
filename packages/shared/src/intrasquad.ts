@@ -140,6 +140,8 @@ export type IntrasquadCommand =
   | { type: "removeSwimmer"; athleteId: string }
   | { type: "scratch"; athleteId: string; eventId?: string; scratched: boolean }
   | { type: "balance" }
+  /** Take everyone off their team and unlock them; relays go too, as each is one team's. */
+  | { type: "clearTeams" }
   | { type: "setTeams"; teams: { athleteId: string; team: 1 | 2 }[] }
   | { type: "lockTeam"; athleteId: string; locked: boolean }
   /** Each set replaces one team's relays in one event. */

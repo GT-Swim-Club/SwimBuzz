@@ -472,6 +472,10 @@ export const ICONS = {
     { tag: "rect", x: 3, y: 11, width: 18, height: 11, rx: 2 },
     { tag: "path", d: "M7 11V7a5 5 0 0 1 10 0v4" },
   ],
+  unlock: [
+    { tag: "rect", x: 3, y: 11, width: 18, height: 11, rx: 2 },
+    { tag: "path", d: "M7 11V7a5 5 0 0 1 9.9-1" },
+  ],
   trash: [
     { tag: "path", d: "M3 6h18" },
     { tag: "path", d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" },
@@ -498,6 +502,7 @@ export const ICONS = {
     { tag: "path", d: "M5 12h14" },
     { tag: "path", d: "M12 5v14" },
   ],
+  play: [{ tag: "path", d: "M7 4v16l13-8z" }],
   rotateCcw: [
     { tag: "path", d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" },
     { tag: "polyline", points: "3 3 3 8 8 8" },

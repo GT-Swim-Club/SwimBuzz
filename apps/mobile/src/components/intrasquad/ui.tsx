@@ -87,12 +87,14 @@ export function EventTitle({ event, children }: { event: IntrasquadEventItem; ch
 /** A small button inside a row or a card's header. */
 export function SmallButton({
   label,
+  icon,
   onPress,
   primary = false,
   disabled = false,
   busy = false,
 }: {
   label: string
+  icon?: IconName
   onPress: () => void
   primary?: boolean
   disabled?: boolean
@@ -117,7 +119,10 @@ export function SmallButton({
       {busy ? (
         <ActivityIndicator size="small" color={c.textSecondary} />
       ) : (
-        <Text style={[styles.smallText, primary && styles.smallPrimaryText]}>{label}</Text>
+        <>
+          {icon ? <Icon name={icon} size={16} color={primary ? c.accent : c.text} /> : null}
+          <Text style={[styles.smallText, primary && styles.smallPrimaryText]}>{label}</Text>
+        </>
       )}
     </Pressable>
   )
@@ -231,6 +236,8 @@ function makeStyles(c: ColorPalette) {
       borderColor: c.border,
       borderRadius: radii.md,
       borderWidth: 1,
+      flexDirection: "row",
+      gap: 6,
       height: 34,
       justifyContent: "center",
       minWidth: 58,

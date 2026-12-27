@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react"
-import { Animated, Easing, StyleSheet, View } from "react-native"
+import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native"
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect"
 import { spacing } from "@swimbuzz/tokens"
 import { useThemePreference } from "../lib/theme"
@@ -20,12 +20,14 @@ export function ExpandingSearch({
   onChange,
   placeholder,
   children,
+  style,
 }: {
   value: string
   onChange: (value: string) => void
   /** Also the button's spoken label, e.g. "Search athletes or events". */
   placeholder: string
   children: ReactNode
+  style?: StyleProp<ViewStyle>
 }) {
   const { colorScheme } = useThemePreference()
   const glass = isLiquidGlassAvailable()
@@ -56,7 +58,7 @@ export function ExpandingSearch({
 
   const button = <ToolbarButton icon="search" label={placeholder} onPress={expand} />
   return (
-    <View onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)} style={styles.row}>
+    <View onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)} style={[styles.row, style]}>
       {open ? (
         <Animated.View
           style={[

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react"
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native"
-import { INTRASQUAD_RELAY_MIN, parseTypedTime, type IntrasquadEventItem } from "@swimbuzz/shared"
+import { INTRASQUAD_RELAY_MIN, intrasquadEventName, parseTypedTime, type IntrasquadEventItem, type IntrasquadState } from "@swimbuzz/shared"
 import {
   enteredLegTimes,
   eventHappens,
   legCandidates,
   lineupChanged,
   lineupProblem,
-  MAX_RELAYS,
   relayPool,
   relaysFor,
+  relaysOptimal,
   roughRelayTimes,
   savedLineup,
   savedRelays,
@@ -18,14 +18,13 @@ import {
   timedLineup,
   toRelaySet,
   unbuiltRelays,
+  type RelayLineup,
 } from "@swimbuzz/shared/intrasquad"
 import {
   formatLegTime,
   lineupTeamsOf,
-  RELAY_LETTERS,
   replaceLeg,
   setLegTime,
-  type LineupTeam,
   type RelayResult,
 } from "@swimbuzz/shared/relay-lineup"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
@@ -33,10 +32,24 @@ import { BottomSheet, Button, SheetPresence, TextField, usePalette } from "@swim
 import { useQuery } from "@tanstack/react-query"
 import { buildLineup, fetchRelays } from "../../lib/intrasquad-run"
 import { Panel, PanelRow } from "../Panel"
-import { Empty, EventTitle, RowIcon, SmallButton, TeamPillFor, Working, type RunProps } from "./ui"
+import { Empty, EventBadge, SmallButton, Working, type RunProps } from "./ui"
 
 const TEAMS = [1, 2] as const
 const alertFailure = (message: string) => Alert.alert("Could not build relays", message)
+
+/** The fastest relays from these swimmers, with their leg times. */
+function useRelays(state: IntrasquadState, event: IntrasquadEventItem, athleteIds: string[], relayCount: number) {
+  const ids = [...athleteIds].sort()
+  return useQuery({
+    queryKey: ["intrasquad-relay-times", state.meetId, event.id, relayCount, ids.join(), enteredLegTimes(state, event)] as const,
+    queryFn: () => fetchRelays(state, event, ids, relayCount),
+    enabled: relayCount > 0,
+    staleTime: Infinity,
+    // For going between tabs, not for next time the app opens.
+    gcTime: 10 * 60_000,
+    meta: { persist: false },
+  })
+}
 
 export function RelaysTab(props: RunProps) {
   const { state, pending, buildRelays, buildingRelays, goTo } = props
@@ -56,7 +69,7 @@ export function RelaysTab(props: RunProps) {
       ) : null}
       {buildingRelays ? <Working label="Building relays…" /> : null}
       {/* Hidden, not removed: relays being edited keep their changes. */}
-      <View style={buildingRelays ? { display: "none" } : { gap: spacing.md }}>
+      <View style={buildingRelays ? { display: "none" } : { gap: spacing.lg }}>
         {relays.map((event) => (
           <RelayEvent key={event.id} {...props} event={event} />
         ))}
@@ -65,39 +78,111 @@ export function RelaysTab(props: RunProps) {
   )
 }
 
+/** One team's relays in an event with any unsaved changes, and the fastest ones their sign-ups can make. */
+function useTeamLineup(state: IntrasquadState, event: IntrasquadEventItem, team: 1 | 2, times: RelayResult, loading: boolean) {
+  // Saved relays replace what was being edited.
+  const key = `${team}-${savedRelaysKey(state, event, team)}-${loading}`
+  const [edit, setEdit] = useState<{ key: string; result: RelayResult } | null>(null)
+  const result = edit?.key === key ? edit.result : timedLineup(state, event, team, times, savedLineup(state, event, team))
+
+  const ids = relayPool(state, event, team).signedUp.map((s) => s.athleteId)
+  /** As many relays as the sign-ups fill. */
+  const relayCount = state.heatSheetFinal ? 0 : relaysFor(ids.length)
+  const { data, isPending } = useRelays(state, event, ids, relayCount)
+  const best = data ? lineupTeamsOf(data) : null
+  return {
+    team,
+    key,
+    result,
+    change: (update: (current: RelayResult) => RelayResult) =>
+      setEdit((prev) => ({ key, result: update(prev?.key === key ? prev.result : result) })),
+    reset: () => setEdit(null),
+    dirty: !loading && lineupChanged(state, event, team, result),
+    relayCount,
+    finding: relayCount > 0 && isPending,
+    optimal: relayCount === 0 || (best != null && relaysOptimal(result, best)),
+    fastest: async () => best ?? (await buildLineup(state, event, ids, relayCount)),
+  }
+}
+
+type TeamLineup = ReturnType<typeof useTeamLineup>
+
 /** One relay event: both teams' relays. */
 function RelayEvent({ event, ...props }: RunProps & { event: IntrasquadEventItem }) {
-  const { state } = props
+  const { state, run, pending } = props
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
-  const ids = TEAMS.flatMap((team) => relayPool(state, event, team).pool.map((s) => s.athleteId)).sort()
-  const { data: times, error } = useQuery({
-    queryKey: ["intrasquad-relay-times", state.meetId, event.id, ids.join(), enteredLegTimes(state, event)] as const,
-    queryFn: () => fetchRelays(state, event, ids, 1),
-    staleTime: Infinity,
-    // For going between tabs, not for next time the app opens.
-    gcTime: 10 * 60_000,
-    meta: { persist: false },
-  })
+  const ids = TEAMS.flatMap((team) => relayPool(state, event, team).pool.map((s) => s.athleteId))
+  const { data, error } = useRelays(state, event, ids, 1)
   // Without them everyone reads NT, so relays can still be put together by hand.
   const loaded: RelayResult | null =
-    times ?? (error ? { relay: event.event, course: state.course, teams: [], strokeTimes: {} } : null)
-  return (
-    <Panel>
-      <EventTitle event={event} />
-      {error ? <Text style={styles.error}>{error.message}</Text> : null}
-      {TEAMS.map((team) => (
-        <TeamRelays
-          // Saved relays replace what was being edited.
-          key={`${team}-${savedRelaysKey(state, event, team)}-${loaded ? "" : "loading"}`}
-          {...props}
-          event={event}
-          team={team}
-          times={loaded ?? roughRelayTimes(state, event)}
-          loading={!loaded}
+    data ?? (error ? { relay: event.event, course: state.course, teams: [], strokeTimes: {} } : null)
+  const times = loaded ?? roughRelayTimes(state, event)
+  const one = useTeamLineup(state, event, 1, times, !loaded)
+  const two = useTeamLineup(state, event, 2, times, !loaded)
+  const teams = [one, two]
+  const [optimizing, setOptimizing] = useState<1 | 2 | null>(null)
+  const busy = optimizing != null || pending || !loaded
+
+  async function saveTeam(team: TeamLineup, lineup: RelayLineup[]) {
+    const saved = await run({ type: "saveRelays", sets: [{ eventId: event.id, team: team.team, relays: toRelaySet(lineup) }] })
+    // Relays saved as they already were don't replace what was being edited.
+    if (saved) team.reset()
+  }
+
+  async function optimize(team: TeamLineup) {
+    setOptimizing(team.team)
+    try {
+      await saveTeam(team, await team.fastest())
+    } catch (err) {
+      Alert.alert("Could not optimize relays", err instanceof Error ? err.message : "Something went wrong")
+    } finally {
+      setOptimizing(null)
+    }
+  }
+
+  function save(team: TeamLineup) {
+    const problem = lineupProblem(state, event, team.team, team.result)
+    if (problem) return Alert.alert(problem)
+    void saveTeam(team, lineupTeamsOf(team.result))
+  }
+
+  /** A team's buttons, on its own side of the header. */
+  const actions = (team: TeamLineup, side: "row" | "row-reverse") => (
+    <View style={[styles.actions, { flexDirection: side }]}>
+      {team.relayCount > 0 ? (
+        <SmallButton
+          label={`Optimize ${teamName(state, team.team)}`}
+          busy={optimizing === team.team}
+          disabled={busy || team.finding || team.optimal}
+          onPress={() => void optimize(team)}
         />
+      ) : null}
+      {team.dirty ? <SmallButton label="Save" primary disabled={busy} onPress={() => save(team)} /> : null}
+    </View>
+  )
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Panel style={styles.header}>
+        <View style={styles.title}>
+          <EventBadge number={event.number} />
+          <Text numberOfLines={1} accessibilityRole="header" style={styles.relayTitle}>
+            {intrasquadEventName(event)}
+          </Text>
+        </View>
+        {teams.some((t) => t.relayCount > 0 || t.dirty) ? (
+          <View style={styles.sides}>
+            {actions(one, "row")}
+            {actions(two, "row-reverse")}
+          </View>
+        ) : null}
+      </Panel>
+      {error ? <Text style={styles.error}>{error.message}</Text> : null}
+      {teams.map(({ team, key, result, change }) => (
+        <TeamRelays key={key} state={state} event={event} team={team} result={result} onChange={change} loading={!loaded} busy={busy} />
       ))}
-    </Panel>
+    </View>
   )
 }
 
@@ -106,58 +191,42 @@ type Spot = { letter: string; index: number }
 /** One team's relays in one event. Tap a leg to change its swimmer or time. */
 function TeamRelays({
   state,
-  run,
-  pending,
   event,
   team,
-  times,
+  result,
+  onChange,
   loading,
-}: RunProps & { event: IntrasquadEventItem; team: 1 | 2; times: RelayResult; loading: boolean }) {
+  busy,
+}: {
+  state: IntrasquadState
+  event: IntrasquadEventItem
+  team: 1 | 2
+  result: RelayResult
+  onChange: (update: (current: RelayResult) => RelayResult) => void
+  loading: boolean
+  busy: boolean
+}) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const { pool, signedUp } = relayPool(state, event, team)
   const poolIds = new Set(pool.map((s) => s.athleteId))
   const saved = savedRelays(state, event, team)
-  const timed = (lineup: LineupTeam[]) => timedLineup(state, event, team, times, lineup)
-  const [result, setResult] = useState<RelayResult>(() => timed(savedLineup(state, event, team)))
   const [editing, setEditing] = useState<Spot | null>(null)
-  const [building, setBuilding] = useState(false)
-  const lineup = lineupTeamsOf(result)
-  const dirty = !loading && lineupChanged(state, event, team, result)
-  const busy = building || pending || loading
-  const final = state.heatSheetFinal
-
-  /** As many relays as sign-ups fill, or one from the whole team when too few signed up. */
-  async function build() {
-    setBuilding(true)
-    try {
-      const from = signedUp.length >= INTRASQUAD_RELAY_MIN ? signedUp : pool
-      const count = Math.min(MAX_RELAYS, Math.max(1, relaysFor(signedUp.length)))
-      const relays = toRelaySet(await buildLineup(state, event, from.map((s) => s.athleteId), count))
-      await run({ type: "saveRelays", sets: [{ eventId: event.id, team, relays }] })
-    } catch (err) {
-      alertFailure(err instanceof Error ? err.message : "Something went wrong")
-    } finally {
-      setBuilding(false)
-    }
-  }
-
-  function save() {
-    const problem = lineupProblem(state, event, team, result)
-    if (problem) return Alert.alert(problem)
-    void run({ type: "saveRelays", sets: [{ eventId: event.id, team, relays: toRelaySet(lineup) }] })
-  }
 
   return (
     <View style={styles.team}>
-      <View style={styles.teamHead}>
-        <TeamPillFor settings={state.settings} team={team} />
-        <Text style={styles.count}>{signedUp.length} signed up</Text>
-        {final ? null : <SmallButton label="Build" busy={building} disabled={busy || pool.length < 4} onPress={() => void build()} />}
-        {dirty ? <SmallButton label="Save" primary disabled={busy} onPress={save} /> : null}
-      </View>
+      {result.teams.length === 0 ? (
+        <Panel>
+          <View style={styles.relayHead}>
+            <Text numberOfLines={1} style={styles.relayName}>
+              {teamName(state, team)}
+            </Text>
+            <Text style={styles.count}>{signedUp.length} signed up</Text>
+          </View>
+        </Panel>
+      ) : null}
       {result.teams.map((relay) => (
-        <View key={relay.letter} style={[styles.relay, loading && styles.loading]}>
+        <Panel key={relay.letter} style={loading && styles.loading}>
           <View style={styles.relayHead}>
             <Text numberOfLines={1} style={styles.relayName}>
               {teamName(state, team)} {relay.letter}
@@ -165,16 +234,6 @@ function TeamRelays({
             <Text style={styles.total}>
               {formatLegTime(loading ? saved.find((s) => s.letter === relay.letter)?.seedMs || null : relay.totalMs)}
             </Text>
-            {final ? null : (
-              <RowIcon
-                icon="x"
-                label="Remove Relay"
-                disabled={busy}
-                onPress={() =>
-                  setResult(timed(lineup.filter((t) => t.letter !== relay.letter).map((t, i) => ({ ...t, letter: RELAY_LETTERS[i]! }))))
-                }
-              />
-            )}
           </View>
           {relay.legs.map((leg, index) => {
             const gone = !poolIds.has(leg.athleteId)
@@ -208,7 +267,7 @@ function TeamRelays({
               </Pressable>
             )
           })}
-        </View>
+        </Panel>
       ))}
       <SheetPresence open={editing != null}>
         {editing ? (
@@ -216,11 +275,11 @@ function TeamRelays({
             leg={result.teams.find((t) => t.letter === editing.letter)?.legs[editing.index]}
             candidates={legCandidates(state, event, team, result, editing.letter, editing.index)}
             onTime={(timeMs) => {
-              setResult((current) => setLegTime(current, editing.letter, editing.index, timeMs))
+              onChange((current) => setLegTime(current, editing.letter, editing.index, timeMs))
               setEditing(null)
             }}
             onPick={(athlete) => {
-              setResult((current) =>
+              onChange((current) =>
                 replaceLeg(current, editing.letter, editing.index, { athleteId: athlete.id, name: athlete.name, gender: athlete.gender })
               )
               setEditing(null)
@@ -285,13 +344,16 @@ function LegSheet({
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
-    error: { color: c.error, fontSize: 13, paddingBottom: spacing.xs, paddingHorizontal: spacing.sm },
-    team: { borderTopColor: c.borderSecondary, borderTopWidth: StyleSheet.hairlineWidth, gap: spacing.xs, padding: spacing.sm },
-    teamHead: { alignItems: "center", flexDirection: "row", gap: spacing.xs, minHeight: 34 },
-    count: { color: c.textTertiary, flex: 1, fontSize: 14 },
-    relay: { borderColor: c.borderSecondary, borderRadius: 10, borderWidth: 1, overflow: "hidden" },
+    error: { color: c.error, fontSize: 13, paddingHorizontal: spacing.sm },
+    header: { gap: spacing.xs, padding: spacing.sm },
+    title: { alignItems: "center", flexDirection: "row", gap: spacing.xs, justifyContent: "center" },
+    relayTitle: { color: c.text, flexShrink: 1, fontSize: 16, fontWeight: "600" },
+    sides: { flexDirection: "row", gap: spacing.xs, justifyContent: "space-between" },
+    actions: { flexShrink: 1, flexWrap: "wrap", gap: spacing.xs },
+    team: { gap: spacing.sm },
+    count: { color: c.textTertiary, fontSize: 14 },
     loading: { opacity: 0.6 },
-    relayHead: { alignItems: "center", flexDirection: "row", gap: 4, minHeight: 42, paddingLeft: spacing.sm, paddingRight: 6 },
+    relayHead: { alignItems: "center", flexDirection: "row", gap: 4, minHeight: 42, paddingHorizontal: spacing.sm },
     relayName: { color: c.text, flex: 1, fontSize: 15, fontWeight: "600" },
     total: { color: c.text, fontSize: 15, fontVariant: ["tabular-nums"], fontWeight: "600" },
     leg: {

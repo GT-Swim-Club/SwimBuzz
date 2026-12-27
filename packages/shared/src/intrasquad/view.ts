@@ -296,3 +296,6 @@ export function orderInput(state: IntrasquadState): OrderEvent[] {
     }
   })
 }
+
+/** The events a new order is made from: without breaks, which were for the old one. */
+export const newOrderInput = (state: IntrasquadState): OrderEvent[] => orderInput(state).map((e) => ({ ...e, breakMs: 0 }))

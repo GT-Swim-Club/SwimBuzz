@@ -14,8 +14,8 @@ registerHooks({
   },
 })
 const {
-  applyCommand, balanceTeams, canTime, dropIndex, enteredLegTimes, entriesDropped, eventNames, eventPicksName, eventSettled, fillEvents, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, movedEventIds, officialTime, orderForRest,
-  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, splitDistances, splitIntervals, suggestBreaks, suggestChanges,
+  applyCommand, balanceTeams, canTime, dropIndex, enteredLegTimes, entriesByEvent, entriesDropped, eventNames, eventPicksName, eventSettled, fillEvents, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, movedEventIds, officialTime, orderForRest, findBestOrderCost, orderOptimal,
+  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTags, relaysOptimal, relaySetsLost, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, signupsOpenAt, splitDistances, splitIntervals, suggestBreaks, suggestChanges, swimmerEntries, swimmersByGender, teamsBalanced,
   teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, toggleEvents, toggleTyped, typedTimes, watchesDisagree,
 } = await import("../../../packages/shared/src/intrasquad/index.ts")
 const { parseTypedTime, punctuateTypedTime, typeTimeKey } = await import("../../../packages/shared/src/typed-time.ts")
@@ -128,6 +128,18 @@ assert.deepEqual(orderForRest(paired), orderForRest(paired), "repeatable")
 const restOf = (ms) => [{ id: "x", heats: [heat(["a"])], breakMs: ms - 30000 }, { id: "y", heats: [heat(["a"])] }]
 assert.deepEqual(orderForRest(restOf(30000)).sort(), ["x", "y"])
 assert.deepEqual(orderForRest([]), [])
+// Optimal once optimized, whatever order the events were in, and until one's moved.
+{
+  const crowded = names.map((n, i) => ({ id: n, heats: [heat([`s${i % 4}`, `s${(i + 1) % 4}`, `s${(i * 3) % 5}`])] }))
+  const best = await new Promise((found) => void findBestOrderCost(crowded, found))
+  assert.equal(orderOptimal(crowded, best), false)
+  for (const from of [crowded, [...crowded].reverse()]) {
+    const optimized = byId(from, orderForRest(from))
+    assert.equal(orderOptimal(optimized, best), true)
+    assert.deepEqual(orderForRest(optimized), optimized.map((e) => e.id), "nothing left to do")
+    assert.equal(await new Promise((found) => void findBestOrderCost(optimized, found)), best)
+  }
+}
 
 // Breaks: wherever anyone has under three minutes, and not again once there is one.
 const crowd = ["a", "b", "c", "d"]
@@ -169,6 +181,26 @@ for (const n of [2, 9, 30, 81, 120]) {
   if (n >= 9) assert.ok(gap(list, teams) <= 1, `gap ${gap(list, teams)} for ${n}`)
   assert.ok(performance.now() - started < 3000, `too slow for ${n}`)
 }
+// Points stay even, and every event that can has both teams in it.
+{
+  const list = Array.from({ length: 24 }, (_, i) => ({ id: `t${String(i).padStart(2, "0")}`, gender: i % 2 ? "F" : "M", points: 10, eventIds: [`e${i % 6}`], team: null, locked: false }))
+  const teams = balanceTeams(list)
+  assert.equal(gap(list, teams), 0)
+  for (let e = 0; e < 6; e++) assert.equal(countGap(list, teams, (s) => s.eventIds[0] === `e${e}`), 0, `event ${e}`)
+}
+// Balanced teams have nothing left to balance, until someone moves or joins.
+const drawn = state
+for (const n of [3, 9, 30, 81]) {
+  const list = swimmers(n)
+  const teams = balanceTeams(list)
+  const even = list.map((s) => ({ ...s, team: teams.get(s.id) }))
+  assert.ok(!teamsBalanced(list), "no teams yet")
+  assert.ok(teamsBalanced(even), `balanced ${n}`)
+  assert.ok(!teamsBalanced(even.map((s, i) => (i === 0 ? { ...s, team: null } : s))), "one unassigned")
+  if (n > 3) assert.ok(!teamsBalanced(even.map((s) => (s.gender === "F" ? { ...s, team: 1 } : s))), "women on one team")
+}
+// The tests below are for the swimmers they'd have drawn without these.
+state = drawn
 const locked = swimmers(20).map((s, i) => (i < 4 ? { ...s, team: 2, locked: true } : s))
 const kept = balanceTeams(locked)
 assert.ok(locked.slice(0, 4).every((s) => kept.get(s.id) === 2))
@@ -327,6 +359,8 @@ assert.deepEqual(read.entries.map((e) => [e.seedMs, e.legMs]), [[25100, undefine
 assert.deepEqual(typedTimes(form, read.entries.map((e) => ({ legMs: [], ...e })))[medley.id], ["", "33.10", "", "25.10"], "and back")
 assert.equal(relayTimesLabel(medley, [0, 33100, 0, 25100]), "Breast 33.10, Free 25.10")
 assert.equal(relayTimesLabel(freeRelay, [25100]), "25.10")
+assert.deepEqual(relayLegTags(medley, [0, 33100, 0, 25100]), [{ tag: "BR", swim: "50 Breast", ms: 33100 }, { tag: "FR", swim: "50 Free", ms: 25100 }])
+assert.deepEqual(relayLegTags(freeRelay, [25100]), [{ tag: null, swim: "50 Free", ms: 25100 }])
 const blank = { [medley.id]: ["", "", "", ""] }
 assert.equal(readTyped(form, blank, true).error, "Enter a time for a stroke in the Mixed 200 Medley Relay")
 assert.deepEqual(readTyped(form, blank, false).entries[0].legMs, [], "a coach needn't")
@@ -412,6 +446,28 @@ assert.equal(eventsOf(quick.getSnapshot().state, "50 Back"), "FM")
 for (let i = 0; i < 10; i++) await settle()
 assert.deepEqual([eventsOf(onServer, "50 Back"), quick.getSnapshot().saving, quick.getSnapshot().error], ["FM", false, null])
 
+// Taking everyone off their team unlocks them and drops the relays, until the heat sheet is final.
+const teamed = { ...meet, heatSheetFinal: false, swimmers: meet.swimmers.map((s) => ({ ...s, teamLocked: true })), relays: [{ eventId: "r", team: 1 }] }
+const unteamed = applyCommand(teamed, { type: "clearTeams" })
+assert.equal(applyCommand({ ...teamed, heatSheetFinal: true }, { type: "clearTeams" }), null)
+assert.ok(unteamed.swimmers.every((s) => s.team == null && !s.teamLocked) && unteamed.relays.length === 0)
+
+// Relays come from the sign-ups: leaving one takes the relays you're on, or those too few are left to fill.
+{
+  const signedUp = ["a", "b", "c", "d", "e"].map((id) => ({ ...person(id, 1, ["r"]), entries: [{ eventId: "r", seedMs: null, coachSeedMs: null, legMs: [], scratched: false }] }))
+  const relayMeet = {
+    ...meet, heatSheetFinal: false, events: [{ ...eventItem("r", 1), event: "200 Free Relay", gender: "X", isRelay: true }], lanes: [], swimmers: signedUp,
+    relays: [{ id: "x", eventId: "r", team: 1, letter: "A", legs: ["a", "b", "c", "d"], customMs: [], seedMs: 100000 }],
+  }
+  assert.deepEqual(relaySetsLost(relayMeet, "a", ["r"]), [{ eventId: "r", team: 1 }], "on it")
+  assert.deepEqual(relaySetsLost(relayMeet, "e", ["r"]), [], "an alternate, with four left")
+  assert.deepEqual(relaySetsLost(relayMeet, "a", ["other"]), [], "a different event")
+  const four = { ...relayMeet, swimmers: signedUp.filter((s) => s.athleteId !== "d") }
+  assert.deepEqual(relaySetsLost(four, "e", ["r"]), [{ eventId: "r", team: 1 }], "three left")
+  assert.equal(applyCommand(relayMeet, { type: "scratch", athleteId: "b", eventId: "r", scratched: true }).relays.length, 0)
+  assert.equal(applyCommand(relayMeet, { type: "scratch", athleteId: "e", eventId: "r", scratched: true }).relays.length, 1)
+}
+
 // Staff's commands: shown before they're saved, undone when they fail, newer answers only.
 let fail = false
 let server = meet
@@ -436,5 +492,70 @@ assert.deepEqual([staff.getSnapshot().state.events[0].breakMinutes, staff.getSna
 server = { ...server, version: 9, events: server.events.map((e) => ({ ...e, posted: true })) }
 await staff.poll()
 assert.ok(staff.getSnapshot().state.events[0].posted)
+
+// The Entries tab: a swimmer's times in event order, an event's fastest first, and what to check them against.
+{
+  const entry = (eventId, seedMs, more = {}) => ({ eventId, seedMs, coachSeedMs: null, legMs: [], scratched: false, ...more })
+  const swimmer = (athleteId, gender, entries, scratched = false) => ({ id: athleteId, athleteId, name: athleteId, gender, team: null, teamLocked: false, scratched, entries })
+  const list = {
+    events: [
+      { id: "free", number: 0, event: "50 Free", gender: "M", isRelay: false, posted: false },
+      { id: "relay", number: 0, event: "200 Free Relay", gender: "X", isRelay: true, posted: false },
+    ],
+    swimmers: [
+      swimmer("ana", "F", [entry("relay", null, { legMs: [25100] })]),
+      swimmer("ben", "M", [entry("relay", null), entry("free", 23000)]),
+      swimmer("cal", "M", [entry("free", 26000, { coachSeedMs: 22000 })]),
+      swimmer("dan", "M", [entry("free", 21000)], true),
+      swimmer("eli", "M", [entry("free", 30000)]),
+    ],
+    bests: { ana: { "50 Free": 29000 }, ben: { "50 Free": 22900 }, eli: { "50 Free": 24000 } },
+  }
+  assert.deepEqual(swimmerEntries(list, list.swimmers[1]).map((e) => [e.shortName, e.time, e.check]), [["50 Free", "23.00", null], ["Mxd 200 Free Relay", "", null]])
+  assert.deepEqual(swimmersByGender(list.swimmers).map((g) => [g.label, g.rows.length, g.count]), [["Women", 1, 1], ["Men", 4, 3]])
+  assert.deepEqual(swimmersByGender([]), [])
+  const [free, relay] = entriesByEvent(list, list.swimmers)
+  assert.deepEqual(free.rows.map((e) => [e.swimmer.name, e.time, e.check]), [["cal", "22.00", "No PB"], ["ben", "23.00", null], ["eli", "30.00", "PB 24.00"], ["dan", "21.00", null]])
+  assert.deepEqual([free.count, relay.count, relay.rows[0].legs], [3, 2, [{ tag: null, time: "25.10", check: "PB 29.00" }]])
+  assert.deepEqual(entriesByEvent(list, [list.swimmers[0]]).map((e) => e.event.id), ["relay"])
+  const at = Date.parse("2027-01-14T00:00:00Z")
+  const closing = (signupsOpen, signupClosesAt) => signupsOpenAt({ signupsOpen, signupClosesAt }, at)
+  assert.deepEqual([closing(true, null), closing(true, "2027-01-15T00:00:00Z"), closing(true, "2027-01-13T00:00:00Z"), closing(false, null)], [true, true, false, false])
+}
+
+{
+  const leg = (athleteId, timeMs, custom = false) => ({ athleteId, name: athleteId, event: "50 Free", timeMs, custom })
+  const relay = (...legs) => ({ letter: "A", totalMs: legs.some((l) => l.timeMs == null) ? null : legs.reduce((sum, l) => sum + l.timeMs, 0), legs })
+  const shown = (...teams) => ({ relay: "200 Free Relay", course: "SCY", teams })
+  const [a, b, c, d, e] = [leg("a", 22000), leg("b", 23000), leg("c", 24000), leg("d", 25000), leg("e", 26000)]
+  const best = [relay(a, b, c, d)]
+  assert.equal(relaysOptimal(shown(relay(a, b, c, d)), best), true)
+  assert.equal(relaysOptimal(shown(relay(a, c, b, d)), best), true, "a tie")
+  assert.equal(relaysOptimal(shown(relay(a, b, c, e)), best), false)
+  assert.equal(relaysOptimal(shown(), best), false, "nothing built")
+  assert.equal(relaysOptimal(shown(relay(a, b, c, d)), [...best, relay(e, e, e, e)]), false, "one relay short")
+  assert.equal(relaysOptimal(shown(relay(a, b, c, leg("e", 20000, true))), best), false, "a coach's own time")
+  assert.equal(relaysOptimal(shown(relay(a, b, c, leg("d", 27000, true))), best), true, "a coach's own time, same swimmers")
+  const nt = [relay(a, b, c, leg("d", null))]
+  assert.equal(relaysOptimal(shown(...nt), nt), true, "an NT leg")
+  assert.equal(relaysOptimal(shown(relay(a, b, c, leg("f", null))), nt), false)
+}
+
+// Highlights at a meet split by team: one team's scores and stats at a time.
+{
+  const { paginateMeetHighlights } = await import("../../../packages/shared/src/meet-highlights.ts")
+  const scores = (...labels) => labels.map((label) => ({ label, value: "1st", page: "teamScores" }))
+  const stats = (count) => Array.from({ length: count }, (_, i) => ({ label: `Stat ${i}`, value: i }))
+  const split = {
+    counters: [...scores("Gold · Women", "Navy · Women", "Gold · Combined", "Navy · Combined"), ...stats(9)],
+    teams: [["Gold", 6], ["Navy", 3]].map(([team, count]) => ({ team, counters: stats(count) })),
+  }
+  const shown = (highlights, team) => paginateMeetHighlights(highlights, team).map((p) => [p.team, p.counters.map((c) => c.label).join()])
+  assert.deepEqual(shown(split, "Navy"), [["Navy", "Women,Combined"], ["Navy", "Stat 0,Stat 1,Stat 2"]])
+  assert.deepEqual(shown(split, "Gold").length, 3)
+  assert.deepEqual(shown(split), shown(split, "Gold"), "the leaders first")
+  assert.equal(shown({ ...split, counters: scores("Women") }, "Navy")[0][1], "Women", "scores that don't say whose")
+  assert.equal(shown({ counters: split.counters })[0][0], undefined)
+}
 
 console.log("intrasquad tests passed")

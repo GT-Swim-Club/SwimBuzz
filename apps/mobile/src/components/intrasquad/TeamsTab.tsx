@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { StyleSheet, Text, View } from "react-native"
+import { Alert, StyleSheet, Text, View } from "react-native"
 import { formatPoints } from "@swimbuzz/shared"
 import {
   balanceRelays,
@@ -7,16 +7,17 @@ import {
   projectedTotals,
   suggestChanges,
   teamName,
+  teamsBalanced,
   type BalanceSwimmer,
 } from "@swimbuzz/shared/intrasquad"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
-import { Button, usePalette } from "@swimbuzz/ui"
+import { usePalette } from "@swimbuzz/ui"
 import { GroupLabel, Panel } from "../Panel"
 import { Empty, RowIcon, SmallButton, Working, type RunProps } from "./ui"
 
 const other = (team: number | null) => (team === 1 ? 2 : 1)
 
-export function TeamsTab({ state, run, pending, goTo }: RunProps) {
+export function TeamsTab({ state, run, pending, buildingRelays, goTo }: RunProps) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const [balancing, setBalancing] = useState(false)
@@ -27,6 +28,7 @@ export function TeamsTab({ state, run, pending, goTo }: RunProps) {
     () => (unassigned.length === 0 && !state.events.some((e) => e.posted) ? suggestChanges(swimmers, balanceRelays(state)) : []),
     [state, swimmers, unassigned.length]
   )
+  const balanced = useMemo(() => teamsBalanced(swimmers, balanceRelays(state)), [state, swimmers])
   const names = new Map(state.swimmers.map((s) => [s.athleteId, s.name]))
   const teamOf = new Map(swimmers.map((s) => [s.id, s.team]))
 
@@ -50,6 +52,16 @@ export function TeamsTab({ state, run, pending, goTo }: RunProps) {
     await run({ type: "balance" })
     setBalancing(false)
   }
+
+  function clear() {
+    Alert.alert(state.relays.length > 0 ? "Unassign everyone and remove their relays?" : "Unassign everyone?", undefined, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Unassign", style: "destructive", onPress: () => void run({ type: "clearTeams" }) },
+    ])
+  }
+
+  const assigned = swimmers.length - unassigned.length
+  const busy = pending || balancing || buildingRelays
 
   const row = (s: BalanceSwimmer) => (
     <View key={s.id} style={styles.row}>
@@ -95,7 +107,13 @@ export function TeamsTab({ state, run, pending, goTo }: RunProps) {
 
   return (
     <View style={{ gap: spacing.md }}>
-      {state.heatSheetFinal ? null : <Button label="Balance Teams" disabled={pending} onPress={() => void balance()} />}
+      {state.heatSheetFinal ? null : (
+        <View style={styles.toolbar}>
+          <SmallButton primary icon="play" label="Balance Teams" disabled={busy || balanced} onPress={() => void balance()} />
+          {assigned > 0 ? <SmallButton icon="rotateCcw" label="Unassign" disabled={busy} onPress={clear} /> : null}
+          <Text style={styles.how}>Balanced by gender, points, and entries per event</Text>
+        </View>
+      )}
       {balancing ? (
         <Working label="Balancing teams…" />
       ) : (
@@ -132,12 +150,12 @@ export function TeamsTab({ state, run, pending, goTo }: RunProps) {
 
           {unassigned.length > 0 ? (
             <View>
-              <GroupLabel>Unassigned</GroupLabel>
+              <GroupLabel>{`Unassigned · ${unassigned.length}`}</GroupLabel>
               <Panel>{unassigned.map(row)}</Panel>
             </View>
           ) : null}
 
-          {([1, 2] as const).map((team) => {
+          {(assigned > 0 ? ([1, 2] as const) : []).map((team) => {
             const members = swimmers.filter((s) => s.team === team)
             const groups = [
               { label: "Women", rows: members.filter((s) => s.gender === "F"), points: totals.women[team - 1]! },
@@ -174,6 +192,8 @@ export function TeamsTab({ state, run, pending, goTo }: RunProps) {
 
 function makeStyles(c: ColorPalette) {
   return StyleSheet.create({
+    toolbar: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
+    how: { color: c.textSecondary, fontSize: 13, width: "100%" },
     row: {
       alignItems: "center",
       borderTopColor: c.borderSecondary,
