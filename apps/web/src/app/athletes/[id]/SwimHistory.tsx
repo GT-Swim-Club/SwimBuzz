@@ -139,7 +139,7 @@ export default function SwimHistory({
                   group.href ? "transition-colors hover:bg-background-hover" : ""
                 }`}
               >
-                {group.iconUrl && <MeetListThumb iconUrl={group.iconUrl} bannerUrl={null} />}
+                <MeetListThumb iconUrl={group.iconUrl} bannerUrl={null} />
                 <div className="min-w-0">
                   <p className="truncate text-base font-semibold leading-[22px] text-foreground">
                     {group.href ? (

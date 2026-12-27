@@ -1,7 +1,7 @@
 import { meetHeaderDetails } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
 import { resolveSignupEventOptions } from "@/lib/meet/meet-signup"
-import { loadMeetIconPng } from "@/lib/meet/meet-icon-png"
+import { meetIconPng } from "@/lib/meet/meet-icon-png"
 import { buildRelayLineups } from "@/lib/meet/relay-lineups"
 import { relayEventSlots, relayShareEvent, slotMatches } from "@/lib/meet/relay-builder"
 import type { RelaysPdfInput } from "@/lib/meet/relay-pdf"
@@ -38,7 +38,7 @@ export async function loadRelaysPdfInput(idOrSlug: string): Promise<RelaysPdfInp
       where: { seasons: { has: meet.season } },
       select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true },
     }),
-    loadMeetIconPng(meet.iconUrl),
+    meetIconPng(meet.iconUrl),
   ])
   const relayLineups = buildRelayLineups(meet, seasonAthletes)
   const eventOrder = resolveSignupEventOptions(meet.eventOrder).filter((option) => option.isRelay)

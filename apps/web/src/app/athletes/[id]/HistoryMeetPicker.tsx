@@ -9,15 +9,6 @@ import { formatDateRange } from "@/lib/utils"
 import type { MeetGroup } from "@/lib/athlete/swim-history"
 import { MeetListThumb } from "@/app/meets/MeetListMeta"
 
-function MeetThumb({ iconUrl, size }: { iconUrl: string | null; size: number }) {
-  // An empty slot keeps names lined up when a meet has no icon.
-  return iconUrl ? (
-    <MeetListThumb iconUrl={iconUrl} bannerUrl={null} size={size} />
-  ) : (
-    <span aria-hidden className="shrink-0" style={{ width: size, height: size }} />
-  )
-}
-
 /**
  * The History header's meet picker: lists every meet (newest first, under season headings, with
  * its icon) and jumps to the page holding the one picked.
@@ -109,7 +100,7 @@ export default function HistoryMeetPicker({
           open ? "border-primary" : "border-border"
         }`}
       >
-        {current?.iconUrl ? <MeetListThumb iconUrl={current.iconUrl} bannerUrl={null} size={22} /> : null}
+        {current ? <MeetListThumb iconUrl={current.iconUrl ?? null} bannerUrl={null} size={22} /> : null}
         <span className="min-w-0 flex-1 truncate">{current?.meet}</span>
         <AppIcon
           name="chevronDown"
@@ -154,7 +145,7 @@ export default function HistoryMeetPicker({
                     isSelected ? "text-accent" : "text-foreground"
                   }`}
                 >
-                  <MeetThumb iconUrl={group.iconUrl ?? null} size={28} />
+                  <MeetListThumb iconUrl={group.iconUrl ?? null} bannerUrl={null} size={28} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{group.meet}</span>
                     <span className="block text-xs text-foreground-tertiary">

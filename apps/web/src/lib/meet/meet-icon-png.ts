@@ -1,4 +1,5 @@
 import { meetIconStorageUrl } from "@/lib/meet/meet-storage"
+import { ICONS } from "@swimbuzz/shared"
 
 const ICON_MAX_BYTES = 5 * 1024 * 1024
 const ICON_EDGE_PX = 256
@@ -9,7 +10,7 @@ const ALPHA_THRESHOLD = 8
  * The meet icon as a square PNG, ready for jsPDF (which can't read WebP/HEIC uploads). Like
  * MeetListThumb, transparent margins are trimmed and the visible logo is fitted whole into the
  * square on a transparent background, so nothing gets cropped. Null when there's no icon in our
- * storage or it can't be fetched — the PDF just goes without it.
+ * storage or it can't be fetched.
  */
 export async function loadMeetIconPng(iconUrl: string | null): Promise<Uint8Array | null> {
   const url = meetIconStorageUrl(iconUrl)
@@ -56,4 +57,31 @@ export async function loadMeetIconPng(iconUrl: string | null): Promise<Uint8Arra
   } catch {
     return null
   }
+}
+
+/** The PDFs' accent gold and its tint (as in event-order-pdf). */
+const TROPHY = "rgb(140, 107, 56)"
+const TROPHY_BG = "rgb(244, 240, 235)"
+
+/** The trophy that stands in for a meet's icon, as on the meets page; null if it can't be drawn. */
+export async function defaultMeetIconPng(): Promise<Uint8Array | null> {
+  // Drawn in the icon's 24-unit box, 46% of the square's width.
+  const box = 24 / 0.46
+  const inset = (box - 24) / 2
+  const paths = ICONS.trophy.map(({ d }) => `<path d="${d}"/>`).join("")
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${ICON_EDGE_PX}" height="${ICON_EDGE_PX}" viewBox="0 0 ${box} ${box}">` +
+    `<rect width="${box}" height="${box}" rx="${box * 0.26}" fill="${TROPHY_BG}"/>` +
+    `<g transform="translate(${inset} ${inset})" fill="none" stroke="${TROPHY}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`
+  try {
+    const { default: sharp } = await import("sharp")
+    return new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer())
+  } catch {
+    return null
+  }
+}
+
+/** What to draw beside a meet's name in a PDF: its icon, else the trophy. */
+export async function meetIconPng(iconUrl: string | null): Promise<Uint8Array | null> {
+  return (await loadMeetIconPng(iconUrl)) ?? (await defaultMeetIconPng())
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { attachmentDisposition, meetHeaderDetails, rosterSummaryPdfFilename } from "@swimbuzz/shared"
 import { getSession } from "@/lib/auth/session"
 import { prisma } from "@/lib/prisma"
-import { loadMeetIconPng } from "@/lib/meet/meet-icon-png"
+import { meetIconPng } from "@/lib/meet/meet-icon-png"
 import { buildRosterSummaryPdf, parseRosterSummaryPdfRequest } from "@/lib/meet/roster-summary-pdf"
 import { isEventOrder } from "@/lib/meet/meet-event-order"
 import { eventOrderWithHeats, type EventOrderWithHeats } from "@/lib/meet/event-heats"
@@ -57,7 +57,7 @@ export async function POST(
     )
   }
 
-  const iconPng = await loadMeetIconPng(meet.iconUrl)
+  const iconPng = await meetIconPng(meet.iconUrl)
   const bytes = new Uint8Array(
     buildRosterSummaryPdf({
       meetName: meet.name,

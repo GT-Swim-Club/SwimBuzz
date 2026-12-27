@@ -2,7 +2,7 @@ import type { Course, Gender } from "@prisma/client"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
 import { MeetInputError } from "@/lib/meet/meet-input"
-import { loadMeetIconPng } from "@/lib/meet/meet-icon-png"
+import { defaultMeetIconPng, loadMeetIconPng } from "@/lib/meet/meet-icon-png"
 import { resolveSignupEventOptions } from "@/lib/meet/meet-signup"
 import { isEventOrder } from "@/lib/meet/meet-event-order"
 import { eventOrderWithHeats, type EventOrderWithHeats } from "@/lib/meet/event-heats"
@@ -165,7 +165,8 @@ export async function loadNationalsEventOrder(season: string): Promise<Nationals
 
 /**
  * The Nationals meet's icon as a PNG for the qualifiers PDF's header: the season's Nationals meet's,
- * else last season's (the same meet a year on, likely with the same logo). Null without either.
+ * else last season's (the same meet a year on, likely with the same logo), else the default. Null without a
+ * Nationals meet either season.
  */
 export async function loadNationalsIconPng(season: string): Promise<Uint8Array | null> {
   const links = await prisma.nationalsMeet.findMany({
@@ -180,7 +181,7 @@ export async function loadNationalsIconPng(season: string): Promise<Uint8Array |
     const png = url ? await loadMeetIconPng(url) : null
     if (png) return png
   }
-  return null
+  return links.some((l) => !l.meet.deletedAt) ? defaultMeetIconPng() : null
 }
 
 /**

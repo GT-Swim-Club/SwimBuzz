@@ -2,8 +2,10 @@
 
 import { useLayoutEffect, useRef, useState } from "react"
 import { MEET_HEADER, type MeetHeaderDetails } from "@swimbuzz/shared"
+import { AppIcon } from "@/components/ui/AppIcon"
 import InfoIcon from "@/components/ui/InfoIcon"
 import { IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
+import { defaultMeetIconClass } from "@/app/meets/MeetListMeta"
 import { relayEyebrowClass } from "@/app/meets/[id]/relays/RelayPageHeader"
 
 /** Trims a line's box to its capitals and baseline, so margins between lines are the visible gaps. */
@@ -108,6 +110,7 @@ export default function MeetExportHeader({
     return () => observer.disconnect()
   }, [meetName, details.unofficial])
 
+  const iconStyle = iconSize ? { width: iconSize, height: iconSize, margin: `-${ICON_OVERSHOOT_PX}px 0` } : undefined
   return (
     // Width 0 growing to the container's: the content below sets the export's width, not the header.
     <div ref={headerRef} className="flex items-start" style={{ gap: TITLE_PX * MEET_HEADER.iconGap, width: 0, minWidth: "100%" }}>
@@ -118,9 +121,13 @@ export default function MeetExportHeader({
           alt=""
           crossOrigin="anonymous"
           className="h-20 w-20 shrink-0 object-contain"
-          style={iconSize ? { width: iconSize, height: iconSize, margin: `-${ICON_OVERSHOOT_PX}px 0` } : undefined}
+          style={iconStyle}
         />
-      ) : null}
+      ) : (
+        <div aria-hidden className={`h-20 w-20 shrink-0 ${defaultMeetIconClass}`} style={iconStyle}>
+          <AppIcon name="trophy" className="h-[46%] w-[46%]" />
+        </div>
+      )}
       <div ref={headerTextRef} className="min-w-0 flex-1">
         <p className={`${relayEyebrowClass} ${TRIM_TO_CAPS}`} style={{ fontSize: EYEBROW_PX, whiteSpace: "normal" }}>
           {eyebrow}

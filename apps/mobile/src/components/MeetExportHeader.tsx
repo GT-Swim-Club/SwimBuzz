@@ -4,6 +4,7 @@ import { MEET_HEADER, type MeetHeaderDetails } from "@swimbuzz/shared"
 import { usePalette } from "@swimbuzz/ui"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { Icon } from "./Icon"
+import { MeetIcon } from "./MeetIcon"
 
 // Header, like the PDFs': eyebrow, meet name, then date & location, spaced by the gaps you see —
 // from one row's baseline to the next row's capitals. Sizes follow the meet name's, in the
@@ -57,7 +58,11 @@ export function MeetExportHeader({
           resizeMode="contain"
           style={[styles.icon, iconSize != null && { width: iconSize, height: iconSize }]}
         />
-      ) : null}
+      ) : (
+        <View style={[styles.icon, iconSize != null && { width: iconSize, height: iconSize }]}>
+          <MeetIcon size={iconSize ?? 72} />
+        </View>
+      )}
       <View style={{ flexShrink: 1 }} onLayout={(e) => setHeaderTextHeight(e.nativeEvent.layout.height)}>
         <Text style={styles.eyebrow}>{eyebrow.toUpperCase()}</Text>
         <View style={styles.titleRow}>

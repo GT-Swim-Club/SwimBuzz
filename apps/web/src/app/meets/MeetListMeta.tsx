@@ -13,6 +13,9 @@ const LOCATION_ICON = 13 + 5
 /** A list row's image slot (px). */
 const THUMB = 36
 
+/** The box behind the trophy that stands in for a meet's icon. */
+export const defaultMeetIconClass = "flex items-center justify-center rounded-[26%] bg-primary-bg text-accent"
+
 /** An image's natural size and the bounding box of its non-transparent pixels. */
 type ContentBox = { width: number; height: number; x: number; y: number; w: number; h: number }
 
@@ -70,8 +73,8 @@ function contentBox(src: string): Promise<ContentBox | null> {
  * A meet's image (list rows, meet page header), with no frame behind it. An icon has its transparent
  * margins trimmed and the visible logo fitted whole into the slot — round and
  * square logos fill it, wide ones show edge to edge at the largest size that
- * fits. Without an icon, the banner fills a rounded square. With neither, the
- * empty slot keeps names aligned.
+ * fits. Without an icon, the banner fills a rounded square. With neither, it's a
+ * trophy, as in the mobile app.
  */
 export function MeetListThumb({
   iconUrl,
@@ -132,12 +135,19 @@ export function MeetListThumb({
       </div>
     )
   }
+  if (bannerUrl) {
+    return (
+      <div
+        {...a11y}
+        className={`${slot} rounded-lg bg-cover bg-center`}
+        style={{ ...dims, backgroundImage: `url(${JSON.stringify(bannerUrl)})` }}
+      />
+    )
+  }
   return (
-    <div
-      {...a11y}
-      className={`${slot} rounded-lg bg-cover bg-center`}
-      style={bannerUrl ? { ...dims, backgroundImage: `url(${JSON.stringify(bannerUrl)})` } : dims}
-    />
+    <div {...a11y} className={`${slot} ${defaultMeetIconClass}`} style={dims}>
+      <AppIcon name="trophy" className="h-[46%] w-[46%]" />
+    </div>
   )
 }
 

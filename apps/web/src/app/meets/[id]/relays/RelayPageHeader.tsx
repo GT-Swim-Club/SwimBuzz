@@ -31,7 +31,7 @@ export default function RelayPageHeader({
           React warns about a missing key once the RSC lazy reference resolves. */}
       <>{back}</>
       <div className="mt-1 flex items-center gap-4 sm:gap-5">
-        {iconUrl ? <MeetListThumb iconUrl={iconUrl} bannerUrl={null} sizeClassName="size-14 sm:size-20" label={`${meetName} icon`} /> : null}
+        <MeetListThumb iconUrl={iconUrl} bannerUrl={null} sizeClassName="size-14 sm:size-20" label={`${meetName} icon`} />
         {/* Like the meet page: the icon actions beside the name (which shrinks to fit them), the
             eyebrow underneath — not the actions on a row of their own, which left the icon centered
             beside a four-row stack on phones. */}

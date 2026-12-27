@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/auth/session"
 import { prisma } from "@/lib/prisma"
 import { attachmentDisposition, isStaffRole, meetHeaderDetails } from "@swimbuzz/shared"
-import { loadMeetIconPng } from "@/lib/meet/meet-icon-png"
+import { meetIconPng } from "@/lib/meet/meet-icon-png"
 import { resolveMeet, respond } from "@/lib/intrasquad/http"
 import { loadIntrasquadState } from "@/lib/intrasquad/load"
 import { buildIntrasquadPdf, INTRASQUAD_PDFS, intrasquadPdfFilename, type IntrasquadPdfKind } from "@/lib/intrasquad/pdf"
@@ -37,7 +37,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       kind,
       meetName: meet.name,
       details: meetHeaderDetails(meet),
-      iconPng: await loadMeetIconPng(meet.iconUrl),
+      iconPng: await meetIconPng(meet.iconUrl),
       state,
     })
     return new NextResponse(new Uint8Array(pdf.output("arraybuffer")), {
