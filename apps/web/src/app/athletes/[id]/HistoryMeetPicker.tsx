@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { formatSeasonAge, formatSeasonLabel, seasonFromDate } from "@swimbuzz/shared"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
-import { useKeepInWindow } from "@/lib/use-keep-in-window"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { formatDateRange } from "@/lib/utils"
 import type { MeetGroup } from "@/lib/athlete/swim-history"
 import { MeetListThumb } from "@/app/meets/MeetListMeta"
@@ -28,7 +28,7 @@ export default function HistoryMeetPicker({
 }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
-  const panelRef = useKeepInWindow(open)
+  const panelRef = useRef<HTMLElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const current = groups[selected]
 
@@ -108,57 +108,56 @@ export default function HistoryMeetPicker({
         />
       </button>
 
-      {open ? (
-        <div
-          ref={panelRef}
-          role="listbox"
-          aria-label="Meets"
-          onKeyDown={onListKeyDown}
-          className="absolute right-0 top-[calc(100%+6px)] z-[41] max-h-[min(60vh,420px)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-border bg-background px-1.5 pb-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
-        >
-          {groups.map((group, i) => {
-            const season = seasons[i]
-            const heading = i === 0 || season !== seasons[i - 1]
-            const isSelected = i === selected
-            return (
-              <Fragment key={`${group.key}-${group.start}`}>
-                {heading ? (
-                  <div
-                    role="presentation"
-                    className="sticky top-0 z-[1] -mx-1.5 bg-background px-4 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent"
-                  >
-                    {formatSeasonLabel(season)}
-                    {seasonAge(season) ? (
-                      <span className="ml-1.5 font-medium normal-case tracking-normal text-foreground-tertiary">
-                        ({seasonAge(season)})
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  tabIndex={isSelected ? 0 : -1}
-                  onClick={() => pick(i)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-fill focus-visible:bg-fill ${
-                    isSelected ? "text-accent" : "text-foreground"
-                  }`}
+      <DropdownPanel
+        open={open}
+        panelRef={panelRef}
+        role="listbox"
+        aria-label="Meets"
+        onKeyDown={onListKeyDown}
+        className="z-[41] max-h-[min(60vh,420px)] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-border bg-background px-1.5 pb-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+      >
+        {groups.map((group, i) => {
+          const season = seasons[i]
+          const heading = i === 0 || season !== seasons[i - 1]
+          const isSelected = i === selected
+          return (
+            <Fragment key={`${group.key}-${group.start}`}>
+              {heading ? (
+                <div
+                  role="presentation"
+                  className="sticky top-0 z-[1] -mx-1.5 bg-background px-4 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent"
                 >
-                  <MeetListThumb iconUrl={group.iconUrl ?? null} bannerUrl={null} size={28} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{group.meet}</span>
-                    <span className="block text-xs text-foreground-tertiary">
-                      {formatDateRange(group.start, group.end)}
+                  {formatSeasonLabel(season)}
+                  {seasonAge(season) ? (
+                    <span className="ml-1.5 font-medium normal-case tracking-normal text-foreground-tertiary">
+                      ({seasonAge(season)})
                     </span>
+                  ) : null}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => pick(i)}
+                className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-fill focus-visible:bg-fill ${
+                  isSelected ? "text-accent" : "text-foreground"
+                }`}
+              >
+                <MeetListThumb iconUrl={group.iconUrl ?? null} bannerUrl={null} size={28} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{group.meet}</span>
+                  <span className="block text-xs text-foreground-tertiary">
+                    {formatDateRange(group.start, group.end)}
                   </span>
-                  {isSelected ? <AppIcon name="check" className="h-4 w-4 shrink-0" /> : null}
-                </button>
-              </Fragment>
-            )
-          })}
-        </div>
-      ) : null}
+                </span>
+                {isSelected ? <AppIcon name="check" className="h-4 w-4 shrink-0" /> : null}
+              </button>
+            </Fragment>
+          )
+        })}
+      </DropdownPanel>
     </div>
   )
 }

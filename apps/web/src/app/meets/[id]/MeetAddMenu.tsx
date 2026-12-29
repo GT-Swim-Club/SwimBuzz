@@ -1,12 +1,13 @@
 "use client"
 
 import { useState } from "react"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { LedgerIcon } from "@/components/meet/Ledger"
 import type { SheetEntry } from "@/lib/meet/meet-sheet-summary"
 import AddToRosterSummaryButton from "./AddToRosterSummaryButton"
 import AddResultButton from "./AddResultButton"
 import AddIndividualEntryButton from "./AddIndividualEntryButton"
-import { MenuItem, menuMotion, menuPanel, useMenuPresence } from "./MeetMenu"
+import { MenuItem, menuPanel } from "./MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 
 const triggerClass = {
@@ -47,7 +48,6 @@ export default function MeetAddMenu({
   variant?: "toolbar" | "ledger"
 }) {
   const [open, setOpen] = useState(false)
-  const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
 
@@ -68,8 +68,7 @@ export default function MeetAddMenu({
         <LedgerIcon name="plus" className={iconClass[variant]} />
       </button>
       {/* Kept mounted while closed so each item's dialog survives the menu closing. */}
-      {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
-      <div role="menu" className={`${menuPanel} ${menuMotion(menu.visible)} ${menu.mounted ? "" : "hidden"}`}>
+      <DropdownPanel open={open} keepMounted onBackdropClick={() => setOpen(false)} role="menu" className={menuPanel}>
         <AddToRosterSummaryButton
           meetId={meetId}
           athletes={athletes}
@@ -120,7 +119,7 @@ export default function MeetAddMenu({
             />
           )}
         />
-      </div>
+      </DropdownPanel>
     </div>
   )
 }

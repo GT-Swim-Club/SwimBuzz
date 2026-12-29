@@ -9,12 +9,13 @@
  */
 
 import { useState } from "react"
-import { pickSpreadsheet } from "@/lib/roster/google-picker-client"
+import { pickSpreadsheet, useGooglePickerReady } from "@/lib/roster/google-picker-client"
 
 const MOBILE_DEEP_LINK = "swimbuzz://sheet-picked"
 
 export default function GoogleSheetsPickerPage() {
   const [picking, setPicking] = useState(false)
+  const pickerReady = useGooglePickerReady(true)
   const [error, setError] = useState<string | null>(null)
 
   async function handlePick() {
@@ -50,7 +51,7 @@ export default function GoogleSheetsPickerPage() {
       <button
         type="button"
         onClick={() => void handlePick()}
-        disabled={picking}
+        disabled={picking || !pickerReady}
         className="rounded-lg border border-primary bg-primary-bg px-5 py-2.5 text-sm font-medium text-accent hover:bg-primary-bg-hover disabled:opacity-50"
       >
         {picking ? "Opening…" : "Choose spreadsheet"}

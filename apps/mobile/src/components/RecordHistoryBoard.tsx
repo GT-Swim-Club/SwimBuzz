@@ -3,8 +3,6 @@ import { StyleSheet, Text, View } from "react-native"
 import { useQuery } from "@tanstack/react-query"
 import {
   formatRecordTime,
-  MANUAL_RECORD_LABEL,
-  MANUAL_RECORD_MARK,
   RECORD_HISTORY_CURRENT,
   recordDateLabel,
   recordSwimmerLabel,
@@ -13,6 +11,7 @@ import {
   type TeamRecordItem,
 } from "@swimbuzz/shared"
 import { ErrorBlock, Skeleton, usePalette, softGold } from "@swimbuzz/ui"
+import { RecordFootnote, RecordMark } from "./RecordMark"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 import { api } from "../lib/api"
 import { recordsErrorMessage } from "./RecordSheets"
@@ -88,7 +87,7 @@ export function RecordHistoryBoard({
                     </Text>
                   </View>
                   <Text style={[styles.time, season]}>
-                    {record.manual ? <Text style={styles.manualMark}>{MANUAL_RECORD_MARK}</Text> : null}
+                    <RecordMark record={record} />
                     {formatRecordTime(record.timeMs)}
                   </Text>
                 </View>
@@ -97,11 +96,7 @@ export function RecordHistoryBoard({
           </View>
         )
       })}
-      {data.events.some((event) => event.records.some((record) => record.manual)) ? (
-        <Text style={styles.footnote}>
-          <Text style={styles.manualMark}>{MANUAL_RECORD_MARK}</Text> {MANUAL_RECORD_LABEL}
-        </Text>
-      ) : null}
+      <RecordFootnote records={data.events.flatMap((event) => event.records)} />
     </View>
   )
 }
@@ -174,9 +169,6 @@ function makeStyles(c: ColorPalette) {
     pillText: { color: c.accent, fontSize: 11, fontWeight: "700", lineHeight: 16 },
     time: { color: c.text, fontSize: 14, fontVariant: ["tabular-nums"], fontWeight: "700", minWidth: 58, textAlign: "right" },
     thisSeason: { color: c.accent, fontWeight: "800" },
-    /** The gold "*" before a manually added record's time. */
-    manualMark: { color: c.accent },
-    footnote: { color: c.textSecondary, fontSize: 13, marginBottom: spacing.md },
     /** The title band is fillSecondary like the Skeleton, so its bar takes the border shade to show. */
     skeletonTitle: { backgroundColor: c.border, height: 15, marginVertical: 2, width: "50%" },
     skeletonMain: { gap: 6, paddingVertical: 3 },

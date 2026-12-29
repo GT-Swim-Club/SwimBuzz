@@ -51,7 +51,7 @@ export function entrySeed(swimmer: IntrasquadSwimmerItem, eventId: string): numb
   return entry ? (entry.coachSeedMs ?? entry.seedMs) : null
 }
 
-function isScratched(swimmer: IntrasquadSwimmerItem | undefined, eventId: string): boolean {
+export function isScratched(swimmer: IntrasquadSwimmerItem | undefined, eventId: string): boolean {
   return !swimmer || swimmer.scratched || Boolean(swimmer.entries.find((e) => e.eventId === eventId)?.scratched)
 }
 

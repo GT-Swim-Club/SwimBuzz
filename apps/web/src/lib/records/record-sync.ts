@@ -31,6 +31,8 @@ export type Candidate = {
   leadoff: boolean
   meetId: string
   meetName: string
+  /** Swum at an unofficial meet (only 25s count). */
+  unofficial: boolean
   /** The meet's slug, for links (relay candidates only). */
   meetSlug?: string | null
   swimId: string | null
@@ -115,6 +117,7 @@ async function individualCandidates(): Promise<Candidate[]> {
         leadoff: isRelayLeadoffSwimTag(swim.tags),
         meetId: swim.meetId,
         meetName: swim.meetRef.name,
+        unofficial: swim.meetRef.unofficial,
         swimId: swim.id,
         relayKey: null,
       },
@@ -183,6 +186,7 @@ export async function relayCandidates(
         leadoff: false,
         meetId: meet.id,
         meetName: meet.name,
+        unofficial: meet.unofficial,
         meetSlug: meet.slug,
         swimId: null,
         relayKey: `${meet.id}|${relayTeamKey(entry.event, entry.relayLetter, round, gender)}`,
@@ -412,6 +416,7 @@ export async function syncTeamRecords(): Promise<void> {
               leadoff: candidate.leadoff,
               meetId: candidate.meetId,
               meetName: candidate.meetName,
+              unofficial: candidate.unofficial,
             })
           }
         }

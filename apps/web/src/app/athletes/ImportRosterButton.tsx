@@ -13,7 +13,7 @@ import { useImportTask } from "@/components/ui/ImportTaskProvider"
 import { FileDropzone, FileDropzoneContent, fileDropzoneSurfaceClassName } from "@/components/ui/FileDropzone"
 import { SegmentedToggle, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
 import { postImportStream } from "@/lib/import-stream-client"
-import { pickSpreadsheet, type PickedSpreadsheet } from "@/lib/roster/google-picker-client"
+import { pickSpreadsheet, useGooglePickerReady, type PickedSpreadsheet } from "@/lib/roster/google-picker-client"
 
 type ImportSource = "csv" | "sheets"
 
@@ -67,6 +67,7 @@ export default function ImportRosterButton({
   const [tabs, setTabs] = useState<SheetTab[] | null>(null)
   const [selectedGid, setSelectedGid] = useState<number | null>(null)
   const [picking, setPicking] = useState(false)
+  const pickerReady = useGooglePickerReady(open && source === "sheets")
 
   const modalDescription =
     source === "csv"
@@ -272,7 +273,7 @@ export default function ImportRosterButton({
               <button
                 type="button"
                 onClick={() => void handleChooseSheet()}
-                disabled={picking}
+                disabled={picking || !pickerReady}
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border-secondary px-4 py-3.5 text-sm font-medium transition-colors hover:bg-background-hover disabled:opacity-50"
               >
                 <Image src="/google-sheets.png" alt="" width={18} height={18} className="shrink-0" />
@@ -287,7 +288,7 @@ export default function ImportRosterButton({
                   <button
                     type="button"
                     onClick={() => void handleChooseSheet()}
-                    disabled={picking}
+                    disabled={picking || !pickerReady}
                     className="text-xs font-medium text-foreground-secondary text-foreground-secondary hover:text-foreground hover:text-foreground disabled:opacity-50"
                   >
                     Change

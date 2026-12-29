@@ -1,5 +1,7 @@
 "use client"
 
+import { useEffect, useState } from "react"
+
 /**
  * Client-only helper for picking a Google Sheet via Google's own Picker
  * dialog. Loads Google's scripts on first use, gets a short-lived OAuth
@@ -78,6 +80,7 @@ function loadScript(src: string): Promise<void> {
 }
 
 let scriptsPromise: Promise<void> | null = null
+let scriptsLoaded = false
 
 /** Idempotent: loads Google Identity Services + the gapi Picker module once. */
 export function ensureGoogleScriptsLoaded(): Promise<void> {
@@ -93,12 +96,35 @@ export function ensureGoogleScriptsLoaded(): Promise<void> {
           onerror: () => reject(new Error("Failed to load Google Picker")),
         })
       })
+      scriptsLoaded = true
     })().catch((err) => {
       scriptsPromise = null // allow retry on next call
       throw err
     })
   }
   return scriptsPromise
+}
+
+/**
+ * Loads Google's scripts once `needed` (its dialog is open), and tells when they're in. Hold the
+ * button that calls `pickSpreadsheet` until then: Safari only allows the sign-in popup straight from
+ * a tap, not after a wait for the scripts. Also true if they fail, so a tap can retry and show why.
+ */
+export function useGooglePickerReady(needed: boolean): boolean {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!needed) return
+    let cancelled = false
+    void ensureGoogleScriptsLoaded()
+      .catch(() => {})
+      .then(() => {
+        if (!cancelled) setReady(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needed])
+  return ready
 }
 
 export type PickedSpreadsheet = {
@@ -109,7 +135,8 @@ export type PickedSpreadsheet = {
 
 /** Opens Google's consent popup, then the Picker dialog. Resolves null if the user cancels. */
 export async function pickSpreadsheet(): Promise<PickedSpreadsheet | null> {
-  await ensureGoogleScriptsLoaded()
+  // No wait once they're loaded, so the popup opens within the tap (see useGooglePickerReady).
+  if (!scriptsLoaded) await ensureGoogleScriptsLoaded()
 
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY

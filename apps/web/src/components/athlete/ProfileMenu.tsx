@@ -9,7 +9,7 @@ import { AppIcon } from "@/components/ui/AppIcon"
 import StaffBadge from "@/components/ui/StaffBadge"
 import type { StaffTitle } from "@swimbuzz/shared"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
-import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 
 function initialsFromName(name?: string | null, email?: string | null) {
   const parts = (name ?? "").trim().split(/\s+/).filter(Boolean)
@@ -47,8 +47,6 @@ export default function ProfileMenu({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const initials = initialsFromName(name, email)
-  // Fades and scales in and out from the avatar's corner, like the app's other dropdowns.
-  const menu = useMenuPresence(open)
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -121,81 +119,79 @@ export default function ProfileMenu({
           )}
         </button>
 
-        {menu.mounted ? (
-          <div className={`absolute right-0 z-50 pt-2 ${menuMotion(menu.visible)}`}>
-            <div
-              role="menu"
-              className="w-56 overflow-hidden rounded-xl border border-border-secondary bg-background shadow-lg"
-            >
-              <div className="border-b border-border-secondary px-3 py-2.5">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {name || "Account"}
-                  {staffTitle && <StaffBadge title={staffTitle} />}
+        <DropdownPanel open={open} placement="manual" className="absolute right-0 z-50 pt-2">
+          <div
+            role="menu"
+            className="w-56 overflow-hidden rounded-xl border border-border-secondary bg-background shadow-lg"
+          >
+            <div className="border-b border-border-secondary px-3 py-2.5">
+              <p className="truncate text-sm font-medium text-foreground">
+                {name || "Account"}
+                {staffTitle && <StaffBadge title={staffTitle} />}
+              </p>
+              <p className="truncate text-xs text-foreground-secondary">
+                {email || roleLabel}
+              </p>
+              {email ? (
+                <p className="mt-0.5 truncate text-xs text-foreground-tertiary">
+                  {roleLabel}
                 </p>
-                <p className="truncate text-xs text-foreground-secondary">
-                  {email || roleLabel}
-                </p>
-                {email ? (
-                  <p className="mt-0.5 truncate text-xs text-foreground-tertiary">
-                    {roleLabel}
-                  </p>
-                ) : null}
-              </div>
+              ) : null}
+            </div>
 
-              <div className="py-1">
-                {rosterProfileHref ? (
-                  <Link
-                    href={rosterProfileHref}
-                    role="menuitem"
-                    onClick={closeMenu}
-                    className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-secondary hover:bg-fill-secondary"
-                  >
-                    <AppIcon name="user" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
-                    Profile
-                  </Link>
-                ) : null}
-                {swimCloudProfileHrefs.map((href, index) => (
-                  <a
-                    key={href}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    role="menuitem"
-                    onClick={closeMenu}
-                    className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-secondary hover:bg-fill-secondary"
-                  >
-                    <AppIcon name="externalLink" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
-                    {index ? "2nd SwimCloud" : "SwimCloud"}
-                  </a>
-                ))}
+            <div className="py-1">
+              {rosterProfileHref ? (
                 <Link
-                  href="/settings"
+                  href={rosterProfileHref}
                   role="menuitem"
                   onClick={closeMenu}
                   className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-secondary hover:bg-fill-secondary"
                 >
-                  <AppIcon name="settings" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
-                  Settings
+                  <AppIcon name="user" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
+                  Profile
                 </Link>
-              </div>
-
-              <div className="border-t border-border-secondary py-1">
-                <button
-                  type="button"
+              ) : null}
+              {swimCloudProfileHrefs.map((href, index) => (
+                <a
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   role="menuitem"
-                  onClick={() => {
-                    closeMenu()
-                    setSignOutOpen(true)
-                  }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground-secondary hover:bg-fill-secondary"
+                  onClick={closeMenu}
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-secondary hover:bg-fill-secondary"
                 >
-                  <AppIcon name="logOut" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
-                  Sign Out
-                </button>
-              </div>
+                  <AppIcon name="externalLink" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
+                  {index ? "2nd SwimCloud" : "SwimCloud"}
+                </a>
+              ))}
+              <Link
+                href="/settings"
+                role="menuitem"
+                onClick={closeMenu}
+                className="flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-secondary hover:bg-fill-secondary"
+              >
+                <AppIcon name="settings" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
+                Settings
+              </Link>
+            </div>
+
+            <div className="border-t border-border-secondary py-1">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeMenu()
+                  setSignOutOpen(true)
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground-secondary hover:bg-fill-secondary"
+              >
+                <AppIcon name="logOut" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
+                Sign Out
+              </button>
             </div>
           </div>
-        ) : null}
+        </DropdownPanel>
       </div>
 
       <Modal

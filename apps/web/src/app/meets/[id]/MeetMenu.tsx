@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { LedgerIcon, type LedgerIconName } from "@/components/meet/Ledger"
-import { usePresence } from "@/lib/use-presence"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 
 export function MenuItem({
   icon,
@@ -36,30 +36,9 @@ export function MenuDivider() {
   return <div className="mx-0.5 my-1 h-px bg-border" />
 }
 
-/** How long a dropdown menu takes to open or close. */
-export const MENU_MS = 150
-
-/**
- * Keeps a dropdown menu mounted while it fades out: render it while `mounted` and give it
- * `menuMotion(visible)`.
- */
-export function useMenuPresence(open: boolean) {
-  return usePresence(open, MENU_MS)
-}
-
-/**
- * A dropdown's open/close: a quick fade with a slight scale from the corner it hangs from (its
- * trigger's), not a pop. Opacity and scale only, so it doesn't fight useKeepInWindow's `translate`.
- */
-export function menuMotion(visible: boolean, origin = "origin-top-right") {
-  return (
-    `${origin} transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none ` +
-    (visible ? "scale-100 opacity-100" : "pointer-events-none scale-[0.96] opacity-0")
-  )
-}
-
+/** The look of a toolbar menu's DropdownPanel. */
 export const menuPanel =
-  "absolute right-0 top-[calc(100%+6px)] z-[41] flex min-w-[200px] flex-col gap-0.5 rounded-xl border border-border bg-background p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+  "z-[41] flex min-w-[200px] flex-col gap-0.5 rounded-xl border border-border bg-background p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
 
 /**
  * A row that opens its options in a flyout to the left (the menu sits at the right edge) on mouse
@@ -130,11 +109,9 @@ export function MenuSubmenu({
         </span>
         <LedgerIcon name="chevronRight" className="h-4 w-4 shrink-0 text-foreground-tertiary" />
       </button>
-      {open ? (
-        <div role="menu" className={submenuPanel}>
-          {children}
-        </div>
-      ) : null}
+      <DropdownPanel open={open} placement="beside" edgePx={8} role="menu" className={submenuPanel}>
+        {children}
+      </DropdownPanel>
     </div>
   )
 }

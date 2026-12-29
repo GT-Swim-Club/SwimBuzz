@@ -28,6 +28,7 @@ import {
   planEvents,
   relaySetsLost,
   relaySetsWith,
+  relaysLocked,
   reorderEvents,
   swumEvents,
   teamLanes,
@@ -222,6 +223,9 @@ function checkRelays(state: IntrasquadState, command: RelaySet) {
   const event = eventOf(state, command.eventId)
   if (!event.isRelay) throw new IntrasquadError("Not a relay")
   if (command.team !== 1 && command.team !== 2) throw new IntrasquadError("Choose a team")
+  if (relaysLocked(state, event, command.team)) {
+    throw new IntrasquadError(event.posted ? "This event's results are posted" : "The meet program is final")
+  }
   const { swimmers, names } = indexState(state)
   const used = new Set<string>()
   for (const relay of command.relays) {
@@ -240,7 +244,7 @@ function checkRelays(state: IntrasquadState, command: RelaySet) {
     }
   }
   const current = state.relays.filter((r) => r.eventId === event.id && r.team === command.team)
-  // On meet day only who swims can change: the relays keep their lanes.
+  // After a scratch only who swims can change: the relays keep their lanes.
   if (state.heatSheetFinal && current.length !== command.relays.length) throw new IntrasquadError("The meet program is final")
 }
 

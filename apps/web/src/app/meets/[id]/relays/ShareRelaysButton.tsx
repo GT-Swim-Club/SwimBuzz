@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react"
 import { toPng } from "html-to-image"
 import { relayShareFilename, relayShareText, type MeetHeaderDetails, type RelayShareEvent } from "@swimbuzz/shared"
+import { useImportTask } from "@/components/ui/ImportTaskProvider"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import {
@@ -20,6 +22,9 @@ const IMAGE_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAE
 
 const MENU_ITEM =
   "flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
+
+const SHARE_TOAST_ID = "relay-share"
+const TRY_AGAIN = "Something went wrong. Try again."
 
 /** Share menu for the published relays: Copy as text, Download PNG (all or picked events), Download PDF. */
 export default function ShareRelaysButton({
@@ -41,7 +46,7 @@ export default function ShareRelaysButton({
   const [busy, setBusy] = useState<"png" | "pdf" | null>(null)
   const [copied, setCopied] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showError, dismissTask } = useImportTask()
   const rootRef = useRef<HTMLDivElement>(null)
   const captureRef = useRef<HTMLDivElement>(null)
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -77,33 +82,33 @@ export default function ShareRelaysButton({
 
   async function downloadPng(node: HTMLElement | null) {
     setBusy("png")
-    setError(null)
+    dismissTask(SHARE_TOAST_ID)
     setOpen(false)
     try {
       downloadBlob(await capturePngBlob(node), relayShareFilename(meetName, "png"))
       setPickerOpen(false)
     } catch {
-      setError("Could not export image")
+      showError(SHARE_TOAST_ID, "Could not export image", TRY_AGAIN)
     } finally {
       setBusy(null)
     }
   }
 
   async function copyText() {
-    setError(null)
+    dismissTask(SHARE_TOAST_ID)
     try {
       await navigator.clipboard.writeText(relayShareText({ meetName, details, events }))
       setCopied(true)
       if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current)
       copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2000)
     } catch {
-      setError("Could not copy text")
+      showError(SHARE_TOAST_ID, "Could not copy text", TRY_AGAIN)
     }
   }
 
   async function downloadPdf() {
     setBusy("pdf")
-    setError(null)
+    dismissTask(SHARE_TOAST_ID)
     setOpen(false)
     try {
       // Built server-side from the published relays, like the mobile app's Share PDF.
@@ -111,7 +116,7 @@ export default function ShareRelaysButton({
       if (!res.ok) throw new Error("Could not export PDF")
       downloadBlob(await res.blob(), relayShareFilename(meetName, "pdf"))
     } catch {
-      setError("Could not export PDF")
+      showError(SHARE_TOAST_ID, "Could not export PDF", TRY_AGAIN)
     } finally {
       setBusy(null)
     }
@@ -138,59 +143,53 @@ export default function ShareRelaysButton({
         <ActionIcon kind="share" className="h-5 w-5" />
         {!open && <HoverDetail label={label} />}
       </button>
-      {open && (
-        <div
-          role="menu"
-          className="export-menu-fade-in absolute right-0 top-full z-40 mt-1 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
+      <DropdownPanel
+        open={open}
+        edgePx={8}
+        role="menu"
+        className="z-40 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
+      >
+        <button type="button" role="menuitem" onClick={() => void copyText()} className={MENU_ITEM}>
+          {copied ? <CheckIcon className="h-4 w-4 shrink-0" /> : <CopyTextMenuIcon className="h-4 w-4 shrink-0" />}
+          {copied ? "Copied" : "Copy as text"}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => void downloadPng(captureRef.current)}
+          className={MENU_ITEM}
         >
-          <button type="button" role="menuitem" onClick={() => void copyText()} className={MENU_ITEM}>
-            {copied ? <CheckIcon className="h-4 w-4 shrink-0" /> : <CopyTextMenuIcon className="h-4 w-4 shrink-0" />}
-            {copied ? "Copied" : "Copy as text"}
-          </button>
+          <PngMenuIcon className="h-4 w-4 shrink-0" />
+          Download PNG
+        </button>
+        {events.length > 1 ? (
           <button
             type="button"
             role="menuitem"
-            onClick={() => void downloadPng(captureRef.current)}
+            onClick={() => {
+              setOpen(false)
+              setPickerOpen(true)
+            }}
             className={MENU_ITEM}
           >
             <PngMenuIcon className="h-4 w-4 shrink-0" />
-            Download PNG
+            Download PNG of…
           </button>
-          {events.length > 1 ? (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false)
-                setError(null)
-                setPickerOpen(true)
-              }}
-              className={MENU_ITEM}
-            >
-              <PngMenuIcon className="h-4 w-4 shrink-0" />
-              Download PNG of…
-            </button>
-          ) : null}
-          <button type="button" role="menuitem" onClick={() => void downloadPdf()} className={MENU_ITEM}>
-            <PdfMenuIcon className="h-4 w-4 shrink-0" />
-            Download PDF
-          </button>
-        </div>
-      )}
-      {error && !pickerOpen && <p className="text-xs text-error">{error}</p>}
+        ) : null}
+        <button type="button" role="menuitem" onClick={() => void downloadPdf()} className={MENU_ITEM}>
+          <PdfMenuIcon className="h-4 w-4 shrink-0" />
+          Download PDF
+        </button>
+      </DropdownPanel>
       {pickerOpen ? (
         <RelayPngPickerModal
           open
-          onClose={() => {
-            setPickerOpen(false)
-            setError(null)
-          }}
+          onClose={() => setPickerOpen(false)}
           meetName={meetName}
           details={details}
           iconUrl={iconUrl}
           events={events}
           busy={busy === "png"}
-          error={error}
           onDownload={(node) => void downloadPng(node)}
         />
       ) : null}

@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import { formatSeasonLabel } from "@swimbuzz/shared"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { LedgerIcon } from "@/components/meet/Ledger"
 import type { RosterPairingOption } from "@/components/meet/AthletePairingProvider"
@@ -85,7 +85,7 @@ export default function AthletePairingSelect({
   placeholder?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLUListElement>(null)
+  const listRef = useRef<HTMLElement>(null)
   const listId = useId()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
@@ -159,9 +159,9 @@ export default function AthletePairingSelect({
     setOpen(true)
   }
 
+  // What's typed stays until the next open, so the list doesn't change while it fades out.
   function close() {
     setOpen(false)
-    setQuery("")
   }
 
   function pick(item: Item | undefined) {
@@ -259,66 +259,66 @@ export default function AthletePairingSelect({
           className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         />
       </button>
-      {open && rect && typeof document !== "undefined"
-        ? createPortal(
-            <ul
-              ref={listRef}
-              id={listId}
-              role="listbox"
-              aria-label={label}
-              data-floating-popover
-              // Keep focus in the input so its blur doesn't close the list before a pick.
-              onMouseDown={(e) => e.preventDefault()}
-              style={rect}
-              className="fixed z-[60] overflow-auto rounded-lg border border-border bg-background-elevated py-1 shadow-lg"
+      <DropdownPanel
+        as="ul"
+        open={open}
+        portal
+        placement="manual"
+        origin={rect?.bottom != null ? "bottom-left" : "top-left"}
+        panelRef={listRef}
+        id={listId}
+        role="listbox"
+        aria-label={label}
+        data-floating-popover
+        // Keep focus in the input so its blur doesn't close the list before a pick.
+        onMouseDown={(e) => e.preventDefault()}
+        style={rect ?? undefined}
+        className="fixed z-[60] overflow-auto rounded-lg border border-border bg-background-elevated py-1 shadow-lg"
+      >
+        {loadingAll ? (
+          <li className="px-3 py-2 text-sm text-foreground-secondary">Loading all seasons…</li>
+        ) : matches.length === 0 ? (
+          <li className="px-3 py-2 text-sm text-foreground-secondary">No matching athletes</li>
+        ) : null}
+        {items.map((item, i) => {
+          const firstAction = item.kind === "action" && items[i - 1]?.kind !== "action"
+          return (
+            <li
+              key={item.kind === "action" ? item.id : item.id || "unmatched"}
+              id={`${listId}-${i}`}
+              data-index={i}
+              role="option"
+              aria-selected={item.kind === "athlete" && item.id === value}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(item)}
+              className={`flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm ${
+                i === highlighted ? "bg-background-hover" : ""
+              } ${item.kind === "action" || !item.id ? "text-foreground-secondary" : "text-foreground"} ${
+                firstAction && i > 0 ? "border-t border-border-secondary" : ""
+              }`}
             >
-              {loadingAll ? (
-                <li className="px-3 py-2 text-sm text-foreground-secondary">Loading all seasons…</li>
-              ) : matches.length === 0 ? (
-                <li className="px-3 py-2 text-sm text-foreground-secondary">No matching athletes</li>
-              ) : null}
-              {items.map((item, i) => {
-                const firstAction = item.kind === "action" && items[i - 1]?.kind !== "action"
-                return (
-                  <li
-                    key={item.kind === "action" ? item.id : item.id || "unmatched"}
-                    id={`${listId}-${i}`}
-                    data-index={i}
-                    role="option"
-                    aria-selected={item.kind === "athlete" && item.id === value}
-                    onMouseEnter={() => setActive(i)}
-                    onClick={() => pick(item)}
-                    className={`flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm ${
-                      i === highlighted ? "bg-background-hover" : ""
-                    } ${item.kind === "action" || !item.id ? "text-foreground-secondary" : "text-foreground"} ${
-                      firstAction && i > 0 ? "border-t border-border-secondary" : ""
-                    }`}
-                  >
-                    {item.kind === "action" ? (
-                      <>
-                        {item.id === "create" ? (
-                          <LedgerIcon name="userPlus" className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <AppIcon name="search" className="h-4 w-4 shrink-0" />
-                        )}
-                        <span className="truncate">{item.label}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {item.hint ? (
-                          <span className="shrink-0 text-xs tabular-nums text-foreground-tertiary">{item.hint}</span>
-                        ) : null}
-                        {item.id === value ? <AppIcon name="check" className="h-4 w-4 shrink-0 text-primary" /> : null}
-                      </>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>,
-            document.body
+              {item.kind === "action" ? (
+                <>
+                  {item.id === "create" ? (
+                    <LedgerIcon name="userPlus" className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <AppIcon name="search" className="h-4 w-4 shrink-0" />
+                  )}
+                  <span className="truncate">{item.label}</span>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.hint ? (
+                    <span className="shrink-0 text-xs tabular-nums text-foreground-tertiary">{item.hint}</span>
+                  ) : null}
+                  {item.id === value ? <AppIcon name="check" className="h-4 w-4 shrink-0 text-primary" /> : null}
+                </>
+              )}
+            </li>
           )
-        : null}
+        })}
+      </DropdownPanel>
     </div>
   )
 }

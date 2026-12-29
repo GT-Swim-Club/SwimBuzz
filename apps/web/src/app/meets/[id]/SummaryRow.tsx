@@ -1,7 +1,5 @@
 "use client"
 
-import UnofficialMark from "@/components/ui/UnofficialMark"
-import { useMeetUnofficial } from "@/components/meet/MeetUnofficialContext"
 import {
   createContext,
   useCallback,
@@ -141,7 +139,6 @@ export function SummaryRowResult({
   /** A line under the time (a relay athlete's split, "20.05"), the two centered together on the row. */
   note?: string
 }) {
-  const meetUnofficial = useMeetUnofficial()
   const pill = compact ? "h-[18px] px-1.5 text-[10px]" : "h-5 px-[7px] text-[11px]"
   const width = (narrow: number, wide: number) => ({ width: fluid ? fluidLength(narrow, wide) : wide })
   const deltaWidth = compact ? width(52, 58) : width(56, 64)
@@ -189,7 +186,6 @@ export function SummaryRowResult({
               result.time ? "text-foreground" : "text-warning-text"
             }`}
           >
-            {result.time ? <UnofficialMark unofficial={meetUnofficial.unofficial} /> : null}
             {result.time ? formatDisplayTime(result.time) : result.status ?? "—"}
           </span>
         )}

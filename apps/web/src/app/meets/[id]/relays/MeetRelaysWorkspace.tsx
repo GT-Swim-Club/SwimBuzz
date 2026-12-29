@@ -60,6 +60,8 @@ import { getPageScrollArea } from "@/lib/page-scroll"
 
 /** The toast saying why the builder closed on its own. */
 const SESSION_TOAST_ID = "relay-edit-session"
+/** Saves and publishes that failed, here or in the builder. */
+const SAVE_TOAST_ID = "relay-save"
 
 type LockResponse = Partial<RelayEditLockInfo> & { error?: string; lock?: RelayEditLockInfo }
 
@@ -135,6 +137,7 @@ export default function MeetRelaysWorkspace({
   const searchParams = useSearchParams()
 
   // Lineups saved from the builder, shown until the server data catches up.
+  const { showNotice, showError, dismissTask } = useImportTask()
   const [overrides, setOverrides] = useState<Record<string, RelaySlotData>>({})
   /**
    * "Prelims & finals" choices saved from the builder, by relayRoundsKey (Women's and Men's share
@@ -142,9 +145,8 @@ export default function MeetRelaysWorkspace({
    */
   const [roundChoices, setRoundChoices] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState<string[]>([])
-  const [saveError, setSaveError] = useState<string | null>(null)
-  /** The lineup whose save failed, so the error can offer to reopen it. */
-  const [failed, setFailed] = useState<{ slug: string; change: RelayCommit } | null>(null)
+  /** The lineup whose save failed, so its toast can offer to reopen it. */
+  const [failed, setFailed] = useState<{ title: string; message: string; slug: string; change: RelayCommit } | null>(null)
   const [seenSlots, setSeenSlots] = useState(serverSlots)
   /** The open builder: what it opened with (see `Opened`). */
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -250,7 +252,7 @@ export default function MeetRelaysWorkspace({
             },
     }))
     setSaving((current) => [...current, slot.slug])
-    setSaveError(null)
+    dismissTask(SAVE_TOAST_ID)
     setFailed(null)
   }
 
@@ -271,8 +273,8 @@ export default function MeetRelaysWorkspace({
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong"
       if (report) {
-        setSaveError(`${slot.label}: ${message}`)
-        setFailed({ slug: slot.slug, change })
+        showError(SAVE_TOAST_ID, slot.label, message)
+        setFailed({ title: slot.label, message, slug: slot.slug, change })
       }
       return message
     } finally {
@@ -307,7 +309,6 @@ export default function MeetRelaysWorkspace({
   const [takeoverBy, setTakeoverBy] = useState<{ name: string; self: boolean } | null>(null)
   /** Who is editing which event, for the summary and Publish all. */
   const [locks, setLocks] = useState<RelayEditLockInfo[]>([])
-  const { showNotice, dismissTask } = useImportTask()
   /** Say why the builder closed on its own (taken over, idle, lock lost). */
   const sayWhyClosed = (message: string) => showNotice(SESSION_TOAST_ID, message)
   /** Read by the heartbeat, which outlives renders. */
@@ -488,7 +489,8 @@ export default function MeetRelaysWorkspace({
       if (force) setTakeoverError(message)
       else if (!known) {
         backOut()
-        setSaveError(message)
+        setFailed(null)
+        showError(SAVE_TOAST_ID, slotLabel(slug), message)
       }
     } finally {
       if (force) {
@@ -584,7 +586,10 @@ export default function MeetRelaysWorkspace({
       if (!unpublish) return err instanceof Error ? err.message : "Something went wrong"
       failure = "Unpublished, but the builder settings couldn't be deleted."
     }
-    if (failure) setSaveError(`${slot.label}: ${failure}`)
+    if (failure) {
+      setFailed(null)
+      showError(SAVE_TOAST_ID, slot.label, failure)
+    }
     setOverrides((current) => ({
       ...current,
       [slot.slug]: {
@@ -909,43 +914,31 @@ export default function MeetRelaysWorkspace({
   </Modal>
   )
 
-  // A failed background save shows over the builder too, not only on the summary.
-  const saveBanner =
-    saveError ? (
-      <div
-        role="alert"
-        className="flex items-start justify-between gap-3 rounded-lg border border-error-border bg-error-bg px-4 py-3 text-sm text-error"
-      >
-        <p>{saveError}</p>
-        <span className="flex shrink-0 items-center gap-3">
-          {/* From the summary only: opening it from a builder would drop that builder's changes. */}
-          {failed && !held ? (
-            <button
-              type="button"
-              onClick={() => {
-                const { slug, change } = failed
-                setSaveError(null)
-                setFailed(null)
-                void openEvent(slug, { restore: change })
-              }}
-              className="font-medium hover:underline"
-            >
-              Reopen
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              setSaveError(null)
-              setFailed(null)
-            }}
-            className="font-medium hover:underline"
-          >
-            Dismiss
-          </button>
-        </span>
-      </div>
-    ) : null
+  // A failed save's toast stays, offering to reopen the lineup — from the summary only: opening it
+  // from a builder would drop that builder's changes.
+  const builderOpen = held != null
+  const failedRef = useRef(failed)
+  useEffect(() => {
+    failedRef.current = failed
+  })
+  useEffect(() => {
+    if (!failed) return
+    const { title, message, slug, change } = failed
+    showError(SAVE_TOAST_ID, title, message, {
+      keep: true,
+      onClose: () => setFailed(null),
+      action: builderOpen
+        ? undefined
+        : { label: "Reopen", onClick: () => void openEventRef.current(slug, { restore: change }) },
+    })
+  }, [failed, builderOpen, showError])
+  // Once off the relays page there's nothing to reopen it in.
+  useEffect(
+    () => () => {
+      if (failedRef.current) showError(SAVE_TOAST_ID, failedRef.current.title, failedRef.current.message)
+    },
+    [showError]
+  )
 
   // The builder shows only once this tab holds the event's lock.
   const selected =
@@ -984,7 +977,6 @@ export default function MeetRelaysWorkspace({
           onDeleteDraft={(unpublish) => deleteDraft(selected, unpublish)}
           onDeleteVersion={(versionId) => deleteVersion(selected, versionId)}
           restore={current?.restore ?? null}
-          banner={saveBanner}
         />
         {takeoverModal}
       </>
@@ -1096,15 +1088,19 @@ export default function MeetRelaysWorkspace({
     // would overwrite each other.
     const errors: (string | null)[] = []
     for (const { data, change } of commits) errors.push(await persist(data, change, false))
-    const failures = ready.flatMap(({ data }, i) => (errors[i] ? [`${data.slot.label} (${errors[i]})`] : []))
+    const failures = ready.flatMap(({ data }, i) => (errors[i] ? [`${data.slot.label}: ${errors[i]}`] : []))
     const published = ready.length - failures.length
     const problems = [
       ...failures,
-      ...skipped.map((s) => `${s.label} (${s.reason})`),
+      ...skipped.map((s) => `${s.label}: ${s.reason}`),
     ]
     if (problems.length === 0) return
-    setSaveError(
-      `Published ${published} ${published === 1 ? "event" : "events"}. Couldn't publish: ${problems.join("; ")}.`
+    // Stays until closed: it lists what's left to fix.
+    showError(
+      SAVE_TOAST_ID,
+      `Published ${published} of ${ready.length + skipped.length} events`,
+      problems.join("\n"),
+      { keep: true }
     )
   }
 
@@ -1119,7 +1115,8 @@ export default function MeetRelaysWorkspace({
         meetName={meetName}
         iconUrl={iconUrl}
         back={backLink}
-        eyebrow={<p className={relayEyebrowClass}>Relays</p>}
+        // As its row on the meet page is named, under Admin until every relay is published.
+        eyebrow={<p className={relayEyebrowClass}>{fullPlan.unpublished > 0 ? "Relay Builder" : "Relays"}</p>}
         actions={
           <>
             {!hasImportedResults && publishAllPlan.unpublished > 0 ? (
@@ -1135,7 +1132,6 @@ export default function MeetRelaysWorkspace({
           </>
         }
       />
-      {saveBanner}
       <RelaySummary events={editingEvents} onOpen={(slug) => void openEvent(slug)} />
       {takeoverModal}
     </main>

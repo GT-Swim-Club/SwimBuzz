@@ -2,7 +2,6 @@
 
 import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import {
   formatClockTime,
   US_TIME_ZONES,
@@ -10,6 +9,7 @@ import {
   zoneDisplayName,
   zoneInstantOnDate,
 } from "@swimbuzz/shared"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"]
@@ -53,7 +53,7 @@ type TimePickerProps = {
 }
 
 type Period = "AM" | "PM"
-type FloatingPosition = { top: number; left: number; maxHeight: number }
+type FloatingPosition = { above: boolean; top: number; left: number; maxHeight: number }
 
 function pad(value: number) {
   return String(value).padStart(2, "0")
@@ -274,19 +274,19 @@ function calculatePosition(
   const availableHeight = Math.max(96, placeBelow ? roomBelow : roomAbove)
   const maxHeight = Math.min(estimatedHeight, availableHeight)
   const top = placeBelow ? rect.bottom + gap : Math.max(VIEWPORT_MARGIN, rect.top - gap - maxHeight)
-  return { top, left, maxHeight }
+  return { above: !placeBelow, top, left, maxHeight }
 }
 
 function useFloatingPicker(width: number, estimatedHeight: number) {
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<FloatingPosition>({ top: 0, left: 0, maxHeight: 0 })
+  const [position, setPosition] = useState<FloatingPosition>({ above: false, top: 0, left: 0, maxHeight: 0 })
   const fieldRef = useRef<HTMLDivElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
 
   const close = useCallback(() => setOpen(false), [])
   const reposition = useCallback(() => {
     if (!fieldRef.current) return
-    const measuredHeight = panelRef.current?.getBoundingClientRect().height
+    const measuredHeight = panelRef.current?.offsetHeight
     const placementHeight = measuredHeight && measuredHeight > 0 ? measuredHeight : estimatedHeight
     setPosition(calculatePosition(fieldRef.current, width, placementHeight))
   }, [estimatedHeight, width])
@@ -447,16 +447,19 @@ function FloatingPopover({
   children,
 }: {
   open: boolean
-  panelRef: RefObject<HTMLDivElement | null>
+  panelRef: RefObject<HTMLElement | null>
   position: FloatingPosition
   width: number
   scrollable?: boolean
   children: ReactNode
 }) {
-  if (!open || typeof document === "undefined") return null
-  return createPortal(
-    <div
-      ref={panelRef}
+  return (
+    <DropdownPanel
+      open={open}
+      portal
+      placement="manual"
+      origin={position.above ? "bottom-left" : "top-left"}
+      panelRef={panelRef}
       role="dialog"
       data-floating-popover
       className="fixed z-[70] rounded-xl border border-border bg-background-elevated p-3 shadow-2xl shadow-black/10 dark:shadow-black/30"
@@ -465,8 +468,7 @@ function FloatingPopover({
         : { left: position.left, top: position.top, width }}
     >
       {children}
-    </div>,
-    document.body
+    </DropdownPanel>
   )
 }
 

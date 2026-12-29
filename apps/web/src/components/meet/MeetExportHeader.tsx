@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { MEET_HEADER, type MeetHeaderDetails } from "@swimbuzz/shared"
 import { AppIcon } from "@/components/ui/AppIcon"
 import InfoIcon from "@/components/ui/InfoIcon"
-import { IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
+import { IntrasquadBadge } from "@/components/meet/IntrasquadBadge"
 import { defaultMeetIconClass } from "@/app/meets/MeetListMeta"
 import { relayEyebrowClass } from "@/app/meets/[id]/relays/RelayPageHeader"
 

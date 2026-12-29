@@ -1,6 +1,7 @@
 "use client"
 
 import { useId, useMemo, useState } from "react"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import UnofficialMark from "@/components/ui/UnofficialMark"
 import { formatLegTime, type AthleteOption, type Leg } from "@/lib/meet/relay-builder"
 import { parseSwimTime } from "@/lib/swim/swim-parse"
@@ -46,6 +47,8 @@ export function GenderTag({ gender }: { gender?: "M" | "F" }) {
 export type LegCandidate = {
   athlete: AthleteOption
   timeMs: number | null
+  /** The time is from an unofficial meet (intrasquad): shown "*22.31". */
+  unofficial?: boolean
   /** Where they are now: "B · Leg 2", "Alternate", or null. */
   place: string | null
 }
@@ -65,6 +68,8 @@ export function LegNameEditor({
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
   const listId = useId()
+  // The editor opens with its list, so focusing the field (on mount) opens it.
+  const [open, setOpen] = useState(false)
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     return q
@@ -89,6 +94,7 @@ export function LegNameEditor({
           setQuery(e.target.value)
           setActive(0)
         }}
+        onFocus={() => setOpen(true)}
         onBlur={onCancel}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
@@ -108,12 +114,16 @@ export function LegNameEditor({
         }}
         className="w-full rounded-md border border-primary bg-background px-2 py-1 text-sm font-medium outline-none"
       />
-      <ul
+      <DropdownPanel
+        as="ul"
+        open={open}
+        align="left"
+        edgePx={8}
         id={listId}
         role="listbox"
         // Keep focus in the input so blur doesn't cancel before a pick or scroll.
         onMouseDown={(e) => e.preventDefault()}
-        className="absolute left-0 top-full z-20 mt-1 max-h-64 w-72 max-w-[80vw] overflow-auto rounded-lg border border-border bg-background-elevated py-1 shadow-lg"
+        className="z-20 max-h-64 w-72 max-w-[80vw] overflow-auto rounded-lg border border-border bg-background-elevated py-1 shadow-lg"
       >
         {matches.length === 0 ? (
           <li className="px-3 py-2 text-sm text-foreground-secondary">No matching athletes</li>
@@ -138,12 +148,13 @@ export function LegNameEditor({
                 ) : null}
               </span>
               <span className="shrink-0 font-mono text-xs text-foreground-secondary">
+                <UnofficialMark unofficial={c.unofficial} />
                 {formatLegTime(c.timeMs)}
               </span>
             </li>
           ))
         )}
-      </ul>
+      </DropdownPanel>
     </div>
   )
 }

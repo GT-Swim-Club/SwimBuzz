@@ -46,7 +46,6 @@ export function MeetCompetitionCard({
   linksBeforeOrder,
   linksAfterOrder,
   eventOrder,
-  relaysHref,
 }: {
   isCoach: boolean
   meetId: string
@@ -57,7 +56,6 @@ export function MeetCompetitionCard({
   linksBeforeOrder: CompetitionLink[]
   linksAfterOrder: CompetitionLink[]
   eventOrder: EventOrder | null
-  relaysHref?: string
 }) {
   // Removed resources are hidden as soon as the dialog saves, not when the server round-trip
   // (DB write + storage delete) returns; restored if the save fails.
@@ -89,7 +87,7 @@ export function MeetCompetitionCard({
   const hasResources =
     [...visibleBeforeOrder, ...visibleAfterOrder].some((link) => !link.page) ||
     (visibleEventOrder?.sessions.length ?? 0) > 0
-  const hasRows = hasResources || Boolean(relaysHref) || visibleBeforeOrder.length + visibleAfterOrder.length > 0
+  const hasRows = hasResources || visibleBeforeOrder.length + visibleAfterOrder.length > 0
 
   const renderLink = (link: CompetitionLink) =>
     link.external || link.page ? (
@@ -137,28 +135,58 @@ export function MeetCompetitionCard({
         />
       ) : null}
       {visibleAfterOrder.map(renderLink)}
-      {relaysHref ? <LedgerRow icon="users" label="Relays" href={relaysHref} /> : null}
       {!hasRows ? <LedgerNote>No resources yet.</LedgerNote> : null}
     </LedgerCard>
   )
 }
 
-export function MeetSignupCard({
-  meetId,
-  canExportEntries,
-  importedSignups,
-  rosterCount,
-}: {
-  meetId: string
+export type MeetEntryImports = {
   /** Offer the Hy-Tek entries file; off once results are in. */
   canExportEntries: boolean
   /** Responses in the last sign-up import, or null if none yet. */
   importedSignups: number | null
   /** Athletes on the imported final roster, or null if none yet. */
   rosterCount: number | null
+}
+
+/** Staff's own rows for getting the meet ready and running it. Shows nothing when there are none. */
+export function MeetAdminCard({
+  meetId,
+  entries,
+  relaysHref,
+  runHref,
+}: {
+  meetId: string
+  /** The sign-up, roster and entries rows; null once the meet is over, and at an intrasquad. */
+  entries: MeetEntryImports | null
+  /** The relay builder, until every relay is published. */
+  relaysHref?: string
+  /** Where an intrasquad is run. */
+  runHref?: string
 }) {
+  if (!entries && !relaysHref && !runHref) return null
   return (
-    <LedgerCard title="Sign-ups & Roster">
+    <LedgerCard title="Admin">
+      {runHref ? <LedgerRow icon="swim" label="Run Meet" href={runHref} /> : null}
+      {entries ? <EntryImportRows meetId={meetId} {...entries} /> : null}
+      {relaysHref ? <LedgerRow icon="users" label="Relay Builder" href={relaysHref} /> : null}
+      {entries?.canExportEntries ? (
+        <ExportHytekEntriesButton
+          meetId={meetId}
+          trigger={(open) => <LedgerRow icon="file" label="Export Hy-Tek Entries" onClick={open} />}
+        />
+      ) : null}
+    </LedgerCard>
+  )
+}
+
+function EntryImportRows({
+  meetId,
+  importedSignups,
+  rosterCount,
+}: Pick<MeetEntryImports, "importedSignups" | "rosterCount"> & { meetId: string }) {
+  return (
+    <>
       <ImportSignupsButton
         meetId={meetId}
         trigger={(open) => (
@@ -203,13 +231,7 @@ export function MeetSignupCard({
           )
         }
       />
-      {canExportEntries ? (
-        <ExportHytekEntriesButton
-          meetId={meetId}
-          trigger={(open) => <LedgerRow icon="file" label="Export Hy-Tek Entries" onClick={open} />}
-        />
-      ) : null}
-    </LedgerCard>
+    </>
   )
 }
 

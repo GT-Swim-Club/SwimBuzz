@@ -1,6 +1,6 @@
 import { INTRASQUAD_RELAY_MIN, type IntrasquadCommand, type IntrasquadEventItem, type IntrasquadState } from "../intrasquad"
 import { relaySetsWith } from "./relay-sets"
-import { eventHappens } from "./view"
+import { eventHappens, isScratched } from "./view"
 
 export type RelaySets = Extract<IntrasquadCommand, { type: "saveRelays" }>["sets"]
 
@@ -20,8 +20,21 @@ export type BuildLineup = (
 
 /** A team's swimmers who can swim the relay, and those who signed up for it. */
 export function relayPool(state: IntrasquadState, event: IntrasquadEventItem, team: 1 | 2) {
-  const pool = state.swimmers.filter((s) => s.team === team && !s.scratched && (event.gender === "X" || s.gender === event.gender))
-  return { pool, signedUp: pool.filter((s) => s.entries.some((e) => e.eventId === event.id && !e.scratched)) }
+  const pool = state.swimmers.filter(
+    (s) => s.team === team && !isScratched(s, event.id) && (event.gender === "X" || s.gender === event.gender)
+  )
+  return { pool, signedUp: pool.filter((s) => s.entries.some((e) => e.eventId === event.id)) }
+}
+
+/**
+ * Whether a team's relays in an event are set: once the program is final. Until the event's results are posted,
+ * a scratch opens them again, for someone to swim in their place.
+ */
+export function relaysLocked(state: IntrasquadState, event: IntrasquadEventItem, team: 1 | 2): boolean {
+  if (!state.heatSheetFinal) return false
+  if (event.posted) return true
+  const swimming = new Set(relayPool(state, event, team).pool.map((s) => s.athleteId))
+  return !state.relays.some((r) => r.eventId === event.id && r.team === team && r.legs.some((id) => !swimming.has(id)))
 }
 
 /** The lineup as it's saved. A relay with someone who has no time is saved without one, as NT. */

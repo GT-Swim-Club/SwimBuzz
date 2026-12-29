@@ -10,7 +10,8 @@ import HoverDetail from "@/components/ui/HoverDetail"
 import ActionIcon from "@/components/ui/ActionIcon"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
-import { useKeepInWindow } from "@/lib/use-keep-in-window"
+import DropdownPanel from "@/components/ui/DropdownPanel"
+import { useImportTask } from "@/components/ui/ImportTaskProvider"
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard"
 import {
   ALTERNATES_SHOWN,
@@ -230,9 +231,7 @@ function LegOrderDropdown({
   /** A row is being dragged (a ref: the drag's pointer events come before a re-render). */
   const dragging = useRef(false)
   const customRowRef = useRef<HTMLDivElement>(null)
-  const flyoutRef = useRef<HTMLDivElement>(null)
-  // Hangs from the button's left edge; slid back inside the window near its right side.
-  const menuRef = useKeepInWindow(open)
+  const flyoutRef = useRef<HTMLElement>(null)
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current)
   }, [])
@@ -305,129 +304,128 @@ function LegOrderDropdown({
         {order ? <span className="text-foreground-secondary">{ranksLabel}</span> : null}
         <AppIcon name="chevronDown" className="h-3.5 w-3.5 shrink-0 text-foreground-secondary" />
       </button>
-      {open ? (
-        <>
-          <div className="fixed inset-0 z-40" onClick={close} />
-          <div
-            ref={menuRef}
-            role="menu"
-            aria-label="Leg order"
-            className={`absolute left-0 top-[calc(100%+6px)] z-[41] flex min-w-[180px] flex-col gap-0.5 ${menuPanelClass}`}
+      <DropdownPanel
+        open={open}
+        align="left"
+        onBackdropClick={close}
+        role="menu"
+        aria-label="Leg order"
+        className={`z-[41] flex min-w-[180px] flex-col gap-0.5 ${menuPanelClass}`}
+      >
+        {/* The whole row picks Auto; the info icon sits over it (a button can't hold another). */}
+        <div
+          className={`relative ${rowClass(order == null)}`}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") scheduleFlyoutClose()
+          }}
+        >
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={order == null}
+            aria-label="Auto"
+            onClick={() => {
+              onChange(null)
+              close()
+            }}
+            className="absolute inset-0 rounded-lg"
+          />
+          <span>Auto</span>
+          <button
+            type="button"
+            aria-label={`What does Auto do? ${autoHelp.join(" ")}`}
+            className="relative inline-flex rounded-full text-foreground-tertiary transition-colors hover:text-primary focus-visible:text-primary"
           >
-            {/* The whole row picks Auto; the info icon sits over it (a button can't hold another). */}
-            <div
-              className={`relative ${rowClass(order == null)}`}
-              onPointerEnter={(e) => {
-                if (e.pointerType === "mouse") scheduleFlyoutClose()
-              }}
-            >
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={order == null}
-                aria-label="Auto"
-                onClick={() => {
-                  onChange(null)
-                  close()
-                }}
-                className="absolute inset-0 rounded-lg"
-              />
-              <span>Auto</span>
-              <button
-                type="button"
-                aria-label={`What does Auto do? ${autoHelp.join(" ")}`}
-                className="relative inline-flex rounded-full text-foreground-tertiary transition-colors hover:text-primary focus-visible:text-primary"
-              >
-                <AppIcon name="info" className="h-3.5 w-3.5" />
-                <HoverDetail label={autoHelp} />
-              </button>
-              <span className="flex-1" />
-              {order == null ? <LedgerIcon name="check" className="h-4 w-4 shrink-0" /> : null}
-            </div>
-            <div
-              ref={customRowRef}
-              className="relative"
-              // Mouse only: a touch "hover" would open it just before the tap's click toggled it shut.
-              onPointerEnter={(e) => {
-                if (e.pointerType === "mouse") showFlyout()
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType === "mouse") scheduleFlyoutClose()
-              }}
-              onDragEnter={showFlyout}
-            >
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={order != null}
-                aria-haspopup="dialog"
-                aria-expanded={flyoutOpen}
-                onClick={() => {
-                  if (!order) {
-                    onChange(DEFAULT_CUSTOM_ORDER)
-                    showFlyout()
-                  } else if (flyoutOpen) setFlyoutOpen(false)
-                  else showFlyout()
-                }}
-                className={`${rowClass(order != null)} ${flyoutOpen ? "bg-fill" : ""}`}
-              >
-                <span className="flex-1">Custom</span>
-                {order ? <LedgerIcon name="check" className="h-4 w-4 shrink-0" /> : null}
-                <LedgerIcon name="chevronRight" className="h-4 w-4 shrink-0 text-foreground-tertiary max-[560px]:rotate-90" />
-              </button>
-              {flyoutOpen ? (
-                <div
-                  ref={flyoutRef}
-                  role="dialog"
-                  aria-label="Custom leg order"
-                  className={`absolute top-[-6px] z-[42] w-56 ${
-                    flyoutLeft ? "right-[calc(100%+12px)]" : "left-[calc(100%+12px)]"
-                  } ${menuPanelClass} max-[560px]:static max-[560px]:mt-0.5 max-[560px]:w-auto max-[560px]:rounded-lg max-[560px]:border-0 max-[560px]:bg-fill-secondary max-[560px]:p-1 max-[560px]:shadow-none`}
+            <AppIcon name="info" className="h-3.5 w-3.5" />
+            <HoverDetail label={autoHelp} />
+          </button>
+          <span className="flex-1" />
+          {order == null ? <LedgerIcon name="check" className="h-4 w-4 shrink-0" /> : null}
+        </div>
+        <div
+          ref={customRowRef}
+          className="relative"
+          // Mouse only: a touch "hover" would open it just before the tap's click toggled it shut.
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse") showFlyout()
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") scheduleFlyoutClose()
+          }}
+          onDragEnter={showFlyout}
+        >
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={order != null}
+            aria-haspopup="dialog"
+            aria-expanded={flyoutOpen}
+            onClick={() => {
+              if (!order) {
+                onChange(DEFAULT_CUSTOM_ORDER)
+                showFlyout()
+              } else if (flyoutOpen) setFlyoutOpen(false)
+              else showFlyout()
+            }}
+            className={`${rowClass(order != null)} ${flyoutOpen ? "bg-fill" : ""}`}
+          >
+            <span className="flex-1">Custom</span>
+            {order ? <LedgerIcon name="check" className="h-4 w-4 shrink-0" /> : null}
+            <LedgerIcon name="chevronRight" className="h-4 w-4 shrink-0 text-foreground-tertiary max-[560px]:rotate-90" />
+          </button>
+          <DropdownPanel
+            open={flyoutOpen}
+            placement="beside"
+            edgePx={8}
+            origin={flyoutLeft ? "top-right" : "top-left"}
+            panelRef={flyoutRef}
+            role="dialog"
+            aria-label="Custom leg order"
+            className={`absolute top-[-6px] z-[42] w-56 ${
+              flyoutLeft ? "right-[calc(100%+12px)]" : "left-[calc(100%+12px)]"
+            } ${menuPanelClass} max-[560px]:static max-[560px]:mt-0.5 max-[560px]:w-auto max-[560px]:rounded-lg max-[560px]:border-0 max-[560px]:bg-fill-secondary max-[560px]:p-1 max-[560px]:shadow-none`}
+          >
+            <ol>
+              {ranks.map((rank, leg) => (
+                <li
+                  key={rank}
+                  draggable={!orderDisabled}
+                  onDragStart={(e) => {
+                    dragging.current = true
+                    setDragFrom(leg)
+                    e.dataTransfer.effectAllowed = "move"
+                    e.dataTransfer.setData("text/plain", String(leg))
+                  }}
+                  onDragOver={(e) => {
+                    if (dragFrom == null) return
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = "move"
+                    setDragOver(leg)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (dragFrom != null) move(dragFrom, leg)
+                    endDrag()
+                  }}
+                  onDragEnd={endDrag}
+                  className={
+                    "flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-2.5 text-sm transition-colors " +
+                    (orderDisabled ? "" : "cursor-grab active:cursor-grabbing ") +
+                    (dragFrom === leg ? "opacity-40 " : "") +
+                    (dragOver === leg && dragFrom !== leg ? "bg-primary/10" : "hover:bg-background-hover")
+                  }
                 >
-                  <ol>
-                    {ranks.map((rank, leg) => (
-                      <li
-                        key={rank}
-                        draggable={!orderDisabled}
-                        onDragStart={(e) => {
-                          dragging.current = true
-                          setDragFrom(leg)
-                          e.dataTransfer.effectAllowed = "move"
-                          e.dataTransfer.setData("text/plain", String(leg))
-                        }}
-                        onDragOver={(e) => {
-                          if (dragFrom == null) return
-                          e.preventDefault()
-                          e.dataTransfer.dropEffect = "move"
-                          setDragOver(leg)
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault()
-                          if (dragFrom != null) move(dragFrom, leg)
-                          endDrag()
-                        }}
-                        onDragEnd={endDrag}
-                        className={
-                          "flex items-center gap-2 rounded-lg py-1.5 pl-1.5 pr-2.5 text-sm transition-colors " +
-                          (orderDisabled ? "" : "cursor-grab active:cursor-grabbing ") +
-                          (dragFrom === leg ? "opacity-40 " : "") +
-                          (dragOver === leg && dragFrom !== leg ? "bg-primary/10" : "hover:bg-background-hover")
-                        }
-                      >
-                        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden className="h-4 w-4 shrink-0 text-foreground-tertiary">
-                          {[4, 8, 12].flatMap((y) => [6, 10].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" />))}
-                        </svg>
-                        <span className="w-14 shrink-0 text-foreground">{LEG_NAMES[leg]}</span>
-                        <span className="min-w-0 flex-1 truncate text-foreground-secondary">{RANK_NAMES[rank]}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </>
-      ) : null}
+                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden className="h-4 w-4 shrink-0 text-foreground-tertiary">
+                    {[4, 8, 12].flatMap((y) => [6, 10].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" />))}
+                  </svg>
+                  <span className="w-14 shrink-0 text-foreground">{LEG_NAMES[leg]}</span>
+                  <span className="min-w-0 flex-1 truncate text-foreground-secondary">{RANK_NAMES[rank]}</span>
+                </li>
+              ))}
+            </ol>
+          </DropdownPanel>
+        </div>
+      </DropdownPanel>
     </span>
   )
 }
@@ -573,6 +571,11 @@ function relayGridCols(count: number): string {
   return RELAY_GRID_COLS[Math.min(Math.max(count, 1), 4)]
 }
 
+/** The event was saved elsewhere while the builder was open. */
+const NEWER_TOAST_ID = "relay-newer"
+/** Why a relay couldn't be added or published. */
+const BUILDER_ERROR_TOAST_ID = "relay-builder"
+
 /** Relay lineup builder for one relay event (gender + event). */
 export default function MeetRelayBuilder({
   meetId,
@@ -600,7 +603,6 @@ export default function MeetRelayBuilder({
   onDeleteDraft,
   onDeleteVersion,
   restore = null,
-  banner = null,
 }: {
   meetId: string
   meetName: string
@@ -662,8 +664,6 @@ export default function MeetRelayBuilder({
   onDeleteVersion?: (versionId: string) => Promise<string | null>
   /** A lineup whose save failed: the builder opens on it, unsaved, to try again. */
   restore?: RelayCommit | null
-  /** Save errors and session notices from the relays page, shown under the header. */
-  banner?: ReactNode
 }) {
   const { slot } = data
   const { gender, event } = slot
@@ -806,7 +806,6 @@ export default function MeetRelayBuilder({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [loadOpen, setLoadOpen] = useState(false)
   // The lineup menu hangs from the status's left edge, which sits near the right side on phones.
-  const loadMenuRef = useKeepInWindow(loadOpen)
   const [helpOpen, setHelpOpen] = useState(false)
   const [legOrderOpen, setLegOrderOpen] = useState(false)
   const [athleteQuery, setAthleteQuery] = useState("")
@@ -941,9 +940,32 @@ export default function MeetRelayBuilder({
   const dirty = restored || changed || settingsChanged || otherRoundChanged
   const teamCount = result?.teams.length ?? request.count
   const guard = useUnsavedChangesGuard(dirty)
+  const { showNotice, showError, dismissTask } = useImportTask()
+  /** Why a relay couldn't be added or published. */
+  const sayWhyNot = (message: string) => showError(BUILDER_ERROR_TOAST_ID, slot.label, message)
+  useEffect(() => () => dismissTask(BUILDER_ERROR_TOAST_ID), [dismissTask])
   useEffect(() => {
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
+
+  // Someone saved this event meanwhile: say so until it's dealt with, or the builder closes.
+  const showTheirsRef = useRef(() => {})
+  useEffect(() => {
+    showTheirsRef.current = () => {
+      // Drop the unsaved-changes history entry, then show the saved lineup.
+      if (guard.leave()) window.history.back()
+      onLoadNewer?.()
+    }
+  })
+  useEffect(() => {
+    if (!newerSaved) return
+    showNotice(
+      NEWER_TOAST_ID,
+      `${slot.label} was saved elsewhere since you opened it. Your changes here aren't saved.`,
+      { keep: true, action: { label: "Discard mine and show theirs", onClick: () => showTheirsRef.current() } }
+    )
+    return () => dismissTask(NEWER_TOAST_ID)
+  }, [newerSaved, slot.label, showNotice, dismissTask])
 
   /**
    * Rebuild with new settings, keeping the coach's lineup unless it's an untouched optimal one. The
@@ -1100,7 +1122,7 @@ export default function MeetRelayBuilder({
     if (finals) builds.push({ round: "F", ids: unused(finals) })
     const short = builds.find((build) => build.ids.length < 4)
     if (short) {
-      setError(
+      sayWhyNot(
         `Not enough swimmers left in the pool for a ${nextLetter} ${builds.length > 1 ? `${ROUND_NAME[short.round].toLowerCase()} ` : ""}relay.`
       )
       return
@@ -1109,7 +1131,7 @@ export default function MeetRelayBuilder({
     const controller = new AbortController()
     addAbortRef.current = controller
     setAdding(extra)
-    setError("")
+    dismissTask(BUILDER_ERROR_TOAST_ID)
     Promise.all(
       builds.map((build) =>
         fetchOptimalRelay(
@@ -1131,7 +1153,7 @@ export default function MeetRelayBuilder({
         if (controller.signal.aborted) return
         for (const res of [prelimsRes, finalsRes]) {
           if (res && (!res.ok || res.result.teams.length === 0)) {
-            setError(res.ok ? `Not enough swimmers left for a ${nextLetter} relay.` : res.error)
+            sayWhyNot(res.ok ? `Not enough swimmers left for a ${nextLetter} relay.` : res.error)
             return
           }
         }
@@ -1144,7 +1166,7 @@ export default function MeetRelayBuilder({
         setOptimalTeams(null)
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError("Something went wrong")
+        if (!controller.signal.aborted) sayWhyNot("Something went wrong")
       })
       .finally(() => {
         if (addAbortRef.current !== controller) return
@@ -1176,11 +1198,15 @@ export default function MeetRelayBuilder({
     return includedAthletes
       // Mixed relays swap like-for-like so the lineup stays two men and two women.
       .filter((a) => a.id !== outgoing.athleteId && (!mixed || a.gender === outgoing.gender))
-      .map((athlete) => ({
-        athlete,
-        timeMs: slotTime(lineup.strokeTimes?.[athlete.id], stroke, index)?.timeMs ?? null,
-        place: places.get(athlete.id) ?? null,
-      }))
+      .map((athlete) => {
+        const time = slotTime(lineup.strokeTimes?.[athlete.id], stroke, index)
+        return {
+          athlete,
+          timeMs: time?.timeMs ?? null,
+          unofficial: time?.unofficial && !time.custom,
+          place: places.get(athlete.id) ?? null,
+        }
+      })
       .sort((a, b) => (a.timeMs ?? Infinity) - (b.timeMs ?? Infinity) || 0)
   }
 
@@ -1419,21 +1445,21 @@ export default function MeetRelayBuilder({
       : [{ name: "", teams }]
     for (const { name, teams: lineup } of checks) {
       if (lineup.length === 0) {
-        setError(`Add a ${name}relay first.`)
+        sayWhyNot(`Add a ${name}relay first.`)
         return
       }
       const incomplete = lineup.find((t) => t.legs.length !== 4 || t.legs.some((l) => !l.athleteId))
       if (incomplete) {
-        setError(`${incomplete.letter} ${name}relay is missing four athletes.`)
+        sayWhyNot(`${incomplete.letter} ${name}relay is missing four athletes.`)
         return
       }
       const untimed = lineup.find((t) => t.legs.some((l) => l.timeMs == null))
       if (untimed) {
-        setError(`Enter a time for every leg of the ${untimed.letter} ${name}relay first.`)
+        sayWhyNot(`Enter a time for every leg of the ${untimed.letter} ${name}relay first.`)
         return
       }
     }
-    setError("")
+    dismissTask(BUILDER_ERROR_TOAST_ID)
     // Re-publishing the published lineup unchanged needs no confirmation; anything else does.
     if (publishedUnchanged) publish()
     else setConfirmPublish(true)
@@ -1709,96 +1735,93 @@ export default function MeetRelayBuilder({
           </span>
           <AppIcon name="chevronDown" className="h-3 w-3 shrink-0" />
         </button>
-        {loadOpen ? (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setLoadOpen(false)} />
-            <div
-              ref={loadMenuRef}
-              role="menu"
-              className="absolute left-0 top-[calc(100%+6px)] z-[41] flex w-max min-w-[180px] max-w-[calc(100vw-32px)] flex-col gap-0.5 rounded-xl border border-border bg-background p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
-            >
-              {loadItems.map((item) => {
-                const trash =
-                  item.source === "draft" && deletable === "draft"
-                    ? "Delete draft"
-                    : item.source === "published" && deletable === "published"
-                      ? "Delete published lineup"
-                      : null
-                return (
-                  <MenuRow
-                    key={item.source}
-                    label={item.label}
-                    detail={item.detail}
-                    loaded={menuChecked(item.source)}
-                    onLoad={() => load(item.source)}
-                    onCompare={
-                      menuChecked(item.source) || !sourceLineups[item.source] || !result
-                        ? undefined
-                        : () =>
-                            openCompare(
-                              {
-                                label: item.label,
-                                detail: item.detail,
-                                // Optimal is built at the settings on screen; saved lineups keep theirs.
-                                settings: settingsSummary(
-                                  item.source === "optimal"
-                                    ? settings
-                                    : item.source === "draft" || data.draft?.published
-                                      ? data.draft?.settings
-                                      : null
-                                ),
-                              },
-                              sourceLineups[item.source] ?? { prelims: [], finals: null },
-                              () => load(item.source)
-                            )
-                    }
-                    deleteLabel={trash && onDeleteDraft ? trash : null}
-                    deleteDisabled={!locked}
-                    onDelete={() => {
-                      setLoadOpen(false)
-                      setDeleteDraftError("")
-                      setConfirmDeleteDraft(true)
-                    }}
-                  />
-                )
-              })}
-              {previousVersions.length > 0 ? (
-                <>
-                  {previousVersions.map((version) => (
-                    <MenuRow
-                      key={version.id}
-                      label={version.published ? "Published" : "Draft"}
-                      detail={savedByLine(version.savedBy, version.savedAt)}
-                      loaded={menuVersionChecked(version)}
-                      onLoad={() => loadVersion(version)}
-                      onCompare={
-                        menuVersionChecked(version) || !result
-                          ? undefined
-                          : () =>
-                              openCompare(
-                                {
-                                  label: version.published ? "Published" : "Draft",
-                                  detail: savedByLine(version.savedBy, version.savedAt),
-                                  settings: settingsSummary(version.settings),
-                                },
-                                versionLineups(version),
-                                () => loadVersion(version)
-                              )
-                      }
-                      deleteLabel={onDeleteVersion ? "Delete this version" : null}
-                      deleteDisabled={!locked}
-                      onDelete={() => {
-                        setLoadOpen(false)
-                        setDeleteVersionError("")
-                        setConfirmDeleteVersion(version)
-                      }}
-                    />
-                  ))}
-                </>
-              ) : null}
-            </div>
-          </>
-        ) : null}
+        <DropdownPanel
+          open={loadOpen}
+          align="left"
+          onBackdropClick={() => setLoadOpen(false)}
+          role="menu"
+          className={`z-[41] flex w-max min-w-[180px] max-w-[calc(100vw-32px)] flex-col gap-0.5 ${menuPanelClass}`}
+        >
+          {loadItems.map((item) => {
+            const trash =
+              item.source === "draft" && deletable === "draft"
+                ? "Delete draft"
+                : item.source === "published" && deletable === "published"
+                  ? "Delete published lineup"
+                  : null
+            return (
+              <MenuRow
+                key={item.source}
+                label={item.label}
+                detail={item.detail}
+                loaded={menuChecked(item.source)}
+                onLoad={() => load(item.source)}
+                onCompare={
+                  menuChecked(item.source) || !sourceLineups[item.source] || !result
+                    ? undefined
+                    : () =>
+                        openCompare(
+                          {
+                            label: item.label,
+                            detail: item.detail,
+                            // Optimal is built at the settings on screen; saved lineups keep theirs.
+                            settings: settingsSummary(
+                              item.source === "optimal"
+                                ? settings
+                                : item.source === "draft" || data.draft?.published
+                                  ? data.draft?.settings
+                                  : null
+                            ),
+                          },
+                          sourceLineups[item.source] ?? { prelims: [], finals: null },
+                          () => load(item.source)
+                        )
+                }
+                deleteLabel={trash && onDeleteDraft ? trash : null}
+                deleteDisabled={!locked}
+                onDelete={() => {
+                  setLoadOpen(false)
+                  setDeleteDraftError("")
+                  setConfirmDeleteDraft(true)
+                }}
+              />
+            )
+          })}
+          {previousVersions.length > 0 ? (
+            <>
+              {previousVersions.map((version) => (
+                <MenuRow
+                  key={version.id}
+                  label={version.published ? "Published" : "Draft"}
+                  detail={savedByLine(version.savedBy, version.savedAt)}
+                  loaded={menuVersionChecked(version)}
+                  onLoad={() => loadVersion(version)}
+                  onCompare={
+                    menuVersionChecked(version) || !result
+                      ? undefined
+                      : () =>
+                          openCompare(
+                            {
+                              label: version.published ? "Published" : "Draft",
+                              detail: savedByLine(version.savedBy, version.savedAt),
+                              settings: settingsSummary(version.settings),
+                            },
+                            versionLineups(version),
+                            () => loadVersion(version)
+                          )
+                  }
+                  deleteLabel={onDeleteVersion ? "Delete this version" : null}
+                  deleteDisabled={!locked}
+                  onDelete={() => {
+                    setLoadOpen(false)
+                    setDeleteVersionError("")
+                    setConfirmDeleteVersion(version)
+                  }}
+                />
+              ))}
+            </>
+          ) : null}
+        </DropdownPanel>
       </span>
     </span>
   )
@@ -1898,27 +1921,6 @@ export default function MeetRelayBuilder({
         }
         actions={actions}
       />
-
-      {banner}
-      {newerSaved ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-fill-secondary px-4 py-3 text-sm text-foreground"
-        >
-          <p>{slot.label} was saved elsewhere since you opened it. Your changes here aren&apos;t saved.</p>
-          <button
-            type="button"
-            onClick={() => {
-              // Drop the unsaved-changes history entry, then show the saved lineup.
-              if (guard.leave()) window.history.back()
-              onLoadNewer?.()
-            }}
-            className="shrink-0 font-medium text-accent hover:underline"
-          >
-            Discard mine and show theirs
-          </button>
-        </div>
-      ) : null}
 
       <div className="flex min-w-0 flex-col gap-4">
         {/* Locked while comparing, so the lineup on screen can't change under the comparison. */}

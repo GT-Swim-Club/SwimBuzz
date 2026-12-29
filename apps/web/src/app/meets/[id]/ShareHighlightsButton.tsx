@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { MeetHeaderDetails, RosterSummaryPdfRequest } from "@swimbuzz/shared"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { PdfMenuIcon, PngMenuIcon } from "@/components/ui/export-menu"
@@ -71,21 +72,21 @@ export default function ShareHighlightsButton({
         <ActionIcon kind="share" className="h-4 w-4" />
         {!open && <HoverDetail label={busyLabel ?? "Share highlights"} />}
       </button>
-      {open && (
-        <div
-          role="menu"
-          className="export-menu-fade-in absolute right-0 top-full z-40 mt-1 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
-        >
-          <button type="button" role="menuitem" onClick={() => choose(downloadPng)} className={MENU_ITEM}>
-            <PngMenuIcon className="h-4 w-4 shrink-0" />
-            Download PNG
-          </button>
-          <button type="button" role="menuitem" onClick={() => choose(downloadPdf)} className={MENU_ITEM}>
-            <PdfMenuIcon className="h-4 w-4 shrink-0" />
-            Download PDF
-          </button>
-        </div>
-      )}
+      <DropdownPanel
+        open={open}
+        edgePx={8}
+        role="menu"
+        className="z-40 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
+      >
+        <button type="button" role="menuitem" onClick={() => choose(downloadPng)} className={MENU_ITEM}>
+          <PngMenuIcon className="h-4 w-4 shrink-0" />
+          Download PNG
+        </button>
+        <button type="button" role="menuitem" onClick={() => choose(downloadPdf)} className={MENU_ITEM}>
+          <PdfMenuIcon className="h-4 w-4 shrink-0" />
+          Download PDF
+        </button>
+      </DropdownPanel>
       <ShareError error={error} />
       {renderCapture(open)}
     </div>

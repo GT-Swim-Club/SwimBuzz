@@ -80,6 +80,8 @@ export type RecordLinks = {
   /** Each linked athlete's legal name ("Samuel Wygonik", not "Sam"): records show legal names. */
   athleteNames: Map<string, string>
   meetSlugs: Map<string, string>
+  /** The unofficial ones among those meets (intrasquads). */
+  unofficialMeets: Set<string>
 }
 
 export function toRecordItem(row: TeamRecord, links: RecordLinks): TeamRecordItem {
@@ -104,5 +106,6 @@ export function toRecordItem(row: TeamRecord, links: RecordLinks): TeamRecordIte
     swimId: row.swimId,
     relayKey: relayKeyInMeet(row.relayKey, row.meetId),
     manual: isManualRecord(row),
+    unofficial: !!row.meetId && links.unofficialMeets.has(row.meetId),
   }
 }

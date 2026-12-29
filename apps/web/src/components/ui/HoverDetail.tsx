@@ -227,7 +227,7 @@ export default function HoverDetail({
       ref={tooltipRef}
       role="tooltip"
       style={{ position: "fixed", top: position.top, left: position.left }}
-      className={`pointer-events-none z-50 w-max whitespace-pre-line text-left rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-[11px] font-medium ${textClassName} shadow-md transition-opacity duration-150 ${
+      className={`pointer-events-none z-[80] w-max whitespace-pre-line text-left rounded-lg border border-border bg-background-elevated px-2.5 py-1 text-[11px] font-medium ${textClassName} shadow-md transition-opacity duration-150 ${
         visible ? "visible opacity-100" : "invisible opacity-0"
       } ${className}`}
     >

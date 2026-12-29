@@ -164,7 +164,7 @@ type MeetWriteFields = {
   /** e.g. "2025-2026". */
   season?: string
   teamCode?: string
-  /** An intrasquad: its times are marked unofficial everywhere. */
+  /** An intrasquad: its times are marked unofficial everywhere but its own pages. */
   unofficial?: boolean
   /** An intrasquad's setup; null turns it off. */
   intrasquad?: Partial<IntrasquadSettings> | null

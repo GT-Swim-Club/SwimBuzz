@@ -31,13 +31,16 @@ function shortSeason(season: string): string {
   return `${start}–${end?.slice(2)}`
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, unofficial }: { label: string; value: string; unofficial?: boolean }) {
   return (
     <div>
       <p className="text-[11px] font-medium uppercase leading-4 tracking-[0.04em] text-foreground-tertiary">
         {label}
       </p>
-      <p className="mt-1 font-mono text-lg font-semibold tabular-nums">{value}</p>
+      <p className="mt-1 font-mono text-lg font-semibold tabular-nums">
+        <UnofficialMark unofficial={unofficial} />
+        {value}
+      </p>
     </div>
   )
 }
@@ -112,8 +115,9 @@ export default function EventDrilldown({
 
   const pb = sel.reduce<AthleteSwim | null>((best, s) => (!best || s.timeMs < best.timeMs ? s : best), null)
   const season = currentSeason()
-  const seasonTimes = sel.filter((s) => seasonFromDate(s.date.slice(0, 10)) === season).map((s) => s.timeMs)
-  const seasonBest = seasonTimes.length ? Math.min(...seasonTimes) : null
+  const seasonBest = sel
+    .filter((s) => seasonFromDate(s.date.slice(0, 10)) === season)
+    .reduce<AthleteSwim | null>((best, s) => (!best || s.timeMs < best.timeMs ? s : best), null)
   const drop = pb && chrono.length > 1 ? chrono[0]!.timeMs - pb.timeMs : 0
 
   const longestTime = rows.reduce((m, s) => Math.max(m, formatTime(s.timeMs).length), 0)
@@ -167,7 +171,11 @@ export default function EventDrilldown({
           <div className="flex flex-col items-end justify-between gap-3 self-stretch max-[600px]:items-start">
             <div className="flex gap-7 text-right max-[600px]:gap-5 max-[600px]:text-left">
               <Stat label={splits ? "Splits" : "Swims"} value={String(sel.length)} />
-              <Stat label={`${shortSeason(season)} best`} value={seasonBest == null ? "—" : formatTime(seasonBest)} />
+              <Stat
+                label={`${shortSeason(season)} best`}
+                value={seasonBest ? formatTime(seasonBest.timeMs) : "—"}
+                unofficial={seasonBest?.unofficial}
+              />
               <Stat label="Dropped" value={drop > 0 ? `−${formatTimeDelta(drop)}` : "—"} />
             </div>
             {onViewChange && <ViewSwitch splits={splits} onChange={onViewChange} />}

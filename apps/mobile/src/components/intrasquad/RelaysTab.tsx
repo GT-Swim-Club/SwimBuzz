@@ -9,6 +9,7 @@ import {
   lineupProblem,
   relayPool,
   relaysFor,
+  relaysLocked,
   relaysOptimal,
   roughRelayTimes,
   savedLineup,
@@ -83,7 +84,8 @@ function useTeamLineup(state: IntrasquadState, event: IntrasquadEventItem, team:
   // Saved relays replace what was being edited.
   const key = `${team}-${savedRelaysKey(state, event, team)}-${loading}`
   const [edit, setEdit] = useState<{ key: string; result: RelayResult } | null>(null)
-  const result = edit?.key === key ? edit.result : timedLineup(state, event, team, times, savedLineup(state, event, team))
+  const locked = relaysLocked(state, event, team)
+  const result = edit?.key === key && !locked ? edit.result : timedLineup(state, event, team, times, savedLineup(state, event, team))
 
   const ids = relayPool(state, event, team).signedUp.map((s) => s.athleteId)
   /** As many relays as the sign-ups fill. */
@@ -93,11 +95,12 @@ function useTeamLineup(state: IntrasquadState, event: IntrasquadEventItem, team:
   return {
     team,
     key,
+    locked,
     result,
     change: (update: (current: RelayResult) => RelayResult) =>
       setEdit((prev) => ({ key, result: update(prev?.key === key ? prev.result : result) })),
     reset: () => setEdit(null),
-    dirty: !loading && lineupChanged(state, event, team, result),
+    dirty: !loading && !locked && lineupChanged(state, event, team, result),
     relayCount,
     finding: relayCount > 0 && isPending,
     optimal: relayCount === 0 || (best != null && relaysOptimal(result, best)),
@@ -179,8 +182,8 @@ function RelayEvent({ event, ...props }: RunProps & { event: IntrasquadEventItem
         ) : null}
       </Panel>
       {error ? <Text style={styles.error}>{error.message}</Text> : null}
-      {teams.map(({ team, key, result, change }) => (
-        <TeamRelays key={key} state={state} event={event} team={team} result={result} onChange={change} loading={!loaded} busy={busy} />
+      {teams.map(({ team, key, locked, result, change }) => (
+        <TeamRelays key={key} state={state} event={event} team={team} result={result} onChange={change} loading={!loaded} busy={busy} locked={locked} />
       ))}
     </View>
   )
@@ -197,6 +200,7 @@ function TeamRelays({
   onChange,
   loading,
   busy,
+  locked,
 }: {
   state: IntrasquadState
   event: IntrasquadEventItem
@@ -205,6 +209,8 @@ function TeamRelays({
   onChange: (update: (current: RelayResult) => RelayResult) => void
   loading: boolean
   busy: boolean
+  /** Set, only to look at (see relaysLocked). */
+  locked: boolean
 }) {
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
@@ -240,9 +246,9 @@ function TeamRelays({
             return (
               <Pressable
                 key={leg.athleteId}
-                accessibilityRole="button"
-                accessibilityHint="Changes the swimmer or time"
-                disabled={busy}
+                accessibilityRole={locked ? "text" : "button"}
+                accessibilityHint={locked ? undefined : "Changes the swimmer or time"}
+                disabled={busy || locked}
                 onPress={() => setEditing({ letter: relay.letter, index })}
                 style={({ pressed }) => [styles.leg, pressed && styles.pressed]}
               >
@@ -257,7 +263,6 @@ function TeamRelays({
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={[styles.legTime, leg.timeMs == null && styles.bad]}>
-                    {leg.unofficial && !leg.custom ? "*" : ""}
                     {formatLegTime(leg.timeMs)}
                   </Text>
                   {leg.custom || leg.signup || leg.relaySplit ? (
@@ -269,8 +274,8 @@ function TeamRelays({
           })}
         </Panel>
       ))}
-      <SheetPresence open={editing != null}>
-        {editing ? (
+      <SheetPresence open={editing != null && !locked}>
+        {editing && !locked ? (
           <LegSheet
             leg={result.teams.find((t) => t.letter === editing.letter)?.legs[editing.index]}
             candidates={legCandidates(state, event, team, result, editing.letter, editing.index)}

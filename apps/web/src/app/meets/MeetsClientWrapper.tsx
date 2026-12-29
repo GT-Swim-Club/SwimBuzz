@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
+import { IntrasquadBadge } from "@/components/meet/IntrasquadBadge"
 import { type IntrasquadSettings, currentSeason, formatMeetDateRange, formatSeasonLabel } from "@swimbuzz/shared"
 import { RelativeDateRange, eventDaysAhead, useTodayKey, wholeWeeks } from "@/components/ui/RelativeDate"
 import MeetGalleryCard, { MeetCardRows } from "./MeetGalleryCard"

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 
 /**
@@ -71,43 +72,44 @@ export default function PracticeTagSelect({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      {open && (
-        <div
-          id={listId}
-          role="listbox"
-          aria-multiselectable
-          aria-label="Practice tags"
-          className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full min-w-48 overflow-y-auto rounded-xl border border-border bg-background-elevated p-1 shadow-2xl shadow-black/10 dark:shadow-black/30"
-        >
-          {options.map((tag) => {
-            const active = value.includes(tag)
-            return (
-              <button
-                key={tag}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onClick={() => onToggle(tag)}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-fill-secondary"
+      <DropdownPanel
+        open={open}
+        align="left"
+        edgePx={8}
+        id={listId}
+        role="listbox"
+        aria-multiselectable
+        aria-label="Practice tags"
+        className="z-50 max-h-64 w-full min-w-48 overflow-y-auto rounded-xl border border-border bg-background-elevated p-1 shadow-2xl shadow-black/10 dark:shadow-black/30"
+      >
+        {options.map((tag) => {
+          const active = value.includes(tag)
+          return (
+            <button
+              key={tag}
+              type="button"
+              role="option"
+              aria-selected={active}
+              onClick={() => onToggle(tag)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-fill-secondary"
+            >
+              <span
+                aria-hidden
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                  active ? "border-primary bg-primary-bg text-accent" : "border-border-secondary"
+                }`}
               >
-                <span
-                  aria-hidden
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                    active ? "border-primary bg-primary-bg text-accent" : "border-border-secondary"
-                  }`}
-                >
-                  {active && (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg>
-                  )}
-                </span>
-                <span className="min-w-0 truncate">{tag}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
+                {active && (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                )}
+              </span>
+              <span className="min-w-0 truncate">{tag}</span>
+            </button>
+          )
+        })}
+      </DropdownPanel>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { MeetUnofficialProvider, IntrasquadBadge } from "@/components/meet/MeetUnofficialContext"
+import { IntrasquadBadge } from "@/components/meet/IntrasquadBadge"
 import FitHeading from "@/components/ui/FitHeading"
 import { prisma } from "@/lib/prisma"
 import { notFound, redirect } from "next/navigation"
@@ -22,6 +22,8 @@ import {
   isResultStatusesSummary,
   collectMeetRosterAthleteIds } from "@/lib/meet/meet-sheet-summary"
 import { isRelayLeadoffSwimTag, isRelayResultsSummary } from "@/lib/meet/relay-results"
+import { allRelaysPublished } from "@/lib/meet/relay-builder"
+import { relayDraftsOf } from "@/lib/meet/relay-drafts"
 import { buildRelayLineups } from "@/lib/meet/relay-lineups"
 import { deleteEndedMeetRelayDrafts } from "@/lib/meet/relay-drafts-expiry"
 import {
@@ -40,7 +42,7 @@ import RosterSummaryPlaceholder from "./RosterSummaryPlaceholder"
 import {
   MeetCompetitionCard,
   MeetPhotosCard,
-  MeetSignupCard,
+  MeetAdminCard,
   MeetTravelCard,
   type CompetitionLink,
 } from "./MeetLedgerCards"
@@ -295,8 +297,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
 
   const meetHasEnded = lastActiveDate <= yesterday
   const intrasquad = meet.intrasquad
-  // An intrasquad takes its sign-ups here, so there's no sheet to import.
-  const showSignupCard = !meetHasEnded && isCoach && !intrasquad
 
   // Everything below needs only the meet, so its queries run together rather than one by one.
   const seasonRosterQuery = prisma.athlete.findMany({
@@ -331,7 +331,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
     }),
   ])
   const signup = await loadSignupStatus(meet, session.user.id)
-  const relayLineupCount = buildRelayLineups(meet, seasonRoster).length
+  const relayLineups = buildRelayLineups(meet, seasonRoster)
   // Relay leadoff and split swims have no rows of their own: they anchor on their relay's row.
   const relayLegSwims: RelayLegSwim[] = [
     ...meet.swims
@@ -485,9 +485,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
     base: string
   ) => link.name?.trim() || (count > 1 ? `${base} ${index + 1}` : base)
   const linksBeforeOrder: CompetitionLink[] = [
-    ...(intrasquad && isCoach
-      ? [{ key: "run", label: "Run Meet", url: `${meetPublicPath}/run`, icon: "swim", page: true } as const]
-      : []),
     ...(signup
       ? [{ key: "signup", label: signup.signedUp ? "Your Sign-Up" : "Sign Up", url: `${meetPublicPath}/signup`, icon: "clipboardCheck", page: true } as const]
       : []),
@@ -505,6 +502,20 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
     forcePdf: true,
     downloadName: fileName(label),
   })
+  // Staff build relays until the meet ends; once any relay exists everyone can view the lineups. An
+  // intrasquad's are built where it's run.
+  const relaysLink =
+    !intrasquad && ((isCoach && !meetHasEnded) || relayLineups.length > 0) ? `${meetPublicPath}/relays` : undefined
+  // Staff find them under Admin until every relay is published.
+  const relaysInAdmin =
+    isCoach &&
+    !meetHasEnded &&
+    !allRelaysPublished(
+      signupEventOptions.filter((option) => option.isRelay),
+      relayLineups,
+      relayDraftsOf(meet.relayDrafts)
+    )
+  const relaysHref = relaysInAdmin ? undefined : relaysLink
   const linksAfterOrder: CompetitionLink[] = [
     ...(intrasquad?.heatSheetFinalAt
       ? [intrasquadPdf("psych", "Psych Sheet", "chart"), intrasquadPdf("heats", "Heat Sheet", "lanes")]
@@ -516,6 +527,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
     ...(meet.entriesSheetUrl
       ? [{ key: "entries", label: "Entries", url: meet.entriesSheetUrl, icon: "fileList", forcePdf: true, downloadName: fileName("Entries") } as const]
       : []),
+    ...(relaysHref ? [{ key: "relays", label: "Relays", url: relaysHref, icon: "users", page: true } as const] : []),
     ...(meet.psychSheetUrl
       ? [{ key: "psych", label: "Psych Sheet", url: meet.psychSheetUrl, icon: "chart", forcePdf: true, downloadName: fileName("Psych Sheet") } as const]
       : []),
@@ -547,10 +559,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
       ? [{ key: "live", label: "Live Stream", url: meet.liveStreamUrl, icon: "broadcast" } as const]
       : []),
   ]
-  // Staff build relays until the meet ends; once any relay exists everyone can view the lineups. An
-  // intrasquad's are built where it's run.
-  const relaysHref =
-    !intrasquad && ((isCoach && !meetHasEnded) || relayLineupCount > 0) ? `${meetPublicPath}/relays` : undefined
   const showPhotos =
     isBeforeOrToday && (initialPhotos.length > 0 || initialPreviews.length > 0 || isCoach)
 
@@ -572,22 +580,29 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
         variant="ledger"
       />
     ) : null
-  const signupCard = showSignupCard ? (
-    <MeetSignupCard
+  const adminCard = isCoach ? (
+    <MeetAdminCard
       meetId={meet.id}
-      canExportEntries={!hasImportedResults}
-      importedSignups={
-        isSignupRelayPreferences(meet.signupRelayPreferences)
-          ? meet.signupRelayPreferences.athletes.length
-          : null
+      entries={
+        // An intrasquad takes its sign-ups here, so there's no sheet to import.
+        meetHasEnded || intrasquad
+          ? null
+          : {
+              canExportEntries: !hasImportedResults,
+              importedSignups: isSignupRelayPreferences(meet.signupRelayPreferences)
+                ? meet.signupRelayPreferences.athletes.length
+                : null,
+              rosterCount: isMeetFinalRoster(meet.finalRoster) ? meet.finalRoster.athleteIds.length : null,
+            }
       }
-      rosterCount={isMeetFinalRoster(meet.finalRoster) ? meet.finalRoster.athleteIds.length : null}
+      relaysHref={relaysInAdmin ? relaysLink : undefined}
+      runHref={intrasquad ? `${meetPublicPath}/run` : undefined}
     />
   ) : null
   const resultsLive =
     intrasquad?.heatSheetFinalAt != null && !meetHasEnded && isBeforeOrToday && heatSummary?.resultsInProgress === true
   const renderCompetitionCard = () =>
-    hasResources || isCoach || relaysHref || linksBeforeOrder.length + linksAfterOrder.length > 0 ? (
+    hasResources || isCoach || linksBeforeOrder.length + linksAfterOrder.length > 0 ? (
       <MeetCompetitionCard
         isCoach={isCoach}
         meetId={meet.id}
@@ -597,7 +612,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
         linksBeforeOrder={linksBeforeOrder}
         linksAfterOrder={linksAfterOrder}
         eventOrder={eventOrder}
-        relaysHref={relaysHref}
       />
     ) : null
   const travelCard =
@@ -630,7 +644,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
         <MeetPageBackground bannerUrl={meet.bannerUrl} />
       )}
       <main className="relative">
-        <MeetUnofficialProvider unofficial={meet.unofficial} meetName={meet.name}>
         <div className="relative z-10 flex flex-col gap-8">
           <div className="flex flex-col gap-4">{header}</div>
           {/* The same layout before any sheets exist, with an empty box where the roster summary goes. */}
@@ -639,7 +652,7 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
               ledger={
                 <>
                   {countdownCard}
-                  {signupCard}
+                  {adminCard}
                   {renderCompetitionCard()}
                   {travelCard}
                   {photosCard}
@@ -649,7 +662,6 @@ const travelTexts = TRAVEL_TEXT_SECTIONS.filter((s) => !isHtmlEmpty(meet[s.key])
               {hasRosterSummaryContent ? summarySection : <RosterSummaryPlaceholder intrasquad={intrasquad != null} />}
             </MeetLedgerLayout>
         </div>
-        </MeetUnofficialProvider>
       </main>
     </div>
   )

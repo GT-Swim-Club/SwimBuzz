@@ -130,6 +130,21 @@ button:disabled {
   }
 }
 
+/* Google's sheet picker. It places itself from the top of the page, so on phones, where the
+   document scrolls, it opened out of sight above; pin it to the window instead. */
+.picker-dialog {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%);
+}
+.picker-dialog-bg {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 /* Use the SwimBuzz gold focus state instead of the browser-default blue ring.
    `.ProseMirror` covers the TipTap rich text fields, which are contenteditable divs. */
 :where(
@@ -216,26 +231,6 @@ select[size="1"] {
 .dark select:not([multiple]):not([size]),
 .dark select[size="1"] {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237e7e7e' stroke-width='2'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
-}
-
-
-@keyframes export-menu-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.export-menu-fade-in {
-  animation: export-menu-fade-in 150ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .export-menu-fade-in {
-    animation: none;
-  }
 }
 
 

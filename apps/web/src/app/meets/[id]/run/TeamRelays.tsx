@@ -1,7 +1,6 @@
 "use client"
 
 import { useRef, useState, type ReactNode, type RefObject } from "react"
-import UnofficialMark from "@/components/ui/UnofficialMark"
 import {
   ALTERNATES_SHOWN,
   alternateGroups,
@@ -13,6 +12,7 @@ import {
   moveRelayRow,
   replaceLeg,
   setLegTime,
+  type Leg,
   type RelayResult,
   type RowLoc,
 } from "@/lib/meet/relay-builder"
@@ -40,6 +40,9 @@ type Drag = {
   setFrom: (at: RowLoc | null) => void
   setTarget: (key: string | null) => void
 }
+
+/** An intrasquad's own pages don't point out which times came from an unofficial meet. */
+const unmarked = (leg: Leg): Leg => ({ ...leg, unofficial: false })
 
 /** A relay leg or alternate that can be dragged onto another to swap them. */
 function DragRow({
@@ -118,6 +121,7 @@ export default function TeamRelays({
   onChange,
   loading,
   busy,
+  locked,
 }: {
   state: IntrasquadState
   event: IntrasquadEventItem
@@ -128,6 +132,8 @@ export default function TeamRelays({
   loading: boolean
   /** Nothing can be changed yet. */
   busy: boolean
+  /** Set, only to look at (see relaysLocked). */
+  locked: boolean
 }) {
   const { pool, signedUp } = relayPool(state, event, team)
   const saved = savedRelays(state, event, team)
@@ -168,7 +174,7 @@ export default function TeamRelays({
     }
   })
 
-  const hasAlternates = result.teams.length > 0 && groups.some((g) => g.count > 0)
+  const hasAlternates = !locked && result.teams.length > 0 && groups.some((g) => g.count > 0)
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -202,14 +208,16 @@ export default function TeamRelays({
                   athleteId={leg.athleteId}
                   rows={rows}
                   drag={drag}
-                  draggable={!busy && field == null}
+                  draggable={!busy && !locked && field == null}
                   canDrop={canDrop}
                   onDrop={drop}
                   className="gap-2.5 py-1.5 last:rounded-b-xl"
                 >
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
-                      {field === "name" ? (
+                      {locked ? (
+                        <span className={`min-w-0 truncate ${gone ? "text-error" : ""}`}>{leg.name}</span>
+                      ) : field === "name" ? (
                         <LegNameEditor
                           initialName={leg.name}
                           candidates={legCandidates(state, event, team, result, relay.letter, i)}
@@ -239,7 +247,11 @@ export default function TeamRelays({
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end text-right leading-tight">
-                    {field === "time" ? (
+                    {locked ? (
+                      <span className={`font-mono text-[13px] tabular-nums ${leg.timeMs == null ? "text-error" : "text-foreground"}`}>
+                        {formatLegTime(leg.timeMs)}
+                      </span>
+                    ) : field === "time" ? (
                       <LegTimeEditor
                         timeMs={leg.timeMs}
                         onSave={(timeMs) => {
@@ -258,11 +270,10 @@ export default function TeamRelays({
                           leg.timeMs == null ? "text-error" : "text-foreground"
                         }`}
                       >
-                        <UnofficialMark unofficial={leg.unofficial && !leg.custom} />
                         {formatLegTime(leg.timeMs)}
                       </button>
                     )}
-                    <SourceDate leg={leg} />
+                    <SourceDate leg={unmarked(leg)} />
                   </div>
                 </DragRow>
               )
@@ -304,7 +315,7 @@ export default function TeamRelays({
                   onDrop={drop}
                   className="gap-3 py-2"
                 >
-                  <AlternateLeg alt={alt} medley={medley} mixed={mixed} />
+                  <AlternateLeg alt={unmarked(alt)} medley={medley} mixed={mixed} />
                 </DragRow>
               ))}
               {group.count > shown ? (

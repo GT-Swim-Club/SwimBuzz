@@ -1,7 +1,9 @@
 import { jsPDF } from "jspdf"
 import {
-  MANUAL_RECORD_MARK,
-  MANUAL_RECORD_NOTE,
+  RECORD_MARK,
+  recordMarkLabel,
+  recordMarkNote,
+  tableRecords,
   RECORDS_EXPORT,
   recordSwimmerName,
   recordTimeLabel,
@@ -215,10 +217,10 @@ function drawRecordsPdf(input: RecordsPdfInput, orientation: "portrait" | "lands
       else if (column.key === "time") {
         const time = fit(recordTimeLabel(record), room)
         doc.text(time, center, baseline, { align: "center" })
-        if (record.manual) {
+        if (recordMarkLabel(record)) {
           // The gold "*" hangs off the time's left edge, like on the page.
           doc.setTextColor(...ACCENT)
-          doc.text(MANUAL_RECORD_MARK, center - doc.getTextWidth(time) / 2 - px(1), baseline, { align: "right" })
+          doc.text(RECORD_MARK, center - doc.getTextWidth(time) / 2 - px(1), baseline, { align: "right" })
         }
       }
       else {
@@ -232,7 +234,7 @@ function drawRecordsPdf(input: RecordsPdfInput, orientation: "portrait" | "lands
     }
   }
 
-  const anyManual = rows.some((row) => Object.values(row.records).some((record) => record?.manual))
+  const note = recordMarkNote(tableRecords(rows))
 
   let y = labelTop + m.labelHeight
   rows.forEach((row, index) => {
@@ -253,13 +255,13 @@ function drawRecordsPdf(input: RecordsPdfInput, orientation: "portrait" | "lands
       const asOfBaseline = y + rowHeight - m.asOfInset
       setType("normal", m.asOfSize, INK_SECONDARY)
       doc.text(input.asOf, asOfRight, asOfBaseline, { align: "right" })
-      if (anyManual) {
+      if (note) {
         const noteBaseline = asOfBaseline - m.asOfLineHeight
         setType("normal", m.asOfSize, INK_TERTIARY)
-        doc.text(MANUAL_RECORD_NOTE, asOfRight, noteBaseline, { align: "right" })
-        const noteWidth = doc.getTextWidth(MANUAL_RECORD_NOTE)
+        doc.text(note, asOfRight, noteBaseline, { align: "right" })
+        const noteWidth = doc.getTextWidth(note)
         doc.setTextColor(...ACCENT)
-        doc.text(MANUAL_RECORD_MARK, asOfRight - noteWidth, noteBaseline, { align: "right" })
+        doc.text(RECORD_MARK, asOfRight - noteWidth, noteBaseline, { align: "right" })
       }
     } else {
       drawSide(record("M"), menColumns, y, rowHeight)

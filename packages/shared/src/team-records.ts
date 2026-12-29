@@ -1,5 +1,6 @@
 import { formatTime, meetFileName } from "./format"
 import { DEFAULT_TIME_ZONE } from "./timezone"
+import { UNOFFICIAL_LABEL, UNOFFICIAL_MARK } from "./unofficial"
 
 /** Women's (F), men's (M), or mixed (X, relays only). */
 export type RecordGender = "F" | "M" | "X"
@@ -77,6 +78,8 @@ export type TeamRecordItem = {
   isThisSeason: boolean
   /** Typed in from the records sheet with no imported swim or relay behind it — shown with a "*". */
   manual: boolean
+  /** Swum at an unofficial meet (an intrasquad's 25) — shown with a "*" too. */
+  unofficial: boolean
 }
 
 export type TeamRecordRow = RecordEventDef & {
@@ -157,6 +160,8 @@ export type TeamTopTime = {
   isThisSeason: boolean
   /** A record typed in from the records sheet with no imported swim or relay behind it — shown with a "*". */
   manual: boolean
+  /** Swum at an unofficial meet (an intrasquad's 25) — shown with a "*" too. */
+  unofficial: boolean
 }
 
 export type TeamTopTimesResponse = {
@@ -270,22 +275,40 @@ export function recordTimeLabel(record: Pick<TeamRecordItem, "timeMs" | "leadoff
   return record.leadoff ? `${time} (R)` : time
 }
 
-/** Marker before a manually added record's time ("*22.48"), the same gold "*" as an unofficial time. */
-export const MANUAL_RECORD_MARK = "*"
-
 /** Tooltip / accessible label for a manually added record. */
 export const MANUAL_RECORD_LABEL = "Added manually, not from imported results"
-
-/** A formatted record time with the manual marker when it applies: "*22.48". */
-export function markManualRecord(formatted: string, manual?: boolean | null): string {
-  return manual ? `${MANUAL_RECORD_MARK}${formatted}` : formatted
-}
 
 /** What the "*" means, in the footnote on the records page and in the exports' footers. */
 export const MANUAL_RECORD_NOTE = "Unverified"
 
-/** Footnote for exports that list any manually added record: "*Unverified". */
-export const MANUAL_RECORD_FOOTNOTE = `${MANUAL_RECORD_MARK}${MANUAL_RECORD_NOTE}`
+type RecordMarked = { manual?: boolean | null; unofficial?: boolean | null }
+
+/** The gold "*" before a record or Top 10 time: added manually, or swum at an unofficial meet. */
+export const RECORD_MARK = UNOFFICIAL_MARK
+
+/** What the "*" on this time means (its tooltip), or null for a time without one. */
+export function recordMarkLabel(record: RecordMarked): string | null {
+  if (record.manual) return MANUAL_RECORD_LABEL
+  return record.unofficial ? UNOFFICIAL_LABEL : null
+}
+
+/** What each kind of "*" among these times means, for a footnote under them. */
+export function recordMarkLabels(records: readonly RecordMarked[]): string[] {
+  return [...new Set(records.flatMap((record) => recordMarkLabel(record) ?? []))].sort()
+}
+
+/** The same in a word or two, beside a "*": "Unverified", "Unofficial", or both. Null with none marked. */
+export function recordMarkNote(records: readonly RecordMarked[]): string | null {
+  const labels = recordMarkLabels(records)
+  if (labels.length > 1) return `${MANUAL_RECORD_NOTE} or ${UNOFFICIAL_LABEL.toLowerCase()}`
+  if (labels.length === 0) return null
+  return labels[0] === UNOFFICIAL_LABEL ? UNOFFICIAL_LABEL : MANUAL_RECORD_NOTE
+}
+
+/** Every record in the records table. */
+export function tableRecords(rows: readonly TeamRecordRow[]): TeamRecordItem[] {
+  return rows.flatMap((row) => Object.values(row.records))
+}
 
 /** When a record was set: its full date ("Mar 8, 2025") when known, else its year ("2019"). */
 export function recordDateLabel(record: Pick<TeamRecordItem, "year" | "date">): string {

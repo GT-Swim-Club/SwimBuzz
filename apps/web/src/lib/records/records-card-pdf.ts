@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf"
-import { MANUAL_RECORD_MARK, MANUAL_RECORD_NOTE, MEET_HEADER, RECORDS_EXPORT } from "@swimbuzz/shared"
+import { MEET_HEADER, RECORD_MARK, RECORDS_EXPORT } from "@swimbuzz/shared"
 import { HELVETICA_CAP_HEIGHT } from "@/lib/meet/meet-pdf-details"
 import { pdfText } from "@/lib/meet/roster-summary-pdf"
 
@@ -282,8 +282,11 @@ export function flowCards<T extends { relay: boolean }>(
   }
 }
 
-/** Footer: `label` on the left; "*Unverified" (when any time carries the gold "*") and the page number on the right. */
-export function drawCardPdfFooters(pdf: CardPdf, { label, anyManual }: { label: string; anyManual: boolean }) {
+/**
+ * Footer: `label` on the left; what the gold "*" means ("*Unverified", when any time carries one) and
+ * the page number on the right.
+ */
+export function drawCardPdfFooters(pdf: CardPdf, { label, note }: { label: string; note: string | null }) {
   const { doc, left, right, footerBaseline, setType, fit } = pdf
   const pages = doc.getNumberOfPages()
   for (let page = 1; page <= pages; page++) {
@@ -292,13 +295,13 @@ export function drawCardPdfFooters(pdf: CardPdf, { label, anyManual }: { label: 
     const pageLabel = `${page} / ${pages}`
     doc.text(pageLabel, right, footerBaseline, { align: "right" })
     let rightEdge = right - doc.getTextWidth(pageLabel)
-    if (anyManual) {
+    if (note) {
       rightEdge -= px(16)
-      doc.text(MANUAL_RECORD_NOTE, rightEdge, footerBaseline, { align: "right" })
-      rightEdge -= doc.getTextWidth(MANUAL_RECORD_NOTE)
+      doc.text(note, rightEdge, footerBaseline, { align: "right" })
+      rightEdge -= doc.getTextWidth(note)
       doc.setTextColor(...ACCENT)
-      doc.text(MANUAL_RECORD_MARK, rightEdge, footerBaseline, { align: "right" })
-      rightEdge -= doc.getTextWidth(MANUAL_RECORD_MARK)
+      doc.text(RECORD_MARK, rightEdge, footerBaseline, { align: "right" })
+      rightEdge -= doc.getTextWidth(RECORD_MARK)
       doc.setTextColor(...INK_TERTIARY)
     }
     doc.text(fit(label, rightEdge - left - px(16)), left, footerBaseline)

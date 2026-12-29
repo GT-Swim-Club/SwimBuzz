@@ -33,12 +33,15 @@ export async function recordLinks(rows: Array<{ swimmers: unknown; meetId: strin
           select: { id: true, slug: true, firstName: true, lastName: true },
         })
       : [],
-    meetIds.length > 0 ? prisma.meet.findMany({ where: { id: { in: meetIds } }, select: { id: true, slug: true } }) : [],
+    meetIds.length > 0
+      ? prisma.meet.findMany({ where: { id: { in: meetIds } }, select: { id: true, slug: true, unofficial: true } })
+      : [],
   ])
   return {
     athleteSlugs: new Map(athletes.map((a) => [a.id, a.slug ?? a.id])),
     athleteNames: new Map(athletes.map((a) => [a.id, `${a.firstName} ${a.lastName}`.trim()])),
     meetSlugs: new Map(meets.map((m) => [m.id, m.slug ?? m.id])),
+    unofficialMeets: new Set(meets.filter((m) => m.unofficial).map((m) => m.id)),
   }
 }
 

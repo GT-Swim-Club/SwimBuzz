@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import { toPng } from "html-to-image"
 import { practiceShareText, practiceShareUrl, zonedDayKey, type PracticeShareSet } from "@swimbuzz/shared"
 import ActionIcon from "@/components/ui/ActionIcon"
-import { useKeepInWindow } from "@/lib/use-keep-in-window"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { practicePdfFilename } from "@/lib/practice/practice-pdf"
 import {
@@ -88,9 +88,6 @@ export default function SharePracticeButton({
   const [copied, setCopied] = useState<Copied>(null)
   const [error, setError] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
-  // Right-aligned under the button, but on a narrow screen the actions sit at the left, so the
-  // menu slides back inside the window instead of hanging off its left edge.
-  const menuRef = useKeepInWindow(open, 8)
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -271,61 +268,60 @@ export default function SharePracticeButton({
         <ActionIcon kind="share" className="h-5 w-5" />
         {!open && <HoverDetail label={label} />}
       </button>
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          className="export-menu-fade-in absolute right-0 top-full z-40 mt-1 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
+      <DropdownPanel
+        open={open}
+        edgePx={8}
+        role="menu"
+        className="z-40 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
+      >
+        {!isPrivate && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => void copyLink()}
+          className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
         >
-          {!isPrivate && (
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void copyLink()}
-            className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
-          >
-            {copied === "link" ? <CheckIcon className="h-4 w-4 shrink-0" /> : <LinkIcon className="h-4 w-4 shrink-0" />}
-            {copied === "link" ? "Copied" : "Copy link"}
-          </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void copyText()}
-            className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
-          >
-            {copied === "text" ? <CheckIcon className="h-4 w-4 shrink-0" /> : <CopyTextMenuIcon className="h-4 w-4 shrink-0" />}
-            {copied === "text" ? "Copied" : "Copy as text"}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void copyPng()}
-            className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
-          >
-            {copied === "png" ? <CheckIcon className="h-4 w-4 shrink-0" /> : <CopyPngMenuIcon className="h-4 w-4 shrink-0" />}
-            {copied === "png" ? "Copied" : "Copy PNG"}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void exportPng()}
-            className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
-          >
-            <PngMenuIcon className="h-4 w-4 shrink-0" />
-            Download PNG
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void exportPdf()}
-            className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
-          >
-            <PdfMenuIcon className="h-4 w-4 shrink-0" />
-            Download PDF
-          </button>
-        </div>
-      )}
+          {copied === "link" ? <CheckIcon className="h-4 w-4 shrink-0" /> : <LinkIcon className="h-4 w-4 shrink-0" />}
+          {copied === "link" ? "Copied" : "Copy link"}
+        </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => void copyText()}
+          className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
+        >
+          {copied === "text" ? <CheckIcon className="h-4 w-4 shrink-0" /> : <CopyTextMenuIcon className="h-4 w-4 shrink-0" />}
+          {copied === "text" ? "Copied" : "Copy as text"}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => void copyPng()}
+          className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
+        >
+          {copied === "png" ? <CheckIcon className="h-4 w-4 shrink-0" /> : <CopyPngMenuIcon className="h-4 w-4 shrink-0" />}
+          {copied === "png" ? "Copied" : "Copy PNG"}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => void exportPng()}
+          className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
+        >
+          <PngMenuIcon className="h-4 w-4 shrink-0" />
+          Download PNG
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => void exportPdf()}
+          className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left text-sm text-foreground hover:bg-fill"
+        >
+          <PdfMenuIcon className="h-4 w-4 shrink-0" />
+          Download PDF
+        </button>
+      </DropdownPanel>
       {error && <p className="text-xs text-error">{error}</p>}
     </div>
   )

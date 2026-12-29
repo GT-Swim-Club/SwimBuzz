@@ -255,8 +255,8 @@ export function MeetForm({ meet: opened }: { meet?: MeetSummary }) {
 }
 
 const TIMING = [
-  { value: "phones", label: "Timers type on their phones" },
-  { value: "sheets", label: "Printed timer sheets" },
+  { value: "phones", label: "Timers' Phones" },
+  { value: "sheets", label: "Printed Sheets" },
 ] as const
 
 /** An intrasquad's teams, lanes and timing. */

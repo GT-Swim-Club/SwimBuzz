@@ -55,9 +55,6 @@ export default async function SignInPage({
               <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                 Sign in
               </h1>
-              <p className="mt-2 text-[15px] leading-relaxed text-foreground-secondary">
-                {"to access GTSC's team management"}
-              </p>
             </div>
 
             {error && (

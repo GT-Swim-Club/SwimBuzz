@@ -327,6 +327,7 @@ function toTopTimes(top: RankedEntry[], links: RecordLinks, season: string): Cac
     isRecord: entry.isRecord,
     isThisSeason: !!entry.date && seasonFromDate(utcDayKey(entry.date)) === season,
     manual: entry.manual,
+    unofficial: !!entry.meetId && links.unofficialMeets.has(entry.meetId),
   }))
 }
 
@@ -414,7 +415,7 @@ async function teamAllTopTimes(gender: unknown, mode: unknown): Promise<CachedAl
  * PDF. A day at most, so "this season" turns over with the season.
  */
 /** Bump when TeamAllTopTimesResponse's shape or an event label changes: cached entries outlive deploys. */
-const TOP_TIMES_CACHE_VERSION = "10"
+const TOP_TIMES_CACHE_VERSION = "11"
 
 const cachedAllTopTimes = unstable_cache(
   (gender: "F" | "M", mode: TopTimesMode) => teamAllTopTimes(gender, mode),
@@ -431,7 +432,7 @@ export async function teamAllTopTimesCached(gender: unknown, mode: unknown): Pro
     (id): id is string => !!id
   )
   const meets = new Map(
-    (await prisma.meet.findMany({ where: { id: { in: meetIds } }, select: { id: true, name: true, slug: true } })).map(
+    (await prisma.meet.findMany({ where: { id: { in: meetIds } }, select: { id: true, name: true, slug: true, unofficial: true } })).map(
       (meet) => [meet.id, meet]
     )
   )
@@ -441,7 +442,7 @@ export async function teamAllTopTimesCached(gender: unknown, mode: unknown): Pro
       ...event,
       times: event.times.map(({ meetId, ...time }) => {
         const meet = meetId ? meets.get(meetId) : undefined
-        return meet ? { ...time, meetName: meet.name, meetSlug: meet.slug ?? meet.id } : time
+        return meet ? { ...time, meetName: meet.name, meetSlug: meet.slug ?? meet.id, unofficial: meet.unofficial } : time
       }),
     })),
   }

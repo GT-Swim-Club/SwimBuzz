@@ -9,7 +9,7 @@ import {
   type TeamRecordItem,
 } from "@swimbuzz/shared"
 import HoverDetail from "@/components/ui/HoverDetail"
-import ManualRecordMark from "@/components/ui/ManualRecordMark"
+import RecordMark from "@/components/ui/RecordMark"
 import { meetRelayPath, meetSwimPath } from "@/lib/slug"
 
 export type SideProps = { def: RecordEventDef; gender: RecordGender; record: TeamRecordItem | undefined }
@@ -44,7 +44,7 @@ export function RecordTime({ record, className = "" }: SideProps & { className?:
   if (!record) return <span className={`text-foreground-tertiary ${className}`}>—</span>
   return (
     <span className={`font-mono tabular-nums ${seasonClass(record)} ${className}`}>
-      <ManualRecordMark manual={record.manual} />
+      <RecordMark record={record} />
       {formatRecordTime(record.timeMs)}
     </span>
   )

@@ -17,7 +17,7 @@ export function parseScoringValues(text: string): number[] | null {
 }
 
 /**
- * The usual points by place: the individual row's placeholder and "Use default values", and the
+ * The usual points by place: the meet form's "Standard", and the
  * relay row's placeholder until the individual row has points (then it's double those). Not applied
  * on their own: a meet with no table scores only the results' points.
  */
@@ -25,8 +25,8 @@ export const DEFAULT_INDIVIDUAL_POINTS = [20, 17, 16, 15, 14, 13, 12, 11, 9, 7, 
 export const DEFAULT_RELAY_POINTS = DEFAULT_INDIVIDUAL_POINTS.map((value) => value * 2)
 
 /**
- * Whether one row of the form, as written, holds exactly `values` (and isn't empty) — the row's
- * fill button (individual: the defaults; relay: double individual) then clears it instead.
+ * Whether one row of the form, as written, holds exactly `values` (and isn't empty) — how the form
+ * tells the standard points from a meet's own.
  */
 export function scoringTextMatches(text: string, values: number[] | null | undefined): boolean {
   const parsed = parseScoringValues(text)

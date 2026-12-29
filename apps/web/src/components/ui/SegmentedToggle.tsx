@@ -16,6 +16,9 @@ export const segmentedActiveFillClass =
   "bg-primary-bg shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--brand-color-primary)_25%,transparent)]"
 export const segmentedActiveClass = `${segmentedActiveFillClass} text-accent`
 
+/** An option's own control inside its segment. */
+const CONTROL_SELECTOR = "a, button, [role='tab'], [role='radio']"
+
 export function SegmentedToggle({
   selectedIndex,
   children,
@@ -28,6 +31,8 @@ export function SegmentedToggle({
   fullWidth?: boolean
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
+  /** The option a press started on, until it's released or turns into a scroll. */
+  const pressedRef = useRef<number | null>(null)
   const items = Children.toArray(children)
   const [visualIndex, setVisualIndex] = useState(selectedIndex)
   const [pill, setPill] = useState({ x: 0, y: 0, width: 0, height: 0, ready: false })
@@ -51,7 +56,7 @@ export function SegmentedToggle({
       const slot = slots[visualIndex]
       if (!slot) return
       const control =
-        slot.querySelector<HTMLElement>("a, button, [role='tab'], [role='radio']") ??
+        slot.querySelector<HTMLElement>(CONTROL_SELECTOR) ??
         slot
       const trackBox = node.getBoundingClientRect()
       const slotBox = control.getBoundingClientRect()
@@ -114,6 +119,25 @@ export function SegmentedToggle({
           onPointerDown={() => {
             setAnimate(true)
             setVisualIndex(index)
+            pressedRef.current = index
+          }}
+          // The press became a scroll, so nothing is picked: the pill goes back.
+          onPointerCancel={() => {
+            pressedRef.current = null
+            setVisualIndex(selectedIndex)
+          }}
+          // Safari drops the clicks of quick taps, leaving the pill moved and nothing picked, so a
+          // tap clicks its option as the finger lifts, in place of the browser's own click.
+          onTouchEnd={(e) => {
+            if (pressedRef.current !== index || !e.cancelable) return
+            pressedRef.current = null
+            e.preventDefault()
+            const { clientX, clientY } = e.changedTouches[0]
+            const box = e.currentTarget.getBoundingClientRect()
+            const inside =
+              clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
+            if (inside) e.currentTarget.querySelector<HTMLElement>(CONTROL_SELECTOR)?.click()
+            else setVisualIndex(selectedIndex)
           }}
         >
           {child}

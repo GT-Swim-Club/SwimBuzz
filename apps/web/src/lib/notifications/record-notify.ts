@@ -1,5 +1,5 @@
 import { NotificationType, type RecordGender } from "@prisma/client"
-import { recordSwimmerName, recordTimeLabel, type TeamRecordSwimmer } from "@swimbuzz/shared"
+import { markUnofficial, recordSwimmerName, recordTimeLabel, type TeamRecordSwimmer } from "@swimbuzz/shared"
 import { prisma } from "@/lib/prisma"
 import { runAfterResponse } from "@/lib/notifications/after-response"
 import {
@@ -22,6 +22,8 @@ export type NewTeamRecord = {
   leadoff: boolean
   meetId: string
   meetName: string
+  /** Swum at an unofficial meet (an intrasquad's 25). */
+  unofficial: boolean
 }
 
 /**
@@ -67,7 +69,7 @@ export function notifyTeamRecordsBroken(records: NewTeamRecord[]): void {
 
       const eventLabel = `${GENDER_LABELS[record.gender]} ${record.event}`
       const names = record.swimmers.map(recordSwimmerName).join(", ")
-      const body = `${names} · ${recordTimeLabel(record)} · ${record.meetName}`
+      const body = `${names} · ${markUnofficial(recordTimeLabel(record), record.unofficial)} · ${record.meetName}`
       const base = { type: NotificationType.TEAM_RECORD, body, href: "/records", refKey }
 
       for (const userId of holderUserIds) {

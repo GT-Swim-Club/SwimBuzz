@@ -24,7 +24,6 @@ export default function RelayPngPickerModal({
   iconUrl,
   events,
   busy,
-  error,
   onDownload,
 }: {
   open: boolean
@@ -35,7 +34,6 @@ export default function RelayPngPickerModal({
   /** Published relays only, in display order. */
   events: RelayShareEvent[]
   busy: boolean
-  error: string | null
   /** Capture `node` (the preview at full size) and download it. */
   onDownload: (node: HTMLElement) => void
 }) {
@@ -139,7 +137,6 @@ export default function RelayPngPickerModal({
           })}
         </ul>
       </div>
-      {error ? <p className="text-sm text-error">{error}</p> : null}
       <div>
         <p className="mb-2 text-xs font-medium text-foreground-secondary">Preview</p>
         {pickedEvents.length > 0 ? (

@@ -15,6 +15,7 @@ import {
   lineupProblem,
   relayPool,
   relaysFor,
+  relaysLocked,
   relaysOptimal,
   roughRelayTimes,
   savedLineup,
@@ -88,7 +89,8 @@ function useTeamLineup(state: IntrasquadState, event: IntrasquadEventItem, team:
   // Saved relays replace what was being edited.
   const key = `${team}-${savedRelaysKey(state, event, team)}-${loading}`
   const [edit, setEdit] = useState<{ key: string; result: RelayResult } | null>(null)
-  const result = edit?.key === key ? edit.result : timedLineup(state, event, team, times, savedLineup(state, event, team))
+  const locked = relaysLocked(state, event, team)
+  const result = edit?.key === key && !locked ? edit.result : timedLineup(state, event, team, times, savedLineup(state, event, team))
 
   const ids = relayPool(state, event, team).signedUp.map((s) => s.athleteId)
   /** As many relays as the sign-ups fill. */
@@ -98,11 +100,12 @@ function useTeamLineup(state: IntrasquadState, event: IntrasquadEventItem, team:
   return {
     team,
     key,
+    locked,
     result,
     change: (update: (current: RelayResult) => RelayResult) =>
       setEdit((prev) => ({ key, result: update(prev?.key === key ? prev.result : result) })),
     reset: () => setEdit(null),
-    dirty: !loading && lineupChanged(state, event, team, result),
+    dirty: !loading && !locked && lineupChanged(state, event, team, result),
     relayCount,
     finding: relayCount > 0 && !loaded,
     optimal: relayCount === 0 || (best != null && relaysOptimal(result, best)),
@@ -181,7 +184,7 @@ function RelayEvent({ event, ...props }: RunProps & { event: IntrasquadEventItem
       </div>
       <FormError>{error ?? loaded?.error}</FormError>
       <div className="grid gap-4 md:grid-cols-2">
-        {teams.map(({ team, key, result, change }) => (
+        {teams.map(({ team, key, locked, result, change }) => (
           <TeamRelays
             key={key}
             state={state}
@@ -194,6 +197,7 @@ function RelayEvent({ event, ...props }: RunProps & { event: IntrasquadEventItem
             }}
             loading={!loaded}
             busy={busy}
+            locked={locked}
           />
         ))}
       </div>

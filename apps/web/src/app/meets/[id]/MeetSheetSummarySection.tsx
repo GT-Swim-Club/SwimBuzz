@@ -65,6 +65,8 @@ import {
   isTimedFinalsRound,
   uniqueRelayTeams,
 } from "@/lib/meet/meet-sheet-summary"
+import DropdownPanel from "@/components/ui/DropdownPanel"
+import { getPageScrollArea } from "@/lib/page-scroll"
 import { canonicalizeStrokeEvent, compareRelayEvents, normalizeEventName } from "@/lib/swim/swim-parse"
 import {
   isRosterOnlySheetEntry,
@@ -107,7 +109,7 @@ import { EditRelayButton } from "./MeetRelayEditor"
 import MeetAddMenu from "./MeetAddMenu"
 import { ShareError, useRosterSummaryShare } from "./use-roster-summary-share"
 import JumpRail, { JUMP_RAIL_LAYOUT_CLASS, JUMP_RAIL_LETTERS, type JumpRailItem } from "@/components/ui/JumpRail"
-import { MenuDivider, MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "./MeetMenu"
+import { MenuDivider, MenuItem, MenuSubmenu, menuPanel } from "./MeetMenu"
 import SummaryRow, { EventBadge, SUMMARY_INSET, SummaryRowFold, type RowDisplay, type RowDensity, type RowResult } from "./SummaryRow"
 import type { DetailRound, RemoveTimeAction, SwimDetail } from "./SwimDetailModal"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
@@ -752,7 +754,7 @@ function detailEventTitle(event: string, gender: string | null | undefined): str
   return [prefix, name].filter(Boolean).join(" ")
 }
 
-/** Fired by the sign-ups & roster card to switch this section to the roster list. */
+/** Fired by the Admin card's "N on roster" to switch this section to the roster list. */
 export const SHOW_ROSTER_EVENT = "meet:show-roster"
 
 type AthleteRecord = {
@@ -1605,7 +1607,6 @@ export default function MeetSheetSummarySection({
   const [density, setDensity] = useState<RowDensity>("cozy")
   const [showRound, setShowRound] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const settingsMenu = useMenuPresence(settingsOpen)
   /** The settings menu's open flyout, if any. */
   const [submenu, setSubmenu] = useState<SettingsSubmenu | null>(null)
   const submenuProps = (key: SettingsSubmenu) => ({
@@ -1617,7 +1618,7 @@ export default function MeetSheetSummarySection({
   const viewKey = `${VIEW_KEY_PREFIX}${meetId ?? ""}`
   // Saving waits until the saved view is restored, so the defaults don't overwrite it first.
   const [viewRestored, setViewRestored] = useState(false)
-  /** Roster mode came from the sign-ups card's "N on roster" link — shown, but not saved for later. */
+  /** Roster mode came from the Admin card's "N on roster" link — shown, but not saved for later. */
   const rosterJumpRef = useRef(false)
 
   useEffect(() => {
@@ -1688,6 +1689,17 @@ export default function MeetSheetSummarySection({
   useEscapeToClose(settingsOpen, () => setSettingsOpen(false))
 
   const sectionRef = useRef<HTMLElement>(null)
+
+  // Switching views keeps the page where it is. Safari lays the new list out in steps, and would
+  // scroll up to fit while it's still empty, so pickView holds the section's height until here. A
+  // view too short to reach the window's bottom keeps enough height that the page needn't scroll up.
+  useLayoutEffect(() => {
+    const section = sectionRef.current
+    const area = getPageScrollArea()
+    if (!section?.style.minHeight || !area) return
+    const { top } = section.getBoundingClientRect()
+    section.style.minHeight = `${Math.max(0, Math.ceil(area.top + area.height - top))}px`
+  }, [viewMode, viewByEvent])
 
   // Fit is measured from the controls' own widths, never from which mode is showing, so the
   // switch can't flip-flop.
@@ -2134,6 +2146,9 @@ export default function MeetSheetSummarySection({
 
   const currentView: SummaryViewMode = viewMode === "roster" ? "roster" : viewByEvent ? "event" : "athlete"
   function pickView(next: SummaryViewMode) {
+    if (next === currentView) return
+    const section = sectionRef.current
+    if (section) section.style.minHeight = `${section.offsetHeight}px`
     setViewMode(next === "roster" ? "roster" : "summary")
     if (next !== "roster") setViewByEvent(next === "event")
   }
@@ -2383,157 +2398,157 @@ export default function MeetSheetSummarySection({
               <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
               {!settingsOpen && <HoverDetail label={share.busyLabel ?? "More options"} />}
             </button>
-            {settingsMenu.mounted ? (
-              <>
-                {settingsOpen ? <div className="fixed inset-0 z-40" onClick={() => setSettingsOpen(false)} /> : null}
-                <div role="menu" className={`${menuPanel} ${menuMotion(settingsMenu.visible)}`}>
-                  {viewMode === "summary" && viewerAthleteId ? (
+            <DropdownPanel
+              open={settingsOpen}
+              onBackdropClick={() => setSettingsOpen(false)}
+              role="menu"
+              className={menuPanel}
+            >
+              {viewMode === "summary" && viewerAthleteId ? (
+                <MenuItem
+                  role="menuitemcheckbox"
+                  icon="user"
+                  label="My events only"
+                  selected={mineOnly}
+                  onClick={() => {
+                    setMineOnly((on) => !on)
+                    setSettingsOpen(false)
+                  }}
+                />
+              ) : null}
+              {viewMode === "summary" && sessions.length > 0 ? (
+                <MenuSubmenu
+                  icon="calendar"
+                  label="Session"
+                  value={activeSession ?? "All"}
+                  active={activeSession != null}
+                  {...submenuProps("session")}
+                >
+                  {[null, ...sessions].map((session) => (
                     <MenuItem
-                      role="menuitemcheckbox"
-                      icon="user"
-                      label="My events only"
-                      selected={mineOnly}
+                      key={session ?? "all"}
+                      icon="calendar"
+                      label={session ?? "All sessions"}
+                      selected={activeSession === session}
                       onClick={() => {
-                        setMineOnly((on) => !on)
+                        setSessionFilter(session)
                         setSettingsOpen(false)
                       }}
                     />
-                  ) : null}
-                  {viewMode === "summary" && sessions.length > 0 ? (
-                    <MenuSubmenu
-                      icon="calendar"
-                      label="Session"
-                      value={activeSession ?? "All"}
-                      active={activeSession != null}
-                      {...submenuProps("session")}
-                    >
-                      {[null, ...sessions].map((session) => (
-                        <MenuItem
-                          key={session ?? "all"}
-                          icon="calendar"
-                          label={session ?? "All sessions"}
-                          selected={activeSession === session}
-                          onClick={() => {
-                            setSessionFilter(session)
-                            setSettingsOpen(false)
-                          }}
-                        />
-                      ))}
-                    </MenuSubmenu>
-                  ) : null}
-                  {viewMode === "summary" && roundFilterOn ? (
-                    <MenuSubmenu
+                  ))}
+                </MenuSubmenu>
+              ) : null}
+              {viewMode === "summary" && roundFilterOn ? (
+                <MenuSubmenu
+                  icon="flag"
+                  label="Rounds"
+                  value={roundFilterLabel(hiddenRounds, availableRounds) ?? "All"}
+                  active={roundFilterLabel(hiddenRounds, availableRounds) != null}
+                  {...submenuProps("rounds")}
+                >
+                  {SUMMARY_ROUNDS.filter((r) => availableRounds.includes(r.kind)).map((r) => (
+                    <MenuItem
+                      key={r.kind}
+                      role="menuitemcheckbox"
                       icon="flag"
-                      label="Rounds"
-                      value={roundFilterLabel(hiddenRounds, availableRounds) ?? "All"}
-                      active={roundFilterLabel(hiddenRounds, availableRounds) != null}
-                      {...submenuProps("rounds")}
-                    >
-                      {SUMMARY_ROUNDS.filter((r) => availableRounds.includes(r.kind)).map((r) => (
-                        <MenuItem
-                          key={r.kind}
-                          role="menuitemcheckbox"
-                          icon="flag"
-                          label={r.label}
-                          selected={!hiddenRounds.has(r.kind)}
-                          onClick={() =>
-                            setHiddenRounds((hidden) => {
-                              const next = new Set(hidden)
-                              if (next.has(r.kind)) next.delete(r.kind)
-                              else next.add(r.kind)
-                              return next
-                            })
-                          }
-                        />
-                      ))}
-                    </MenuSubmenu>
-                  ) : null}
-                  <MenuSubmenu
-                    icon="users"
-                    label="Gender"
-                    value={genderFilter === "F" ? "Women" : genderFilter === "M" ? "Men" : "All"}
-                    active={genderFilter !== "all"}
-                    {...submenuProps("gender")}
-                  >
-                    {(
-                      [
-                        { value: "all", label: "All", icon: "users" },
-                        { value: "F", label: "Women", icon: "user" },
-                        { value: "M", label: "Men", icon: "user" },
-                      ] as const
-                    ).map((g) => (
-                      <MenuItem
-                        key={g.value}
-                        icon={g.icon}
-                        label={g.label}
-                        selected={genderFilter === g.value}
-                        onClick={() => {
-                          setGenderFilter(g.value)
-                          setSettingsOpen(false)
-                        }}
-                      />
-                    ))}
-                  </MenuSubmenu>
-                  <MenuDivider />
-                  <MenuSubmenu
-                    icon={density === "cozy" ? "rowsCozy" : "rowsCompact"}
-                    label="Rows"
-                    value={density === "cozy" ? "Cozy" : "Compact"}
-                    {...submenuProps("rows")}
-                  >
-                    <MenuItem
-                      icon="rowsCozy"
-                      label="Cozy rows"
-                      selected={density === "cozy"}
-                      onClick={() => pickDensity("cozy")}
+                      label={r.label}
+                      selected={!hiddenRounds.has(r.kind)}
+                      onClick={() =>
+                        setHiddenRounds((hidden) => {
+                          const next = new Set(hidden)
+                          if (next.has(r.kind)) next.delete(r.kind)
+                          else next.add(r.kind)
+                          return next
+                        })
+                      }
                     />
-                    <MenuItem
-                      icon="rowsCompact"
-                      label="Compact rows"
-                      selected={density === "compact"}
-                      onClick={() => pickDensity("compact")}
-                    />
-                  </MenuSubmenu>
+                  ))}
+                </MenuSubmenu>
+              ) : null}
+              <MenuSubmenu
+                icon="users"
+                label="Gender"
+                value={genderFilter === "F" ? "Women" : genderFilter === "M" ? "Men" : "All"}
+                active={genderFilter !== "all"}
+                {...submenuProps("gender")}
+              >
+                {(
+                  [
+                    { value: "all", label: "All", icon: "users" },
+                    { value: "F", label: "Women", icon: "user" },
+                    { value: "M", label: "Men", icon: "user" },
+                  ] as const
+                ).map((g) => (
                   <MenuItem
-                    role="menuitemcheckbox"
-                    icon="flag"
-                    label="Show round"
-                    selected={showRound}
-                    onClick={toggleRound}
+                    key={g.value}
+                    icon={g.icon}
+                    label={g.label}
+                    selected={genderFilter === g.value}
+                    onClick={() => {
+                      setGenderFilter(g.value)
+                      setSettingsOpen(false)
+                    }}
                   />
-                  {meetId ? (
-                    <MenuSubmenu icon="share" label="Share" {...submenuProps("share")} onOpenChange={openShare}>
-                      <MenuItem
-                        role="menuitem"
-                        icon={share.copied ? "check" : "copy"}
-                        label={share.copied ? "Copied" : "Copy as text"}
-                        onClick={() => void share.copyText()}
-                      />
-                      <MenuItem
-                        role="menuitem"
-                        icon="image"
-                        label="Download PNG"
-                        onClick={() => {
-                          if (share.busy) return
-                          setSettingsOpen(false)
-                          void share.downloadPng()
-                        }}
-                      />
-                      <MenuItem
-                        role="menuitem"
-                        icon="fileList"
-                        label={share.busy === "pdf" ? "Exporting PDF…" : "Download PDF"}
-                        onClick={() => {
-                          if (share.busy) return
-                          setSettingsOpen(false)
-                          void share.downloadPdf()
-                        }}
-                      />
-                    </MenuSubmenu>
-                  ) : null}
-                </div>
-              </>
-            ) : null}
+                ))}
+              </MenuSubmenu>
+              <MenuDivider />
+              <MenuSubmenu
+                icon={density === "cozy" ? "rowsCozy" : "rowsCompact"}
+                label="Rows"
+                value={density === "cozy" ? "Cozy" : "Compact"}
+                {...submenuProps("rows")}
+              >
+                <MenuItem
+                  icon="rowsCozy"
+                  label="Cozy rows"
+                  selected={density === "cozy"}
+                  onClick={() => pickDensity("cozy")}
+                />
+                <MenuItem
+                  icon="rowsCompact"
+                  label="Compact rows"
+                  selected={density === "compact"}
+                  onClick={() => pickDensity("compact")}
+                />
+              </MenuSubmenu>
+              <MenuItem
+                role="menuitemcheckbox"
+                icon="flag"
+                label="Show round"
+                selected={showRound}
+                onClick={toggleRound}
+              />
+              {meetId ? (
+                <MenuSubmenu icon="share" label="Share" {...submenuProps("share")} onOpenChange={openShare}>
+                  <MenuItem
+                    role="menuitem"
+                    icon={share.copied ? "check" : "copy"}
+                    label={share.copied ? "Copied" : "Copy as text"}
+                    onClick={() => void share.copyText()}
+                  />
+                  <MenuItem
+                    role="menuitem"
+                    icon="image"
+                    label="Download PNG"
+                    onClick={() => {
+                      if (share.busy) return
+                      setSettingsOpen(false)
+                      void share.downloadPng()
+                    }}
+                  />
+                  <MenuItem
+                    role="menuitem"
+                    icon="fileList"
+                    label={share.busy === "pdf" ? "Exporting PDF…" : "Download PDF"}
+                    onClick={() => {
+                      if (share.busy) return
+                      setSettingsOpen(false)
+                      void share.downloadPdf()
+                    }}
+                  />
+                </MenuSubmenu>
+              ) : null}
+            </DropdownPanel>
             <ShareError error={share.error} />
             {share.renderCapture(settingsOpen && submenu === "share")}
           </div>

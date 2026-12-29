@@ -15,7 +15,7 @@ import {
   type TopTimesMode,
 } from "@swimbuzz/shared"
 import HoverDetail from "@/components/ui/HoverDetail"
-import ManualRecordMark from "@/components/ui/ManualRecordMark"
+import RecordMark from "@/components/ui/RecordMark"
 import { Skeleton } from "@/components/ui/Skeleton"
 import { meetRelayPath, meetSwimPath } from "@/lib/slug"
 
@@ -102,7 +102,7 @@ function TopTimesCard({ event }: { event: TeamTopTimesEvent }) {
                 <span
                   className="w-6 shrink-0 text-right font-semibold tabular-nums text-foreground-tertiary"
                 >
-                  <ManualRecordMark manual={time.manual} />
+                  <RecordMark record={time} />
                   <span aria-label={tied ? `Tied ${time.rank}` : `${time.rank}`}>{tied ? `T${time.rank}` : time.rank}</span>
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:gap-2.5">

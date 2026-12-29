@@ -12,6 +12,7 @@ import {
   type TeamRecordRow,
   type TopTimesMode,
 } from "@swimbuzz/shared"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import ActionIcon from "@/components/ui/ActionIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { PdfMenuIcon, PngMenuIcon, downloadBlob } from "@/components/ui/export-menu"
@@ -154,23 +155,23 @@ export default function ShareRecordsButton({
         <ActionIcon kind="share" className="h-4 w-4" />
         {!open && <HoverDetail label={label} />}
       </button>
-      {open && (
-        <div
-          role="menu"
-          className="export-menu-fade-in absolute right-0 top-full z-40 mt-1 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
-        >
-          {pdfOnly ? null : (
-            <button type="button" role="menuitem" onClick={() => void downloadPng()} className={MENU_ITEM}>
-              <PngMenuIcon className="h-4 w-4 shrink-0" />
-              Download PNG
-            </button>
-          )}
-          <button type="button" role="menuitem" onClick={() => void downloadPdf()} className={MENU_ITEM}>
-            <PdfMenuIcon className="h-4 w-4 shrink-0" />
-            Download PDF
+      <DropdownPanel
+        open={open}
+        edgePx={8}
+        role="menu"
+        className="z-40 w-max overflow-hidden rounded-lg border border-border bg-background-elevated py-1 shadow-md"
+      >
+        {pdfOnly ? null : (
+          <button type="button" role="menuitem" onClick={() => void downloadPng()} className={MENU_ITEM}>
+            <PngMenuIcon className="h-4 w-4 shrink-0" />
+            Download PNG
           </button>
-        </div>
-      )}
+        )}
+        <button type="button" role="menuitem" onClick={() => void downloadPdf()} className={MENU_ITEM}>
+          <PdfMenuIcon className="h-4 w-4 shrink-0" />
+          Download PDF
+        </button>
+      </DropdownPanel>
       {error && <p className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-error">{error}</p>}
       {/* Mounted while the menu is open (and through an export) so Download PNG can capture at once. */}
       {!pdfOnly && (open || busy === "png") ? (

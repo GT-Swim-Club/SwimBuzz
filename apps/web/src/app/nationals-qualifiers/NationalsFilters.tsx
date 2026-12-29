@@ -3,12 +3,12 @@
 import { useState, type ReactNode } from "react"
 import { formatSeasonLabel } from "@swimbuzz/shared"
 import { LedgerIcon } from "@/components/meet/Ledger"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import HoverDetail from "@/components/ui/HoverDetail"
 import ToolbarSelect from "@/components/ui/ToolbarSelect"
 import { toolbarIconButtonClass, useToolbarCondensed } from "@/components/ui/FluidToolbar"
-import { MenuItem, MenuSubmenu, menuMotion, menuPanel, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
+import { MenuItem, MenuSubmenu, menuPanel } from "@/app/meets/[id]/MeetMenu"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
-import { useKeepInWindow } from "@/lib/use-keep-in-window"
 import type { QualifiersShare } from "./use-qualifiers-share"
 import type { QualifierGenderFilter as NationalsGender } from "@/lib/qualifiers/qualifier-events"
 
@@ -114,10 +114,8 @@ export function NationalsMenu({
   const condensed = useToolbarCondensed()
   const [open, setOpen] = useState(false)
   const [submenu, setSubmenu] = useState<Submenu | null>(null)
-  const menu = useMenuPresence(open)
 
   useEscapeToClose(open, () => setOpen(false))
-  const panelRef = useKeepInWindow(open)
 
   const submenuProps = (key: Submenu) => ({
     open: submenu === key,
@@ -161,69 +159,63 @@ export function NationalsMenu({
         <LedgerIcon name="more" className="h-[18px] w-[18px] shrink-0" />
         {!open && <HoverDetail label={share?.busy ? "Exporting PDF…" : "More options"} />}
       </button>
-      {menu.mounted ? (
-        <>
-          {open ? <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} /> : null}
-          {/* Hangs off the button's right edge, slid back inside the window wherever the button sits. */}
-          <div ref={panelRef} role="menu" className={`${menuPanel} ${menuMotion(menu.visible)}`}>
-            {condensed ? (
-              <>
-                <MenuSubmenu icon="users" label="Gender" value={genderLabelOf(gender)} active={gender !== "all"} {...submenuProps("gender")}>
-                  {GENDER_OPTIONS.map(([value, text]) => (
-                    <MenuItem
-                      key={value}
-                      icon="users"
-                      label={text}
-                      selected={gender === value}
-                      onClick={() => choose(() => onGenderChange(value))}
-                    />
-                  ))}
-                </MenuSubmenu>
-                <MenuSubmenu
-                  icon="calendar"
-                  label="Season"
-                  value={formatSeasonLabel(season)}
-                  active={false}
-                  {...submenuProps("season")}
-                >
-                  {seasons.map((s) => (
-                    <MenuItem
-                      key={s}
-                      icon="calendar"
-                      label={formatSeasonLabel(s)}
-                      selected={season === s}
-                      onClick={() => choose(() => onSeasonChange(s))}
-                    />
-                  ))}
-                </MenuSubmenu>
-              </>
-            ) : null}
-            <MenuSubmenu icon="listOrdered" label="Group by" value={byEvent ? "By event" : "By athlete"} active={byEvent} {...submenuProps("group")}>
-              {GROUP_OPTIONS.map(([value, text]) => (
+      <DropdownPanel open={open} onBackdropClick={() => setOpen(false)} role="menu" className={menuPanel}>
+        {condensed ? (
+          <>
+            <MenuSubmenu icon="users" label="Gender" value={genderLabelOf(gender)} active={gender !== "all"} {...submenuProps("gender")}>
+              {GENDER_OPTIONS.map(([value, text]) => (
                 <MenuItem
                   key={value}
-                  icon="listOrdered"
+                  icon="users"
                   label={text}
-                  selected={byEvent === (value === "event")}
-                  onClick={() => choose(() => onByEventChange(value === "event"))}
+                  selected={gender === value}
+                  onClick={() => choose(() => onGenderChange(value))}
                 />
               ))}
             </MenuSubmenu>
-            {share ? (
-              <MenuSubmenu icon="share" label="Share" {...submenuProps("share")}>
+            <MenuSubmenu
+              icon="calendar"
+              label="Season"
+              value={formatSeasonLabel(season)}
+              active={false}
+              {...submenuProps("season")}
+            >
+              {seasons.map((s) => (
                 <MenuItem
-                  role="menuitem"
-                  icon="fileList"
-                  label={share.busy ? "Exporting PDF…" : "Download PDF"}
-                  onClick={() => {
-                    if (!share.busy) choose(() => void share.downloadPdf())
-                  }}
+                  key={s}
+                  icon="calendar"
+                  label={formatSeasonLabel(s)}
+                  selected={season === s}
+                  onClick={() => choose(() => onSeasonChange(s))}
                 />
-              </MenuSubmenu>
-            ) : null}
-          </div>
-        </>
-      ) : null}
+              ))}
+            </MenuSubmenu>
+          </>
+        ) : null}
+        <MenuSubmenu icon="listOrdered" label="Group by" value={byEvent ? "By event" : "By athlete"} active={byEvent} {...submenuProps("group")}>
+          {GROUP_OPTIONS.map(([value, text]) => (
+            <MenuItem
+              key={value}
+              icon="listOrdered"
+              label={text}
+              selected={byEvent === (value === "event")}
+              onClick={() => choose(() => onByEventChange(value === "event"))}
+            />
+          ))}
+        </MenuSubmenu>
+        {share ? (
+          <MenuSubmenu icon="share" label="Share" {...submenuProps("share")}>
+            <MenuItem
+              role="menuitem"
+              icon="fileList"
+              label={share.busy ? "Exporting PDF…" : "Download PDF"}
+              onClick={() => {
+                if (!share.busy) choose(() => void share.downloadPdf())
+              }}
+            />
+          </MenuSubmenu>
+        ) : null}
+      </DropdownPanel>
       {share?.error && !open ? (
         <p className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-error">{share.error}</p>
       ) : null}

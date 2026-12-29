@@ -33,6 +33,19 @@ export type ImportTask = {
   progress?: number
   /** See `ImportTaskOptions.lifetime`; unset means "request". */
   lifetime?: "request" | "scraper"
+  /** A button under a message, e.g. "Reopen". */
+  action?: ToastAction
+}
+
+export type ToastAction = { label: string; onClick: () => void }
+
+export type ToastMessageOptions = {
+  /** Clicking it also closes the toast. */
+  action?: ToastAction
+  /** Stay until closed, instead of leaving by itself after a few seconds. */
+  keep?: boolean
+  /** Called when the toast is closed, by hand or with `dismissTask`. */
+  onClose?: () => void
 }
 
 export type ImportTaskProgress = Pick<ImportTask, "detail" | "alert" | "notice" | "progress"> & {
@@ -67,7 +80,9 @@ type ImportTaskContextValue = {
     options?: ImportTaskOptions
   ) => void
   /** Show a plain message as a toast; a later one with the same `id` replaces it. */
-  showNotice: (id: string, message: string) => void
+  showNotice: (id: string, message: string, options?: ToastMessageOptions) => void
+  /** The same for something that went wrong: a title, and what happened (a line per problem). */
+  showError: (id: string, title: string, error: string, options?: ToastMessageOptions) => void
   dismissTask: (id: string) => void
 }
 
@@ -141,6 +156,8 @@ export default function ImportTaskProvider({
   const alertsRef = useRef<Record<string, string | undefined>>({})
   /** Failed scraper jobs to remember once the user dismisses the toast. */
   const dismissKeysRef = useRef<Record<string, string>>({})
+  /** Each message's `onClose`. */
+  const onCloseRef = useRef<Record<string, (() => void) | undefined>>({})
   /** Set on pagehide so a dying page doesn't clear the "this import was cancelled" marker. */
   const unloadingRef = useRef(false)
 
@@ -155,16 +172,31 @@ export default function ImportTaskProvider({
       delete dismissKeysRef.current[id]
     }
     delete pendingDismissRef.current[id]
+    const onClose = onCloseRef.current[id]
+    delete onCloseRef.current[id]
     setTasks((prev) => prev.filter((t) => t.id !== id))
+    onClose?.()
   }, [])
 
-  const showNotice = useCallback((id: string, message: string) => {
-    pendingDismissRef.current[id] = { doneAt: Date.now(), remainingMs: AUTO_DISMISS_MS }
-    setTasks((prev) => {
-      const task: ImportTask = { id, label: message, status: "info" }
-      return prev.some((t) => t.id === id) ? prev.map((t) => (t.id === id ? task : t)) : [...prev, task]
-    })
+  const showMessage = useCallback((task: ImportTask, { keep, onClose }: ToastMessageOptions = {}) => {
+    const { id } = task
+    if (keep) delete pendingDismissRef.current[id]
+    else pendingDismissRef.current[id] = { doneAt: Date.now(), remainingMs: AUTO_DISMISS_MS }
+    onCloseRef.current[id] = onClose
+    setTasks((prev) => (prev.some((t) => t.id === id) ? prev.map((t) => (t.id === id ? task : t)) : [...prev, task]))
   }, [])
+
+  const showNotice = useCallback(
+    (id: string, message: string, options?: ToastMessageOptions) =>
+      showMessage({ id, label: message, status: "info", action: options?.action }, options),
+    [showMessage]
+  )
+
+  const showError = useCallback(
+    (id: string, title: string, error: string, options?: ToastMessageOptions) =>
+      showMessage({ id, label: title, error, status: "error", action: options?.action }, options),
+    [showMessage]
+  )
 
   useEffect(() => {
     const onHide = () => {
@@ -237,6 +269,9 @@ export default function ImportTaskProvider({
       if (expired.length === 0) return
       for (const id of expired) {
         delete pendingDismissRef.current[id]
+        const onClose = onCloseRef.current[id]
+        delete onCloseRef.current[id]
+        onClose?.()
         // Same as closing it by hand: a failed scraper job shouldn't return next visit.
         const dismissKey = dismissKeysRef.current[id]
         if (dismissKey) {
@@ -329,7 +364,7 @@ export default function ImportTaskProvider({
   )
 
   return (
-    <ImportTaskContext.Provider value={{ tasks, startTask, showNotice, dismissTask }}>
+    <ImportTaskContext.Provider value={{ tasks, startTask, showNotice, showError, dismissTask }}>
       {children}
     </ImportTaskContext.Provider>
   )

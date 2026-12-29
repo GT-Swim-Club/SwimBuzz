@@ -15,7 +15,7 @@ import {
   type TeamRecordHistoryEvent,
   type TeamRecordItem,
 } from "@swimbuzz/shared"
-import ManualRecordMark from "@/components/ui/ManualRecordMark"
+import RecordMark from "@/components/ui/RecordMark"
 import { Skeleton } from "@/components/ui/Skeleton"
 import { recordHref } from "./RecordCells"
 
@@ -105,7 +105,7 @@ function RecordHistoryCard({ event }: { event: TeamRecordHistoryEvent }) {
                   <span
                     className={`order-1 w-[4.25rem] shrink-0 text-right font-mono tabular-nums sm:order-2 ${season ? "font-semibold text-accent" : "text-foreground"}`}
                   >
-                    <ManualRecordMark manual={record.manual} />
+                    <RecordMark record={record} />
                     {formatRecordTime(record.timeMs)}
                   </span>
                 </div>

@@ -4,8 +4,10 @@ import { useEffect, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import {
   isTopTimesMode,
-  MANUAL_RECORD_MARK,
   MANUAL_RECORD_NOTE,
+  RECORD_MARK,
+  recordMarkNote,
+  tableRecords,
   RECORD_EVENTS,
   type RecordEventDef,
   type RecordGender,
@@ -45,11 +47,11 @@ const MODES: Array<{ value: TopTimesMode; label: string }> = [
 ]
 
 /** What the gold "*" on a time means ("*Unverified"), beside the share button. */
-function UnverifiedNote() {
+function MarkNote({ note }: { note: string | null }) {
   return (
     <span className="mr-1.5 whitespace-nowrap text-xs font-normal normal-case tracking-normal text-foreground-secondary">
-      <span className="text-accent">{MANUAL_RECORD_MARK}</span>
-      {MANUAL_RECORD_NOTE}
+      <span className="text-accent">{RECORD_MARK}</span>
+      {note ?? MANUAL_RECORD_NOTE}
     </span>
   )
 }
@@ -129,9 +131,16 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
       clear()
     }
   }, [view, targetId, history.data])
+  const note = recordMarkNote(
+    view === "top"
+      ? (topTimes.data?.events ?? []).flatMap((event) => event.times)
+      : view === "history"
+        ? (history.data?.events ?? []).flatMap((event) => event.records)
+        : tableRecords(initial.rows)
+  )
   const recordsShare = (
     <>
-      <UnverifiedNote />
+      <MarkNote note={note} />
       <ShareRecordsButton rows={initial.rows} lastSwimDate={initial.lastSwimDate} />
     </>
   )
@@ -196,7 +205,7 @@ export default function RecordsView({ initial }: { initial: TeamRecordsResponse 
             </SegmentedToggle>
             ) : null}
             <div className="ml-auto flex items-center gap-1">
-              <UnverifiedNote />
+              <MarkNote note={note} />
               {view === "top" ? (
                 <ShareRecordsButton
                   rows={initial.rows}

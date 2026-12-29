@@ -140,19 +140,18 @@ export default function WeekRail({
             </h2>
             <ChevronDownIcon />
           </button>
-          {monthPopoverOpen && (
-            <MonthPickerPopover
-              weekStart={weekStart}
-              practicesByDay={practicesByDay}
-              selectedDayKey={selectedDayKey}
-              tags={tags}
-              onPickDay={(dayKey) => {
-                const pickedWeek = parseWeekStart(dayKey)
-                if (pickedWeek) onWeekChange(formatDayParam(pickedWeek))
-              }}
-              onClose={() => setMonthPopoverOpen(false)}
-            />
-          )}
+          <MonthPickerPopover
+            open={monthPopoverOpen}
+            weekStart={weekStart}
+            practicesByDay={practicesByDay}
+            selectedDayKey={selectedDayKey}
+            tags={tags}
+            onPickDay={(dayKey) => {
+              const pickedWeek = parseWeekStart(dayKey)
+              if (pickedWeek) onWeekChange(formatDayParam(pickedWeek))
+            }}
+            onClose={() => setMonthPopoverOpen(false)}
+          />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button

@@ -7,7 +7,7 @@ import { formatDateTime, formatRelativeTime } from "@/lib/utils"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
-import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 
 export type NotificationItem = {
   id: string
@@ -40,8 +40,6 @@ export default function NotificationsMenu({
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({})
-  // Fades and scales in and out from the bell's corner, like the app's other dropdowns.
-  const menu = useMenuPresence(open)
 
   // Only resync when the server actually sends a new list; reads are local +
   // API-only, so re-applying the original prop would bring back stale state.
@@ -170,96 +168,94 @@ export default function NotificationsMenu({
         {open ? null : <HoverDetail label="Notifications" />}
       </button>
 
-      {menu.mounted ? (
-        <div style={panelStyle} className={`fixed z-50 ${menuMotion(menu.visible)}`}>
-          <div
-            role="menu"
-            className="w-full overflow-hidden rounded-xl border border-border bg-background shadow-lg"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
-              <p className="text-sm font-medium text-foreground">
-                Notifications
-              </p>
-            </div>
-            {!loaded ? (
-              <div
-                role="status"
-                aria-label="Loading notifications"
-                className="flex justify-center px-3 py-6"
-              >
-                <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              </div>
-            ) : notifications.length === 0 ? (
-              <p className="px-3 py-6 text-center text-sm text-foreground-secondary">
-                No notifications yet
-              </p>
-            ) : (
-              <ul className="max-h-80 overflow-y-auto py-1">
-                {notifications.map((n) => {
-                  const unread = newIds.has(n.id)
-                  const content = (
-                    <div className="flex gap-2">
-                      <span
-                        aria-hidden
-                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-primary" : ""}`}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm ${
-                            unread
-                              ? "font-semibold text-foreground"
-                              : "font-normal text-foreground-secondary"
-                          }`}
-                        >
-                          {unread ? <span className="sr-only">New: </span> : null}
-                          {n.title}
-                        </p>
-                        {n.body ? (
-                          <p className="mt-0.5 line-clamp-2 text-xs text-foreground-tertiary">
-                            {n.body}
-                          </p>
-                        ) : null}
-                        <p className="mt-1 text-[11px] text-foreground-tertiary">
-                          <span className="group relative inline-block" tabIndex={0}>
-                            {formatRelativeTime(n.createdAt)}
-                            <HoverDetail label={formatDateTime(n.createdAt)} />
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-                  )
-
-                  const className = "block px-3 py-2.5 transition-colors hover:bg-background-hover"
-
-                  return (
-                    <li key={n.id} role="none">
-                      {n.href ? (
-                        <Link
-                          href={n.href}
-                          role="menuitem"
-                          onClick={closeMenu}
-                          className={className}
-                        >
-                          {content}
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={closeMenu}
-                          className={`w-full text-left ${className}`}
-                        >
-                          {content}
-                        </button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
+      <DropdownPanel open={open} placement="manual" style={panelStyle} className="fixed z-50">
+        <div
+          role="menu"
+          className="w-full overflow-hidden rounded-xl border border-border bg-background shadow-lg"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
+            <p className="text-sm font-medium text-foreground">
+              Notifications
+            </p>
           </div>
+          {!loaded ? (
+            <div
+              role="status"
+              aria-label="Loading notifications"
+              className="flex justify-center px-3 py-6"
+            >
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            </div>
+          ) : notifications.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-foreground-secondary">
+              No notifications yet
+            </p>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto py-1">
+              {notifications.map((n) => {
+                const unread = newIds.has(n.id)
+                const content = (
+                  <div className="flex gap-2">
+                    <span
+                      aria-hidden
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-primary" : ""}`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-sm ${
+                          unread
+                            ? "font-semibold text-foreground"
+                            : "font-normal text-foreground-secondary"
+                        }`}
+                      >
+                        {unread ? <span className="sr-only">New: </span> : null}
+                        {n.title}
+                      </p>
+                      {n.body ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-foreground-tertiary">
+                          {n.body}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-[11px] text-foreground-tertiary">
+                        <span className="group relative inline-block" tabIndex={0}>
+                          {formatRelativeTime(n.createdAt)}
+                          <HoverDetail label={formatDateTime(n.createdAt)} />
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                )
+
+                const className = "block px-3 py-2.5 transition-colors hover:bg-background-hover"
+
+                return (
+                  <li key={n.id} role="none">
+                    {n.href ? (
+                      <Link
+                        href={n.href}
+                        role="menuitem"
+                        onClick={closeMenu}
+                        className={className}
+                      >
+                        {content}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={closeMenu}
+                        className={`w-full text-left ${className}`}
+                      >
+                        {content}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
-      ) : null}
+      </DropdownPanel>
     </div>
   )
 }

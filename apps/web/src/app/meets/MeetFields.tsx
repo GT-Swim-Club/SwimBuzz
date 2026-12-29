@@ -3,7 +3,7 @@
 import { SegmentedToggle, segmentedActiveClass, segmentedOptionClass } from "@/components/ui/SegmentedToggle"
 import BannerCropper from "@/components/athlete/BannerCropper"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
-import { createPortal, flushSync } from "react-dom"
+import { flushSync } from "react-dom"
 import { useDontReloadWhileBusy } from "@/lib/use-dont-reload"
 import { parseTypedDate, TimePicker, TimeZonePicker } from "@/components/ui/CustomDateTimePicker"
 import { FileDropzone } from "@/components/ui/FileDropzone"
@@ -29,6 +29,7 @@ import {
   zonedDayKey,
   zoneAbbreviation,
 } from "@swimbuzz/shared"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 
 export type MeetFormState = {
@@ -41,7 +42,7 @@ export type MeetFormState = {
   course: string
   season: string
   school: string
-  /** An intrasquad: its times are marked unofficial everywhere. */
+  /** An intrasquad: its times are marked unofficial everywhere but its own pages. */
   unofficial: boolean
   /** An intrasquad's mixed individual events are placed and scored for women and men separately. */
   scoreByGender: boolean
@@ -181,7 +182,7 @@ function panelWidth() {
 }
 
 /** Vertical edge is `top` when placed below the field, `bottom` when placed above it. */
-type PanelPosition = { top?: number; bottom?: number; left: number; width: number; maxHeight: number }
+type PanelPosition = { above: boolean; top?: number; bottom?: number; left: number; width: number; maxHeight: number }
 
 /**
  * Renders the date panel in a portal anchored under the "When" field, so it floats over
@@ -189,16 +190,18 @@ type PanelPosition = { top?: number; bottom?: number; left: number; width: numbe
  * popovers marked with `data-floating-popover`; clicks there don't count as outside clicks.
  */
 function FloatingDateRangePanel({
+  open,
   anchorRef,
   onClose,
   ...panelProps
 }: {
+  open: boolean
   anchorRef: RefObject<HTMLButtonElement | null>
   onClose: () => void
   form: MeetFormState
   setForm: React.Dispatch<React.SetStateAction<MeetFormState>>
 }) {
-  const panelRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const [position, setPosition] = useState<PanelPosition | null>(null)
   // Blur first so a half-typed date field commits before the panel unmounts.
   const close = useCallback(() => {
@@ -206,7 +209,7 @@ function FloatingDateRangePanel({
     if (active instanceof HTMLElement && panelRef.current?.contains(active)) active.blur()
     onClose()
   }, [onClose])
-  useEscapeToClose(true, close)
+  useEscapeToClose(open, close)
 
   const reposition = useCallback(() => {
     const anchor = anchorRef.current
@@ -223,24 +226,25 @@ function FloatingDateRangePanel({
     const vertical = placeBelow
       ? { top: rect.bottom + PANEL_GAP }
       : { bottom: window.innerHeight - rect.top + PANEL_GAP }
-    setPosition({ ...vertical, left, width, maxHeight })
+    setPosition({ ...vertical, above: !placeBelow, left, width, maxHeight })
   }, [anchorRef])
 
   useLayoutEffect(() => {
-    reposition()
-  }, [reposition])
+    if (open) reposition()
+  }, [open, reposition])
 
   // Once placed (it's measured hidden first, and hidden fields can't take focus), put the cursor
   // in the start date with its text selected, so typing replaces it straight away.
   const placed = position !== null
   useEffect(() => {
-    if (!placed) return
+    if (!open || !placed) return
     const start = panelRef.current?.querySelector<HTMLInputElement>('input[aria-label="Start Date"]')
     start?.focus({ preventScroll: true })
     start?.select()
-  }, [placed])
+  }, [open, placed])
 
   useEffect(() => {
+    if (!open) return
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Element
       if (anchorRef.current?.contains(target) || panelRef.current?.contains(target)) return
@@ -255,12 +259,15 @@ function FloatingDateRangePanel({
       window.removeEventListener("resize", reposition)
       window.removeEventListener("scroll", reposition, true)
     }
-  }, [anchorRef, close, reposition])
+  }, [open, anchorRef, close, reposition])
 
-  if (typeof document === "undefined") return null
-  return createPortal(
-    <div
-      ref={panelRef}
+  return (
+    <DropdownPanel
+      open={open}
+      portal
+      placement="manual"
+      origin={position?.above ? "bottom-left" : "top-left"}
+      panelRef={panelRef}
       role="dialog"
       aria-label="Meet dates"
       className="fixed z-[60] overflow-y-auto rounded-xl shadow-2xl shadow-black/10 dark:shadow-black/30"
@@ -278,8 +285,7 @@ function FloatingDateRangePanel({
       }
     >
       <MeetDateRangePanel {...panelProps} />
-    </div>,
-    document.body
+    </DropdownPanel>
   )
 }
 
@@ -528,6 +534,7 @@ export function MeetImageHeader({
   onUploaded,
   onError,
   onUploadingChange,
+  canShrink = false,
 }: {
   title: string
   form: MeetFormState
@@ -535,6 +542,8 @@ export function MeetImageHeader({
   onUploaded?: (url: string) => void
   onError: (message: string | null) => void
   onUploadingChange?: (uploading: boolean) => void
+  /** Let the banner get shorter when the fields under it would otherwise scroll. */
+  canShrink?: boolean
 }) {
   const [iconUploading, setIconUploading] = useState(false)
   const [bannerUploading, setBannerUploading] = useState(false)
@@ -620,7 +629,9 @@ export function MeetImageHeader({
   }
 
   return (
-    <div className="relative aspect-[2/1] shrink-0 border-b border-border">
+    <div
+      className={`relative aspect-[2/1] w-full border-b border-border ${canShrink ? "min-h-20 shrink-[9999]" : "shrink-0"}`}
+    >
       {/* 2:1 like BannerCropper, so the preview shows the whole uploaded banner. */}
       <h2 className="sr-only">{title}</h2>
       <FileDropzone
@@ -812,6 +823,10 @@ export default function MeetFields({
   const set = <K extends keyof MeetFormState>(key: K, value: MeetFormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }))
 
+  const intrasquad = form.unofficial ? form.intrasquad : null
+  const updateIntrasquad = (change: Partial<IntrasquadSettings>) =>
+    setForm((prev) => (prev.intrasquad ? { ...prev, intrasquad: { ...prev.intrasquad, ...change } } : prev))
+
   const when = whenLabel(form)
 
   return (
@@ -878,14 +893,13 @@ export default function MeetFields({
               }`}
             />
           </button>
-          {calendarOpen ? (
-            <FloatingDateRangePanel
-              anchorRef={whenButtonRef}
-              form={form}
-              setForm={setForm}
-              onClose={closeCalendar}
-            />
-          ) : null}
+          <FloatingDateRangePanel
+            open={calendarOpen}
+            anchorRef={whenButtonRef}
+            form={form}
+            setForm={setForm}
+            onClose={closeCalendar}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -893,80 +907,76 @@ export default function MeetFields({
             <label className={labelClass}>
               Course <span className="text-error">*</span>
             </label>
-            <div className="relative">
-              <select
-                required
-                aria-label="Course"
-                value={form.course}
-                onChange={(e) => set("course", e.target.value)}
-                className={`${inputClass} appearance-none pr-9`}
-              >
-                {COURSES.map((course) => (
-                  <option key={course} value={course}>
-                    {course}
-                  </option>
-                ))}
-              </select>
-              <AppIcon
-                name="chevronDown"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-              />
-            </div>
+            <SelectInput
+              ariaLabel="Course"
+              options={COURSES.map((course) => ({ value: course, label: course }))}
+              value={form.course}
+              onChange={(course) => set("course", course)}
+            />
           </div>
           <div className="min-w-0">
             <label className={labelClass}>
               Season <span className="text-error">*</span>
             </label>
-            <div className="relative">
-              <select
-                required
-                value={form.season}
-                onChange={(e) => set("season", e.target.value)}
-                className={`${inputClass} appearance-none pr-9`}
-              >
-                {options.map((s) => (
-                  <option key={s} value={s}>
-                    {formatSeasonLabel(s)}
-                  </option>
-                ))}
-              </select>
-              <AppIcon
-                name="chevronDown"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
-              />
-            </div>
+            <SelectInput
+              ariaLabel="Season"
+              options={options.map((season) => ({ value: season, label: formatSeasonLabel(season) }))}
+              value={form.season}
+              onChange={(season) => set("season", season)}
+            />
           </div>
         </div>
       </div>
 
       <div
-        className={`min-w-0 flex-col gap-3.5 ${view === "settings" ? "flex" : "hidden"}`}
+        className={`min-w-0 flex-col gap-4 pt-2 ${view === "settings" ? "flex" : "hidden"}`}
         // Saving from the info with a team name missing: show the field, so the browser can point at it.
         onInvalidCapture={() => flushSync(() => onViewChange("settings"))}
       >
-        <IntrasquadFields form={form} setForm={setForm} />
-        {form.unofficial ? (
-          <MeetSwitch
-            label="Score Mixed Events Separately by Gender"
-            on={form.scoreByGender}
-            onChange={(on) => set("scoreByGender", on)}
-          />
-        ) : (
+        <MeetSwitch
+          label="Intrasquad"
+          info="Take sign-ups and run the meet here. Times are unofficial (*), and only 25s count toward records."
+          on={form.unofficial}
+          onChange={(on) =>
+            setForm((prev) => ({
+              ...prev,
+              unofficial: on,
+              // Over already: there's nothing to set up.
+              intrasquad: on && !isMeetOver(form) ? DEFAULT_INTRASQUAD_SETTINGS : null,
+              nationals: on ? false : prev.nationals,
+              scoreByGender: on && prev.scoreByGender,
+            }))
+          }
+        />
+        {form.unofficial ? null : (
           <MeetSwitch
             label="Nationals Meet"
-            info="Its order of events numbers the events on the Nationals page. One meet per season."
-            description={
+            info={
               nationalsTaken && !form.nationals
                 ? `${nationalsHolder.name} is already this season's Nationals meet.`
-                : undefined
+                : "Its order of events numbers the events on the Nationals page. One meet per season."
             }
             disabled={nationalsTaken && !form.nationals}
             on={form.nationals}
             onChange={(on) => set("nationals", on)}
           />
         )}
-
-        {form.scoringIndividual != null ? <ScoringFields form={form} set={set} /> : null}
+        {intrasquad ? <TeamAndLaneFields settings={intrasquad} update={updateIntrasquad} /> : null}
+        <TimingAndPointsFields form={form} setForm={setForm} settings={intrasquad} update={updateIntrasquad} />
+        {intrasquad ? (
+          <MeetSwitch
+            label="Take Splits"
+            on={intrasquad.splits}
+            onChange={(splits) => updateIntrasquad({ splits })}
+          />
+        ) : null}
+        {form.unofficial ? (
+          <MeetSwitch
+            label="Score Mixed Events Separately by Gender"
+            on={form.scoreByGender}
+            onChange={(on) => set("scoreByGender", on)}
+          />
+        ) : null}
       </div>
     </div>
   )
@@ -977,108 +987,111 @@ function isMeetOver({ startDate, endDate, timeZone }: MeetFormState): boolean {
   return Boolean(last) && last < zonedDayKey(new Date(), timeZone)
 }
 
-/** The Intrasquad switch, with the pool, timing and team setup it needs. */
-function IntrasquadFields({
-  form,
-  setForm,
+const TIMING_CHOICES = [
+  { value: "phones", label: "Timers' Phones" },
+  { value: "sheets", label: "Printed Sheets" },
+] as const
+
+/** A dropdown that looks like the form's text fields. */
+function SelectInput<T extends string>({
+  ariaLabel,
+  options,
+  value,
+  onChange,
 }: {
-  form: MeetFormState
-  setForm: React.Dispatch<React.SetStateAction<MeetFormState>>
+  ariaLabel: string
+  options: readonly { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
 }) {
-  const settings = form.unofficial ? form.intrasquad : null
-  /** Over already: there's nothing to set up. */
-  const over = isMeetOver(form)
-  const update = (change: Partial<IntrasquadSettings>) =>
-    setForm((prev) => (prev.intrasquad ? { ...prev, intrasquad: { ...prev.intrasquad, ...change } } : prev))
   return (
-    <div className="flex flex-col gap-3.5">
-      <MeetSwitch
-        label="Intrasquad"
-        info="Take sign-ups and run the meet here. Times are unofficial (*), and only 25s count toward records."
-        on={form.unofficial}
-        onChange={(on) =>
-          setForm((prev) => ({
-            ...prev,
-            unofficial: on,
-            intrasquad: on && !over ? DEFAULT_INTRASQUAD_SETTINGS : null,
-            nationals: on ? false : prev.nationals,
-            scoreByGender: on && prev.scoreByGender,
-          }))
-        }
+    <div className="relative">
+      <select
+        required
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className={`${inputClass} appearance-none pr-9`}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <AppIcon
+        name="chevronDown"
+        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
       />
-      {settings ? (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            {(["teamOne", "teamTwo"] as const).map((key, i) => (
-              <div key={key} className="min-w-0">
-                <label htmlFor={`intrasquad-${key}`} className={labelClass}>
-                  {i === 0 ? "Team 1 (Odd Lanes)" : "Team 2 (Even Lanes)"}
-                </label>
-                <input
-                  id={`intrasquad-${key}`}
-                  required
-                  maxLength={24}
-                  value={settings[key]}
-                  onChange={(e) => update({ [key]: e.target.value })}
-                  className={inputClass}
-                />
-              </div>
-            ))}
-          </div>
-          <div role="group" aria-label="Lanes">
-            <span className={labelClass}>Lanes</span>
-            <div className="grid grid-cols-11 gap-1">
-              {INTRASQUAD_LANE_CHOICES.map((lane) => {
-                const on = settings.lanes.includes(lane)
-                return (
-                  <button
-                    key={lane}
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={`Lane ${lane}`}
-                    // Two teams need a lane each.
-                    disabled={on && settings.lanes.length <= 2}
-                    onClick={() =>
-                      update({
-                        lanes: on
-                          ? settings.lanes.filter((l) => l !== lane)
-                          : [...settings.lanes, lane].sort((a, b) => a - b),
-                      })
-                    }
-                    className={`h-9 rounded-lg border text-sm font-medium tabular-nums transition-colors ${
-                      on ? "border-primary bg-primary-bg text-accent" : "border-border text-foreground-tertiary hover:bg-background-hover"
-                    }`}
-                  >
-                    {lane}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <div>
-            <label htmlFor="intrasquad-timing" className={labelClass}>
-              Timing
-            </label>
-            <div className="relative">
-              <select
-                id="intrasquad-timing"
-                value={settings.phoneTiming ? "phones" : "sheets"}
-                onChange={(e) => update({ phoneTiming: e.target.value === "phones" })}
-                className={`${inputClass} appearance-none pr-9`}
-              >
-                <option value="phones">Timers type on their phones</option>
-                <option value="sheets">Printed timer sheets</option>
-              </select>
-              <AppIcon
-                name="chevronDown"
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-tertiary"
+    </div>
+  )
+}
+
+/** An intrasquad's two teams, and the lanes they swim in. */
+function TeamAndLaneFields({
+  settings,
+  update,
+}: {
+  settings: IntrasquadSettings
+  update: (change: Partial<IntrasquadSettings>) => void
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        {(["teamOne", "teamTwo"] as const).map((key, i) => {
+          const label = i === 0 ? "Team 1 (Odd Lanes)" : "Team 2 (Even Lanes)"
+          return (
+            <div key={key} className="min-w-0">
+              <label className={labelClass}>
+                {label} <span className="text-error">*</span>
+              </label>
+              <input
+                aria-label={label}
+                required
+                maxLength={24}
+                value={settings[key]}
+                onChange={(e) => update({ [key]: e.target.value })}
+                className={inputClass}
               />
             </div>
-          </div>
-          <MeetSwitch label="Take Splits" on={settings.splits} onChange={(splits) => update({ splits })} />
-        </>
-      ) : null}
-    </div>
+          )
+        })}
+      </div>
+      <div>
+        <span className={labelClass}>Lanes</span>
+        <div
+          role="group"
+          aria-label="Lanes"
+          className="grid grid-cols-11 divide-x divide-border overflow-hidden rounded-lg border border-border"
+        >
+          {INTRASQUAD_LANE_CHOICES.map((lane) => {
+            const on = settings.lanes.includes(lane)
+            return (
+              <button
+                key={lane}
+                type="button"
+                aria-pressed={on}
+                aria-label={`Lane ${lane}`}
+                // Two teams need a lane each.
+                disabled={on && settings.lanes.length <= 2}
+                onClick={() =>
+                  update({
+                    lanes: on
+                      ? settings.lanes.filter((l) => l !== lane)
+                      : [...settings.lanes, lane].sort((a, b) => a - b),
+                  })
+                }
+                className={`h-7 text-[13px] font-medium tabular-nums transition-colors ${
+                  on ? "bg-primary-bg text-accent" : "text-foreground-tertiary hover:bg-background-hover"
+                }`}
+              >
+                {lane}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -1121,14 +1134,12 @@ function InfoTip({ text, className = "h-3.5 w-3.5" }: { text: string; className?
 /** A labeled on/off switch for a meet setting, with an optional info icon explaining it on hover. */
 function MeetSwitch({
   label,
-  description,
   info,
   on,
   onChange,
   disabled = false,
 }: {
   label: string
-  description?: string
   /** Explanation shown when hovering (or focusing) the info icon beside the label. */
   info?: string
   on: boolean
@@ -1136,14 +1147,11 @@ function MeetSwitch({
   disabled?: boolean
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          {label}
-          {info ? <InfoTip text={info} /> : null}
-        </p>
-        {description ? <p className="text-xs text-foreground-secondary">{description}</p> : null}
-      </div>
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+        {label}
+        {info ? <InfoTip text={info} /> : null}
+      </p>
       <button
         type="button"
         role="switch"
@@ -1151,7 +1159,7 @@ function MeetSwitch({
         aria-label={label}
         disabled={disabled}
         onClick={() => onChange(!on)}
-        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
           on ? "bg-primary" : "bg-fill-secondary"
         }`}
       >
@@ -1165,77 +1173,116 @@ function MeetSwitch({
   )
 }
 
+type PointsChoice = "none" | "standard" | "custom"
+
+const POINTS_CHOICES = [
+  { value: "none", label: "None" },
+  { value: "standard", label: "Standard" },
+  { value: "custom", label: "Custom" },
+] as const
+
 /**
- * The meet's points by place, for individual events and relays. They score finals and timed
- * finals the results give no points for.
+ * How an intrasquad is timed, and the meet's points by place. The points score finals and timed finals the results give no points for.
+ * Nearly every meet uses the standard ones, with relays double, so the points themselves only show
+ * for a meet with its own.
  */
-function ScoringFields({
+function TimingAndPointsFields({
   form,
-  set,
+  setForm,
+  settings,
+  update,
 }: {
   form: MeetFormState
-  set: <K extends keyof MeetFormState>(key: K, value: MeetFormState[K]) => void
+  setForm: React.Dispatch<React.SetStateAction<MeetFormState>>
+  /** Set for an intrasquad, which is timed here. */
+  settings: IntrasquadSettings | null | undefined
+  update: (change: Partial<IntrasquadSettings>) => void
 }) {
-  const individual = parseScoringValues(form.scoringIndividual ?? "")
-  // Each row's button fills only that row — individual with the defaults, relay with double the
-  // individual points — and turns into Clear (for that row alone) once the row holds what it fills.
-  const individualDefaults = formatScoringValues(DEFAULT_INDIVIDUAL_POINTS)
-  const individualIsDefault = scoringTextMatches(form.scoringIndividual ?? "", DEFAULT_INDIVIDUAL_POINTS)
-  const doubled = individual?.length ? doubledScoringValues(individual) : null
-  // The relay row's default (placeholder, Tab fill): double the individual points once there are some.
-  const relayDefaults = formatScoringValues(doubled ?? DEFAULT_RELAY_POINTS)
-  const relayIsDoubled = scoringTextMatches(form.scoringRelay ?? "", doubled)
+  const individualText = form.scoringIndividual ?? ""
+  const relayText = form.scoringRelay ?? ""
+  /** Custom was picked, though the points may still be the standard ones (or none). */
+  const [custom, setCustom] = useState(false)
+  const choice: PointsChoice = custom
+    ? "custom"
+    : !individualText.trim() && !relayText.trim()
+      ? "none"
+      : scoringTextMatches(individualText, DEFAULT_INDIVIDUAL_POINTS) && scoringTextMatches(relayText, DEFAULT_RELAY_POINTS)
+        ? "standard"
+        : "custom"
+  const setPoints = (individual: string, relay: string) =>
+    setForm((prev) => ({ ...prev, scoringIndividual: individual, scoringRelay: relay }))
+  const pick = (next: PointsChoice) => {
+    setCustom(next === "custom")
+    if (next === "none") setPoints("", "")
+    if (next === "standard") setPoints(standardPoints, formatScoringValues(DEFAULT_RELAY_POINTS))
+  }
+
+  const standardPoints = formatScoringValues(DEFAULT_INDIVIDUAL_POINTS)
+  const individual = parseScoringValues(individualText)
+  // Relays start from double the individual points, once there are some.
+  const relayPoints = formatScoringValues(individual?.length ? doubledScoringValues(individual) : DEFAULT_RELAY_POINTS)
+  const hasPoints = form.scoringIndividual != null
+  if (!settings && !hasPoints) return null
   return (
-    <div className="flex flex-col gap-2">
-      <div>
-        <div className="mb-1 flex items-baseline justify-between gap-2">
-          <span className="flex items-center gap-1">
-            <label className="block text-xs font-medium text-foreground-secondary">Individual Points by Place</label>
-            <InfoTip
-              text="Scores finals and timed finals by place when the results don't list points."
-              className="h-3 w-3"
+    <>
+      <div className={`grid gap-3 ${settings && hasPoints ? "grid-cols-2" : ""}`}>
+        {settings ? (
+          <div className="min-w-0">
+            <span className={labelClass}>Timing</span>
+            <SelectInput
+              ariaLabel="Timing"
+              options={TIMING_CHOICES}
+              value={settings.phoneTiming ? "phones" : "sheets"}
+              onChange={(timing) => update({ phoneTiming: timing === "phones" })}
             />
-          </span>
-          <button
-            type="button"
-            onClick={() => set("scoringIndividual", individualIsDefault ? "" : individualDefaults)}
-            className="text-xs font-medium text-foreground-secondary transition-colors hover:text-primary"
-          >
-            {individualIsDefault ? "Clear" : "Use default values"}
-          </button>
-        </div>
-        <input
-          value={form.scoringIndividual ?? ""}
-          onChange={(e) => set("scoringIndividual", e.target.value)}
-          onKeyDown={tabFillsPlaceholder(form.scoringIndividual ?? "", individualDefaults, (v) =>
-            set("scoringIndividual", v)
-          )}
-          placeholder={individualDefaults}
-          inputMode="decimal"
-          className={`${inputClass} tabular-nums`}
-        />
+          </div>
+        ) : null}
+        {hasPoints ? (
+          <div className="min-w-0">
+            <span className={`${labelClass} !flex items-center gap-1`}>
+              Points
+              <InfoTip
+                text={`Scores finals and timed finals by place when the results don't list points. Standard is ${standardPoints}, doubled for relays.`}
+              />
+            </span>
+            <SelectInput ariaLabel="Points by Place" options={POINTS_CHOICES} value={choice} onChange={pick} />
+          </div>
+        ) : null}
       </div>
-      <div>
-        <div className="mb-1 flex items-baseline justify-between gap-2">
-          <label className="block text-xs font-medium text-foreground-secondary">Relay Points by Place</label>
-          <button
-            type="button"
-            onClick={() => set("scoringRelay", relayIsDoubled ? "" : relayDefaults)}
-            disabled={!relayIsDoubled && !doubled}
-            className="text-xs font-medium text-foreground-secondary transition-colors hover:text-primary disabled:opacity-40 disabled:hover:text-foreground-secondary"
-          >
-            {relayIsDoubled ? "Clear" : "Double individual"}
-          </button>
-        </div>
-        <input
-          value={form.scoringRelay ?? ""}
-          onChange={(e) => set("scoringRelay", e.target.value)}
-          onKeyDown={tabFillsPlaceholder(form.scoringRelay ?? "", relayDefaults, (v) => set("scoringRelay", v))}
-          placeholder={relayDefaults}
-          inputMode="decimal"
-          className={`${inputClass} tabular-nums`}
-        />
-      </div>
-    </div>
+      {hasPoints && choice === "custom" ? (
+        <>
+          <div>
+            <label className={labelClass}>Individual Points by Place</label>
+            <input
+              aria-label="Individual Points by Place"
+              value={individualText}
+              onChange={(e) => {
+                setCustom(true)
+                setPoints(e.target.value, relayText)
+              }}
+              onKeyDown={tabFillsPlaceholder(individualText, standardPoints, (v) => setPoints(v, relayText))}
+              placeholder={standardPoints}
+              inputMode="decimal"
+              className={`${inputClass} tabular-nums`}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Relay Points by Place</label>
+            <input
+              aria-label="Relay Points by Place"
+              value={relayText}
+              onChange={(e) => {
+                setCustom(true)
+                setPoints(individualText, e.target.value)
+              }}
+              onKeyDown={tabFillsPlaceholder(relayText, relayPoints, (v) => setPoints(individualText, v))}
+              placeholder={relayPoints}
+              inputMode="decimal"
+              className={`${inputClass} tabular-nums`}
+            />
+          </div>
+        </>
+      ) : null}
+    </>
   )
 }

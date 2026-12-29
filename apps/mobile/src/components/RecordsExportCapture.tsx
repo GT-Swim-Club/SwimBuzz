@@ -5,12 +5,12 @@ import {
   RECORDS_EXPORT,
   recordSwimmerName,
   recordTimeLabel,
-  MANUAL_RECORD_MARK,
   type RecordGender,
   type TeamRecordItem,
   type TeamRecordRow,
 } from "@swimbuzz/shared"
 import { usePalette } from "@swimbuzz/ui"
+import { RecordMark } from "./RecordMark"
 import { spacing, type ColorPalette } from "@swimbuzz/tokens"
 
 /** The sheet's width: both genders side by side, like the web's wide records table. */
@@ -52,7 +52,7 @@ export const RecordsExportCapture = forwardRef<ViewInstance, { rows: TeamRecordR
         <View key="time" style={[styles.cell, { width: TIME_WIDTH }]}>
           {record ? (
             <Text style={[styles.text, styles.number, season]}>
-              {record.manual ? <Text style={styles.manualMark}>{MANUAL_RECORD_MARK}</Text> : null}
+              <RecordMark record={record} />
               {recordTimeLabel(record)}
             </Text>
           ) : (
@@ -161,8 +161,6 @@ function makeStyles(c: ColorPalette) {
     eventText: { fontWeight: "500" },
     empty: { color: c.textTertiary, fontSize: 15, lineHeight: 22 },
     thisSeason: { color: c.accent, fontWeight: "800" },
-    /** The gold "*" before a manually added record's time. */
-    manualMark: { color: c.accent },
     // Grows like the names column from the year and time columns' width, so it lines up with a men's side.
     // The date sits at its bottom right.
     mixedEmpty: {

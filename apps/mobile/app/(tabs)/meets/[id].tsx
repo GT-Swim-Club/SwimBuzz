@@ -133,7 +133,7 @@ function heatSheetLinks(value: unknown, base: string): ResourceLink[] {
   }))
 }
 
-/** The web's Competition card links, with its names and order: Order of Events goes between the two. */
+/** The web's Competition card links, with its names and order: Order of Events comes before the entries, Relays after. */
 function competitionLinks(meet: Record<string, unknown>) {
   const single = (label: string, key: string): ResourceLink[] => {
     const url = meet[key]
@@ -141,8 +141,8 @@ function competitionLinks(meet: Record<string, unknown>) {
   }
   return {
     beforeOrder: single("Meet Packet", "packetUrl"),
+    entries: single("Entries", "entriesSheetUrl"),
     afterOrder: [
-      ...single("Entries", "entriesSheetUrl"),
       ...single("Psych Sheet", "psychSheetUrl"),
       ...(Array.isArray(meet.heatSheetUrls)
         ? heatSheetLinks(meet.heatSheetUrls, "Heat Sheet")
@@ -180,18 +180,10 @@ function travelIconName(label: string): IconName {
   return "fileText"
 }
 
-/** The roster summary's rows. An intrasquad's times are all marked "*22.31" (they're display-only here). */
+/** The roster summary's rows. */
 function rosterEntriesOf(meet: Record<string, unknown> | undefined): Array<Record<string, unknown>> {
   const entries = asRecord(meet?.rosterSummary)?.entries
-  if (!Array.isArray(entries)) return []
-  if (meet?.unofficial !== true) return entries
-  const markTime = (value: unknown) => (typeof value === "string" && /\d/.test(value) ? `*${value}` : value)
-  return entries.map((entry) => ({
-    ...entry,
-    resultTime: markTime(entry.resultTime),
-    prelimTime: markTime(entry.prelimTime),
-    finalTime: markTime(entry.finalTime),
-  }))
+  return Array.isArray(entries) ? entries : []
 }
 
 /** Roughly the floating header's height: where the page rests before it's first scrolled. */
@@ -435,7 +427,7 @@ export default function MeetDetailScreen() {
     ...sheetRows(sheets.filter((kind) => kind !== "results")),
     ...(meet.timing === true ? [row("Time a Lane", "stopwatch", () => router.push(`/meets/time/${id}`))] : []),
     ...sheetRows(sheets.filter((kind) => kind === "results")),
-    ...competition.afterOrder.map(linkRow),
+    ...competition.entries.map(linkRow),
     // Staff always have it: the relay builder is in there.
     ...(relayCount > 0 || isStaff
       ? [
@@ -447,6 +439,7 @@ export default function MeetDetailScreen() {
           },
         ]
       : []),
+    ...competition.afterOrder.map(linkRow),
   ]
   const hasInfo =
     competitionRows.length > 0 || travelNotes.length > 0 || travelLinks.length > 0 || photos.length > 0

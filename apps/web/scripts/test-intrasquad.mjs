@@ -15,7 +15,7 @@ registerHooks({
 })
 const {
   applyCommand, balanceTeams, canTime, dropIndex, enteredLegTimes, entriesByEvent, entriesDropped, eventNames, eventPicksName, eventSettled, fillEvents, heatSizes, laneFromWatches, lanesFromCenter, laneSwims, movedEventIds, officialTime, orderForRest, findBestOrderCost, orderOptimal,
-  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTags, pointsApart, relaysOptimal, relaySetsLost, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, signupsOpenAt, splitDistances, splitIntervals, suggestBreaks, suggestChanges, swimmerEntries, swimmersByGender, teamsBalanced,
+  placeRows, planEvents, programOf, projectRelays, readTyped, relayLegTags, pointsApart, relaysOptimal, relaySetsLost, relaysLocked, relayLegTimes, relayTimesLabel, reorderEvents, RunSession, scoreEvent, seedHeats, signupsOpenAt, splitDistances, splitIntervals, suggestBreaks, suggestChanges, swimmerEntries, swimmersByGender, teamsBalanced,
   teamLanes, teamTotals, TimerRejected, timerSwims, TimingSession, toggleEvents, toggleTyped, typedTimes, watchesDisagree,
 } = await import("../../../packages/shared/src/intrasquad/index.ts")
 const { parseTypedTime, punctuateTypedTime, typeTimeKey } = await import("../../../packages/shared/src/typed-time.ts")
@@ -472,6 +472,23 @@ assert.ok(unteamed.swimmers.every((s) => s.team == null && !s.teamLocked) && unt
   assert.deepEqual(relaySetsLost(four, "e", ["r"]), [{ eventId: "r", team: 1 }], "three left")
   assert.equal(applyCommand(relayMeet, { type: "scratch", athleteId: "b", eventId: "r", scratched: true }).relays.length, 0)
   assert.equal(applyCommand(relayMeet, { type: "scratch", athleteId: "e", eventId: "r", scratched: true }).relays.length, 1)
+
+  // Set once the program is final, but for a scratch, and for good once the event's results are posted.
+  const relay = relayMeet.events[0]
+  const swap = { type: "saveRelays", sets: [{ eventId: "r", team: 1, relays: [{ legs: ["a", "e", "c", "d"], seedMs: 99000 }] }] }
+  assert.ok(!relaysLocked(relayMeet, relay, 1))
+  const final = { ...relayMeet, heatSheetFinal: true }
+  assert.ok(relaysLocked(final, relay, 1))
+  assert.equal(applyCommand(final, swap), null)
+  for (const scratch of [{ athleteId: "b" }, { athleteId: "b", eventId: "r" }]) {
+    const short = applyCommand(final, { type: "scratch", scratched: true, ...scratch })
+    assert.ok(!relaysLocked(short, relay, 1), "someone to replace")
+    assert.ok(relaysLocked({ ...short, events: [{ ...relay, posted: true }] }, { ...relay, posted: true }, 1))
+    const filled = applyCommand(short, swap)
+    assert.deepEqual(filled.relays[0].legs, ["a", "e", "c", "d"])
+    assert.ok(relaysLocked(filled, relay, 1), "set again")
+  }
+  assert.ok(relaysLocked(applyCommand(final, { type: "scratch", athleteId: "e", scratched: true }), relay, 1), "an alternate's scratch")
 }
 
 // Staff's commands: shown before they're saved, undone when they fail, newer answers only.

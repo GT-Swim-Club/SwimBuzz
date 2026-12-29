@@ -1,6 +1,8 @@
 import type { jsPDF } from "jspdf"
 import {
-  MANUAL_RECORD_MARK,
+  RECORD_MARK,
+  recordMarkLabel,
+  recordMarkNote,
   formatRecordTime,
   recordSwimmerLabel,
   TOP_TIMES_LIMIT,
@@ -146,10 +148,10 @@ export function buildTopTimesPdf({ data, logoPng = null }: TopTimesPdfInput): js
       setType("bold", M.textSize, INK_TERTIARY)
       const rankText = tied ? `T${time.rank}` : String(time.rank)
       doc.text(rankText, rankRight, firstLine, { align: "right" })
-      if (time.manual) {
+      if (recordMarkLabel(time)) {
         // The gold "*" hangs off the rank's left edge ("*3"), like on the page.
         doc.setTextColor(...ACCENT)
-        doc.text(MANUAL_RECORD_MARK, rankRight - doc.getTextWidth(rankText) - px(1), firstLine, { align: "right" })
+        doc.text(RECORD_MARK, rankRight - doc.getTextWidth(rankText) - px(1), firstLine, { align: "right" })
       }
       setType(season ? "bold" : "normal", M.textSize, season ? ACCENT : INK)
       const lines = nameLines(event, time)
@@ -175,7 +177,7 @@ export function buildTopTimesPdf({ data, logoPng = null }: TopTimesPdfInput): js
 
   drawCardPdfFooters(pdf, {
     label: `${title} · ${details}`,
-    anyManual: data.events.some((event) => event.times.some((time) => time.manual)),
+    note: recordMarkNote(data.events.flatMap((event) => event.times)),
   })
   return doc
 }

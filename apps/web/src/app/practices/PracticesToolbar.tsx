@@ -2,11 +2,10 @@
 
 import Link from "next/link"
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react"
-import { createPortal } from "react-dom"
 import { PRIVATE_PRACTICES_ENABLED } from "@swimbuzz/shared"
 import { AppIcon } from "@/components/ui/AppIcon"
 import HoverDetail from "@/components/ui/HoverDetail"
-import { menuMotion, useMenuPresence } from "@/app/meets/[id]/MeetMenu"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import PracticeTagManager from "./PracticeTagManager"
 import type { PracticePrefs, PracticeRailView } from "./usePracticePrefs"
 
@@ -219,9 +218,9 @@ const SORT_OPTIONS = [
 
 function SortSubmenu({ prefs, onSelect }: { prefs: PracticePrefs; onSelect: () => void }) {
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const [position, setPosition] = useState<{ top: number; left: number; fromRight: boolean } | null>(null)
   const triggerRef = useRef<HTMLDivElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function openMenu() {
@@ -275,7 +274,7 @@ function SortSubmenu({ prefs, onSelect }: { prefs: PracticePrefs; onSelect: () =
             top: clampTop(triggerRect.bottom + gap),
           }
 
-    setPosition({ top, left })
+    setPosition({ top, left, fromRight: !fitsRight && fitsLeft })
   }, [open])
 
   return (
@@ -292,38 +291,38 @@ function SortSubmenu({ prefs, onSelect }: { prefs: PracticePrefs; onSelect: () =
         <span className="flex-1">Sort by</span>
         <ChevronRightIcon />
       </button>
-      {open &&
-        createPortal(
-          <div
-            ref={panelRef}
-            {...{ [FLYOUT_SCOPE_ATTR]: true }}
-            onPointerEnter={onPointerEnter}
-            onPointerLeave={onPointerLeave}
-            style={{ position: "fixed", top: position?.top ?? -9999, left: position?.left ?? -9999 }}
-            // Above the phone practices drawer (z-50) the settings menu sits in.
-            className="z-[60] w-max rounded-xl border border-border-secondary bg-background p-2 shadow-lg"
-          >
-            <div className="flex flex-col gap-0.5">
-              {SORT_OPTIONS.map(([value, label, Icon]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => {
-                    prefs.setSort(value)
-                    setOpen(false)
-                    onSelect()
-                  }}
-                  className={optionRowClass(prefs.sort === value)}
-                >
-                  <Icon />
-                  <span className="flex-1">{label}</span>
-                  {prefs.sort === value && <CheckIcon />}
-                </button>
-              ))}
-            </div>
-          </div>,
-          document.body
-        )}
+      <DropdownPanel
+        open={open}
+        portal
+        placement="manual"
+        origin={position?.fromRight ? "top-right" : "top-left"}
+        panelRef={panelRef}
+        {...{ [FLYOUT_SCOPE_ATTR]: true }}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+        style={{ position: "fixed", top: position?.top ?? -9999, left: position?.left ?? -9999 }}
+        // Above the phone practices drawer (z-50) the settings menu sits in.
+        className="z-[60] w-max rounded-xl border border-border-secondary bg-background p-2 shadow-lg"
+      >
+        <div className="flex flex-col gap-0.5">
+          {SORT_OPTIONS.map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => {
+                prefs.setSort(value)
+                setOpen(false)
+                onSelect()
+              }}
+              className={optionRowClass(prefs.sort === value)}
+            >
+              <Icon />
+              <span className="flex-1">{label}</span>
+              {prefs.sort === value && <CheckIcon />}
+            </button>
+          ))}
+        </div>
+      </DropdownPanel>
     </div>
   )
 }
@@ -332,7 +331,6 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useOutsideClose(open, ref, () => setOpen(false))
-  const menu = useMenuPresence(open)
   const views = isCoach ? RAIL_VIEWS_WITH_DELETED : RAIL_VIEWS
 
   return (
@@ -347,82 +345,82 @@ function SettingsPopover({ prefs, isCoach }: { prefs: PracticePrefs; isCoach: bo
         <MoreIcon />
         {!open && <HoverDetail label="View options" />}
       </button>
-      {menu.mounted && (
-        <div
-          className={`absolute right-0 top-full z-40 mt-1.5 w-40 rounded-xl border border-border-secondary bg-background p-2 shadow-lg ${menuMotion(menu.visible)}`}
-        >
-          <div className="flex flex-col gap-0.5">
-            {views.map((view) => (
-              <button
-                key={view}
-                type="button"
-                onClick={() => {
-                  prefs.setView(view)
-                  setOpen(false)
-                }}
-                className={optionRowClass(prefs.view === view)}
-              >
-                {view === "week" ? <WeekIcon /> : view === "list" ? <ListIcon /> : (
-                  <AppIcon name="trash" className="h-4 w-4 shrink-0" />
-                )}
-                <span className="flex-1">{view === "week" ? "Week" : view === "list" ? "List" : "Trash"}</span>
-                {prefs.view === view && <CheckIcon />}
-              </button>
-            ))}
-          </div>
-
-          {PRIVATE_PRACTICES_ENABLED && (prefs.view === "week" || prefs.view === "list") && (
-            <div className="mt-1.5 border-t border-border-secondary pt-1.5">
-              <div className="flex flex-col gap-0.5">
-                {(["all", "team", "mine"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => {
-                      prefs.setScope(value)
-                      setOpen(false)
-                    }}
-                    className={optionRowClass(prefs.scope === value)}
-                  >
-                    <span className="flex-1">
-                      {value === "all" ? "All practices" : value === "team" ? "Team" : "Mine (private)"}
-                    </span>
-                    {prefs.scope === value && <CheckIcon />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {(prefs.view === "week" || prefs.view === "list") && (
-            <div className="mt-1.5 border-t border-border-secondary pt-1.5">
-              <div className="flex flex-col gap-0.5">
-                {(["time", "tags"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => {
-                      prefs.setCardLabel(value)
-                      setOpen(false)
-                    }}
-                    className={optionRowClass(prefs.cardLabel === value)}
-                  >
-                    {value === "time" ? <ClockIcon /> : <TagIcon />}
-                    <span className="flex-1">{value === "time" ? "Time" : "Tags"}</span>
-                    {prefs.cardLabel === value && <CheckIcon />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {prefs.view === "list" || prefs.view === "deleted" ? (
-            <div className="mt-1.5 border-t border-border-secondary pt-1.5">
-              <SortSubmenu prefs={prefs} onSelect={() => setOpen(false)} />
-            </div>
-          ) : null}
+      <DropdownPanel
+        open={open}
+        edgePx={8}
+        className="z-40 w-40 rounded-xl border border-border-secondary bg-background p-2 shadow-lg"
+      >
+        <div className="flex flex-col gap-0.5">
+          {views.map((view) => (
+            <button
+              key={view}
+              type="button"
+              onClick={() => {
+                prefs.setView(view)
+                setOpen(false)
+              }}
+              className={optionRowClass(prefs.view === view)}
+            >
+              {view === "week" ? <WeekIcon /> : view === "list" ? <ListIcon /> : (
+                <AppIcon name="trash" className="h-4 w-4 shrink-0" />
+              )}
+              <span className="flex-1">{view === "week" ? "Week" : view === "list" ? "List" : "Trash"}</span>
+              {prefs.view === view && <CheckIcon />}
+            </button>
+          ))}
         </div>
-      )}
+
+        {PRIVATE_PRACTICES_ENABLED && (prefs.view === "week" || prefs.view === "list") && (
+          <div className="mt-1.5 border-t border-border-secondary pt-1.5">
+            <div className="flex flex-col gap-0.5">
+              {(["all", "team", "mine"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => {
+                    prefs.setScope(value)
+                    setOpen(false)
+                  }}
+                  className={optionRowClass(prefs.scope === value)}
+                >
+                  <span className="flex-1">
+                    {value === "all" ? "All practices" : value === "team" ? "Team" : "Mine (private)"}
+                  </span>
+                  {prefs.scope === value && <CheckIcon />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(prefs.view === "week" || prefs.view === "list") && (
+          <div className="mt-1.5 border-t border-border-secondary pt-1.5">
+            <div className="flex flex-col gap-0.5">
+              {(["time", "tags"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => {
+                    prefs.setCardLabel(value)
+                    setOpen(false)
+                  }}
+                  className={optionRowClass(prefs.cardLabel === value)}
+                >
+                  {value === "time" ? <ClockIcon /> : <TagIcon />}
+                  <span className="flex-1">{value === "time" ? "Time" : "Tags"}</span>
+                  {prefs.cardLabel === value && <CheckIcon />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {prefs.view === "list" || prefs.view === "deleted" ? (
+          <div className="mt-1.5 border-t border-border-secondary pt-1.5">
+            <SortSubmenu prefs={prefs} onSelect={() => setOpen(false)} />
+          </div>
+        ) : null}
+      </DropdownPanel>
     </div>
   )
 }

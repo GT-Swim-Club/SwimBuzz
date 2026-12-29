@@ -236,9 +236,21 @@ export default function ImportToast() {
               </p>
             )}
             {task.status === "error" && task.error && (
-              <p data-toast-text className={`${TEXT_CLASS} mt-1 text-sm text-error`}>
+              <p data-toast-text className={`${TEXT_CLASS} mt-1 whitespace-pre-line text-sm text-error`}>
                 {task.error}
               </p>
+            )}
+            {task.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  dismissTask(task.id)
+                  task.action?.onClick()
+                }}
+                className="mt-2 text-sm font-medium text-accent hover:underline"
+              >
+                {task.action.label}
+              </button>
             )}
           </div>
 

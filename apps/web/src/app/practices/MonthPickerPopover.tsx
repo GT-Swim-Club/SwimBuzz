@@ -11,6 +11,7 @@ import {
   startOfUtcWeek,
   type PracticeRailItem,
 } from "./workspace-params"
+import DropdownPanel from "@/components/ui/DropdownPanel"
 import { practicePath } from "@/lib/slug"
 import { getLocalDayKey } from "./PracticeCalendarLocal"
 
@@ -22,14 +23,7 @@ function addUtcMonths(date: Date, months: number) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1))
 }
 
-export default function MonthPickerPopover({
-  weekStart,
-  practicesByDay,
-  selectedDayKey,
-  tags,
-  onPickDay,
-  onClose,
-}: {
+type MonthPickerProps = {
   weekStart: Date
   practicesByDay: Record<string, PracticeRailItem[]>
   selectedDayKey?: string
@@ -37,7 +31,31 @@ export default function MonthPickerPopover({
   /** Called with the picked day's key — lets the rail jump to its week even when that practice is already open (the link alone is then a no-op navigation). */
   onPickDay: (dayKey: string) => void
   onClose: () => void
-}) {
+}
+
+export default function MonthPickerPopover({ open, ...props }: MonthPickerProps & { open: boolean }) {
+  return (
+    <DropdownPanel
+      open={open}
+      align="left"
+      edgePx={8}
+      onBackdropClick={props.onClose}
+      className="z-[41] w-64 rounded-2xl border border-border-secondary bg-background p-3 shadow-lg"
+    >
+      <MonthPicker {...props} />
+    </DropdownPanel>
+  )
+}
+
+/** Mounts each time the popover opens, so it starts on the selected day's (or the week's) month. */
+function MonthPicker({
+  weekStart,
+  practicesByDay,
+  selectedDayKey,
+  tags,
+  onPickDay,
+  onClose,
+}: MonthPickerProps) {
   const [viewedMonth, setViewedMonth] = useState(() => {
     if (selectedDayKey && /^\d{4}-\d{2}-\d{2}$/.test(selectedDayKey)) {
       const [year, month, day] = selectedDayKey.split("-").map(Number)
@@ -54,13 +72,6 @@ export default function MonthPickerPopover({
 
   return (
     <>
-      <button
-        type="button"
-        aria-label="Close month picker"
-        className="fixed inset-0 z-30 cursor-default"
-        onClick={onClose}
-      />
-      <div className="absolute left-0 top-full z-40 mt-2 w-64 rounded-2xl border border-border-secondary bg-background p-3 shadow-lg">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <span className="whitespace-nowrap text-[15px] font-semibold text-foreground">
             {MONTH_NAMES[viewedMonth.getUTCMonth()]} {viewedMonth.getUTCFullYear()}
@@ -139,7 +150,6 @@ export default function MonthPickerPopover({
             )
           })}
         </div>
-      </div>
     </>
   )
 }

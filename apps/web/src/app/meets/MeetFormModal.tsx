@@ -85,6 +85,7 @@ export default function MeetFormModal({
           onUploaded={onUploaded}
           onError={setImageError}
           onUploadingChange={setImageUploading}
+          canShrink={view === "settings"}
         />
       }
       header={<MeetViewToggle view={view} onChange={setView} />}

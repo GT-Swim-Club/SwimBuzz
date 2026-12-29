@@ -1,5 +1,5 @@
 // Unofficial meets (intrasquads). Their times count for PBs, relay building,
-// meet highlights and progression, always marked unofficial — but toward team records and
+// meet highlights and progression, always marked unofficial (except on the meet's own pages) — but toward team records and
 // Top 10s only in the events swum nowhere else (25s), and never toward
 // Nationals qualifiers.
 

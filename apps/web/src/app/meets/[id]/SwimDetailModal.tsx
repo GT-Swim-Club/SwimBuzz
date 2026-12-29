@@ -1,7 +1,6 @@
 "use client"
 
 import { segmentedActiveClass } from "@/components/ui/SegmentedToggle"
-import { useMeetUnofficial } from "@/components/meet/MeetUnofficialContext"
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
@@ -496,7 +495,6 @@ export default function SwimDetailModal({
   /** For coaches: remove this row's time (the row stays, marked NT). */
   removeTime?: RemoveTimeAction
 }) {
-  const meetUnofficial = useMeetUnofficial()
   const [mounted, setMounted] = useState(false)
   const [chosenStep, setChosenStep] = useState<number | null>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -897,10 +895,6 @@ export default function SwimDetailModal({
                       <span className="text-warning-text">{head.status}</span>
                     )}
                   </div>
-                  {/* The label marks the whole detail as unofficial, so its times carry no "*". */}
-                  {head.time && meetUnofficial.unofficial ? (
-                    <div className="mt-0.5 text-xs font-medium text-accent">Unofficial</div>
-                  ) : null}
                   {(headDelta || head.place != null || head.points != null) && (
                     // A size down on phones too, so delta · place · points leaves the title room.
                     <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1 whitespace-nowrap sm:gap-2">

@@ -515,6 +515,23 @@ export function appendTeams(result: RelayResult, extra: RelayResult): RelayResul
   return { ...merged, alternates: rebuildAlternates(merged, merged.teams) }
 }
 
+/** Whether every relay event of the meet has a published lineup, with no newer draft waiting. */
+export function allRelaysPublished(
+  eventOrder: Parameters<typeof relayEventSlots>[0],
+  lineups: { gender: string; event: string }[],
+  drafts: { gender: string; event: string; published?: boolean }[]
+): boolean {
+  const slots = relayEventSlots(eventOrder, [...lineups, ...drafts])
+  return (
+    slots.length > 0 &&
+    slots.every(
+      (slot) =>
+        lineups.some((relay) => slotMatches(slot, relay.gender, relay.event)) &&
+        !drafts.some((draft) => !draft.published && slotMatches(slot, draft.gender, draft.event))
+    )
+  )
+}
+
 /** A relay event with its published lineups and saved draft, as the relays page loads it. */
 export type RelaySlotData = {
   slot: RelayEventSlot

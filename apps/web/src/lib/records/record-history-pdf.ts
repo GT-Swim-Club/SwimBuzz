@@ -1,6 +1,8 @@
 import type { jsPDF } from "jspdf"
 import {
-  MANUAL_RECORD_MARK,
+  RECORD_MARK,
+  recordMarkLabel,
+  recordMarkNote,
   RECORD_HISTORY_CURRENT,
   formatRecordTime,
   recordDateLabel,
@@ -49,7 +51,7 @@ const RELAY_NAME_SHARE = 0.65
  */
 const NAME_MAX_SHARE = 0.62
 
-/** The time, with a manual record's gold "*" before it. */
+/** The time, with a manual or unofficial record's gold "*" before it. */
 const TIME_WIDTH = px(50)
 
 /** The gold "Current" pill after the current record's swimmer(s). */
@@ -191,10 +193,10 @@ export function buildRecordHistoryPdf({ data, logoPng = null }: RecordHistoryPdf
       setType("bold", M.textSize, season ? ACCENT : INK)
       const time = formatRecordTime(record.timeMs)
       doc.text(time, timeRight, firstLine, { align: "right" })
-      if (record.manual) {
-        // The gold "*" before a manually added record's time ("*22.48"), like on the page.
+      if (recordMarkLabel(record)) {
+        // The gold "*" before a manually added or unofficial time ("*22.48"), like on the page.
         doc.setTextColor(...ACCENT)
-        doc.text(MANUAL_RECORD_MARK, timeRight - doc.getTextWidth(time), firstLine, { align: "right" })
+        doc.text(RECORD_MARK, timeRight - doc.getTextWidth(time), firstLine, { align: "right" })
       }
       rowTop += rowH
     })
@@ -207,7 +209,7 @@ export function buildRecordHistoryPdf({ data, logoPng = null }: RecordHistoryPdf
 
   drawCardPdfFooters(pdf, {
     label: `${title} · ${details}`,
-    anyManual: data.events.some((event) => event.records.some((record) => record.manual)),
+    note: recordMarkNote(data.events.flatMap((event) => event.records)),
   })
   return doc
 }

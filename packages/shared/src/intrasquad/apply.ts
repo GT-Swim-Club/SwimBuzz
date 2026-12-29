@@ -3,7 +3,7 @@ import { IntrasquadError } from "./error"
 import { planEvents } from "./events"
 import { reorderEvents } from "./program"
 import { relaySetsWith } from "./relay-sets"
-import { relaySetsLost } from "./relays"
+import { relaySetsLost, relaysLocked } from "./relays"
 import { eventLanes, numberEvents } from "./view"
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -143,6 +143,11 @@ export function applyCommand(state: IntrasquadState, command: IntrasquadCommand)
       })
     }
     case "saveRelays": {
+      const locked = command.sets.some(({ eventId, team }) => {
+        const event = state.events.find((e) => e.id === eventId)
+        return !event || relaysLocked(state, event, team)
+      })
+      if (locked) return null
       const relays = command.sets.flatMap(({ eventId, team, relays }) =>
         relays.map(({ legs, seedMs, customMs = [] }, i) => {
           const letter = LETTERS[i]
