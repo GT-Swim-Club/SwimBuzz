@@ -5,7 +5,7 @@ import HoverDetail from "@/components/ui/HoverDetail"
 import ActionIcon from "@/components/ui/ActionIcon"
 import InfoIcon from "@/components/ui/InfoIcon"
 import StaffBadge from "@/components/ui/StaffBadge"
-import type { StaffTitle } from "@swimbuzz/shared"
+import { initialsFromName, type StaffTitle } from "@swimbuzz/shared"
 import { formatDateTime, formatRelativeTime } from "@/lib/utils"
 import { dangerButtonClass } from "@/components/ui/pill-styles"
 
@@ -22,15 +22,6 @@ export type CommentDTO = {
 }
 
 type Thread = CommentDTO & { replies: CommentDTO[] }
-
-function initialsFromName(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-  }
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return "?"
-}
 
 function CommentAvatar({ name, image }: { name: string; image: string | null }) {
   return (

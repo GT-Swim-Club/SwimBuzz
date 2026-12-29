@@ -11,6 +11,7 @@ import ActionIcon from "@/components/ui/ActionIcon"
 import { AppIcon } from "@/components/ui/AppIcon"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import DropdownPanel from "@/components/ui/DropdownPanel"
+import { initialsFromName } from "@swimbuzz/shared"
 import { useImportTask } from "@/components/ui/ImportTaskProvider"
 import { useUnsavedChangesGuard } from "@/lib/use-unsaved-changes-guard"
 import {
@@ -2461,7 +2462,7 @@ export default function MeetRelayBuilder({
                       </span>
                     </span>
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-medium text-accent">
-                      {name.charAt(0)}
+                      {initialsFromName(name)}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>

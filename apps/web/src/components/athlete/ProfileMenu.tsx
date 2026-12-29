@@ -7,21 +7,9 @@ import Modal, { ModalFooter } from "@/components/ui/Modal"
 import { ATHLETE_VIEW_COOKIE } from "@/lib/athlete/athlete-view"
 import { AppIcon } from "@/components/ui/AppIcon"
 import StaffBadge from "@/components/ui/StaffBadge"
-import type { StaffTitle } from "@swimbuzz/shared"
+import { initialsFromName, type StaffTitle } from "@swimbuzz/shared"
 import { useEscapeToClose } from "@/lib/use-escape-to-close"
 import DropdownPanel from "@/components/ui/DropdownPanel"
-
-function initialsFromName(name?: string | null, email?: string | null) {
-  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-  }
-  if (parts.length === 1 && parts[0].length > 0) {
-    return parts[0].slice(0, 2).toUpperCase()
-  }
-  const local = (email ?? "").split("@")[0]
-  return (local.slice(0, 2) || "?").toUpperCase()
-}
 
 export default function ProfileMenu({
   name,

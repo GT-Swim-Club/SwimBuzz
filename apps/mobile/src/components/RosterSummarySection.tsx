@@ -41,6 +41,7 @@ import {
   relayLetterTeam,
   teamOfAthletes,
   teamPillTones,
+  initialsFromName,
 } from "@swimbuzz/shared"
 import {
   Chip,
@@ -69,7 +70,6 @@ import { SoftWash } from "./SoftWash"
 import { StickyGlassGroup } from "./StickyGlassGroup"
 import { SwimDetailSheet, timeDrop, type SwimDetail, type SwimDetailRound } from "./SwimDetailSheet"
 import { TeamPill } from "./TeamPill"
-import { initialsFromName } from "./UserAvatar"
 
 /** Per meet: the list's view and filters, kept for a while (like the web's saved view), not for good. */
 const VIEW_KEY_PREFIX = "swimbuzz.summaryView:"

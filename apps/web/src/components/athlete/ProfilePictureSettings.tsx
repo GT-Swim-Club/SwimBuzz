@@ -1,5 +1,6 @@
 "use client"
 
+import { initialsFromName } from "@swimbuzz/shared"
 import {
   useCallback,
   useState,
@@ -39,18 +40,6 @@ function PencilIcon() {
       <path d="m15 5 4 4" />
     </svg>
   )
-}
-
-function initialsFromName(name?: string | null, email?: string | null) {
-  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-  }
-  if (parts.length === 1 && parts[0].length > 0) {
-    return parts[0].slice(0, 2).toUpperCase()
-  }
-  const local = (email ?? "").split("@")[0]
-  return (local.slice(0, 2) || "?").toUpperCase()
 }
 
 function isHeicFile(file: File) {

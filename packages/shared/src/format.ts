@@ -439,6 +439,14 @@ export function athletePreferredInitials(athlete: AthleteNameParts): string {
   const first = preferredFirstName(athlete) ?? athlete.firstName
   return `${first[0] ?? ""}${athlete.lastName[0] ?? ""}`
 }
+
+/** Both initials for an avatar, from "First Last" or "Last, First" (else the email, else "?"). */
+export function initialsFromName(name?: string | null, email?: string | null): string {
+  const parts = rosterNameFirstLast((name ?? "").trim()).split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+  const [only = (email ?? "").split("@")[0]] = parts
+  return (only.slice(0, 2) || "?").toUpperCase()
+}
 /**
  * How every meet and practice file downloads: "Psych Sheet - 2026 CCS Southern Regionals.pdf".
  * Characters a filename can't hold are dropped; without `ext` it's just the name.

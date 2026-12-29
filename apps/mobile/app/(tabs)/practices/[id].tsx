@@ -29,6 +29,7 @@ import {
   practiceShareText,
   practiceShareUrl,
   zonedDayKey,
+  initialsFromName,
   type PracticeShareInput,
   type PracticeShareSet,
   type StaffTitle,
@@ -808,17 +809,11 @@ function CommentItem({
   const c = usePalette()
   const styles = useMemo(() => makeStyles(c), [c])
   const name = String(comment.authorName ?? "Someone")
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("")
   const pending = comment.id.startsWith("optimistic-")
   return (
     <View style={[styles.comment, pending && styles.commentPending]}>
       <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{initials || "?"}</Text>
+        <Text style={styles.avatarText}>{initialsFromName(name)}</Text>
       </View>
       <View style={styles.commentBody}>
         <View style={styles.commentHeader}>

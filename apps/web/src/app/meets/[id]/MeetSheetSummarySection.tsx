@@ -35,6 +35,7 @@ import {
   relayLetterTeam,
   teamOfAthletes,
   teamPillTones,
+  initialsFromName,
   type TeamPillTone,
 } from "@swimbuzz/shared"
 import type { MeetResultEntry, SheetEntry, SheetSummary } from "@/lib/meet/meet-sheet-summary"
@@ -545,23 +546,6 @@ function buildIndividualRounds(entry: SheetEntry, allEntries?: SummaryEntry[]): 
   }
 
   return rounds
-}
-
-function initialsFromName(name?: string | null) {
-  if (name?.includes(",")) {
-    const [lastName, firstName] = name.split(",").map((s) => s.trim())
-    if (firstName && lastName) {
-      return `${firstName[0]}${lastName[0]}`.toUpperCase()
-    }
-  }
-  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-  }
-  if (parts.length === 1 && parts[0].length > 0) {
-    return parts[0].slice(0, 2).toUpperCase()
-  }
-  return "?"
 }
 
 /** An intrasquad event still to be swum, its rows (in swim order) by heat; null once it has results. */
