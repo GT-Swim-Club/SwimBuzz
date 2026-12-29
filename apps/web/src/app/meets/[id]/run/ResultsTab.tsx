@@ -38,6 +38,8 @@ export default function ResultsTab(props: RunProps) {
     return { index: 0, heat: 1 }
   })
   const [dirty, setDirty] = useState(false)
+  /** Straight on from the last heat typed in, so its first box is ready to type in. Never on just opening one to look. */
+  const [typing, setTyping] = useState(false)
   useUnsavedChangesGuard(dirty)
 
   if (!state.heatSheetFinal) {
@@ -61,6 +63,7 @@ export default function ResultsTab(props: RunProps) {
   function go(next: { index: number; heat: number }) {
     if (dirty && !window.confirm("Leave without saving this heat?")) return
     setDirty(false)
+    setTyping(false)
     setAt(next)
   }
   const previous =
@@ -147,11 +150,15 @@ export default function ResultsTab(props: RunProps) {
             event={event}
             heat={at.heat}
             rows={lanes}
+            focusFirst={typing}
             onDirty={setDirty}
             onSaved={() => {
               setDirty(false)
               // On to the next heat, but stop at an event's end to post it.
-              if (at.heat < heats) setAt({ ...at, heat: at.heat + 1 })
+              if (at.heat < heats) {
+                setTyping(true)
+                setAt({ ...at, heat: at.heat + 1 })
+              }
             }}
             // One gold button at a time: post once every time is in, save until then.
             saveClass={ready ? secondaryButtonClass : primaryButtonClass}
@@ -166,6 +173,7 @@ export default function ResultsTab(props: RunProps) {
                 disabled={pending || !ready}
                 onClick={async () => {
                   if ((await run({ type: "postEvent", eventId: event.id, posted: true })) && at.index < events.length - 1) {
+                    setTyping(true)
                     setAt({ index: at.index + 1, heat: 1 })
                   }
                 }}
@@ -199,6 +207,7 @@ function HeatForm({
   event,
   heat,
   rows,
+  focusFirst,
   onDirty,
   onSaved,
   saveClass,
@@ -207,6 +216,8 @@ function HeatForm({
   event: IntrasquadEventItem
   heat: number
   rows: LaneRow[]
+  /** Start in the first box. */
+  focusFirst: boolean
   onDirty: (dirty: boolean) => void
   onSaved: () => void
   saveClass: string
@@ -288,7 +299,7 @@ function HeatForm({
             type="text"
             inputMode="decimal"
             autoComplete="off"
-            autoFocus={i === 0 && index === 0 && (kind === "splits" || marks.length === 0)}
+            autoFocus={focusFirst && i === 0 && index === 0 && (kind === "splits" || marks.length === 0)}
             aria-label={`Lane ${row.lane} ${label}`}
             aria-invalid={invalid(draft[kind][index])}
             placeholder={placeholder}
