@@ -1,6 +1,7 @@
 import BackLink from "@/components/ui/BackLink"
 import { Gender } from "@prisma/client"
 import { notFound, redirect } from "next/navigation"
+import { cache } from "react"
 import { getSession } from "@/lib/auth/session"
 import { prisma } from "@/lib/prisma"
 import { isStaffUi, resolveViewerAthleteId } from "@/lib/athlete/athlete-view-server"
@@ -23,6 +24,7 @@ import { meetHasFinalsSession, relayEventRounds } from "@/lib/meet/relay-rounds"
 import { deleteEndedMeetRelayDrafts } from "@/lib/meet/relay-drafts-expiry"
 import {
   FALLBACK_RELAY_EVENTS,
+  allRelaysPublished,
   relayEventSlots,
   relayShareEvent,
   slotMatches,
@@ -37,8 +39,72 @@ import { meetPageMetadata } from "@/lib/page-title"
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id: param } = await params
-  return meetPageMetadata(param, "Relays")
+  return meetPageMetadata(param, (await isBuilding(param)) ? "Relay Builder" : "Relays")
 }
+
+/** Whether the page is the Relay Builder, as it's headed for staff until every relay is published. */
+async function isBuilding(param: string): Promise<boolean> {
+  const session = await getSession()
+  if (!session || !(await isStaffUi(session.user.role))) return false
+  const meet = await loadMeet(param)
+  if (!meet || hasEnded(meet)) return false
+  const lineups = buildRelayLineups(meet, await loadSeasonAthletes(meet.season))
+  return !allRelaysPublished(relayEventOrder(meet), lineups, relayDraftsOf(meet.relayDrafts))
+}
+
+// The page and its title both need these; cached, they're read once per request.
+const loadMeet = cache((param: string) =>
+  prisma.meet.findFirst({
+    where: { OR: [{ id: param }, { slug: param }] },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      iconUrl: true,
+      season: true,
+      course: true,
+      createdAt: true,
+      startsAt: true,
+      endsAt: true,
+      timeZone: true,
+      unofficial: true,
+      location: true,
+      school: true,
+      eventOrder: true,
+      resultStatusesSummary: true,
+      relayResultsSummary: true,
+      psychSheetSummary: true,
+      heatSheetSummary: true,
+      finalsHeatSheetSummary: true,
+      entriesSheetSummary: true,
+      signupRelayPreferences: true,
+      finalRoster: true,
+      relayDrafts: true,
+      relayPrelimsFinals: true,
+      swims: { select: { id: true } },
+    },
+  })
+)
+
+const loadSeasonAthletes = cache((season: string) =>
+  prisma.athlete.findMany({
+    where: { seasons: { has: season } },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true },
+  })
+)
+
+function hasEnded(meet: { createdAt: Date; startsAt: Date | null; endsAt: Date | null }): boolean {
+  const now = new Date()
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  yesterday.setHours(0, 0, 0, 0)
+  const lastActiveDate = new Date(meet.endsAt ?? meet.startsAt ?? meet.createdAt)
+  lastActiveDate.setHours(0, 0, 0, 0)
+  return lastActiveDate <= yesterday
+}
+
+const relayEventOrder = (meet: { eventOrder: Parameters<typeof resolveSignupEventOptions>[0] }) =>
+  resolveSignupEventOptions(meet.eventOrder).filter((option) => option.isRelay)
 
 export default async function MeetRelaysPage({
   params,
@@ -54,36 +120,7 @@ export default async function MeetRelaysPage({
   const [isStaff, viewerAthleteId, meet] = await Promise.all([
     isStaffUi(session.user.role),
     resolveViewerAthleteId(session.user.id),
-    prisma.meet.findFirst({
-      where: { OR: [{ id: param }, { slug: param }] },
-      select: {
-        id: true,
-        slug: true,
-        name: true,
-        iconUrl: true,
-        season: true,
-        course: true,
-        createdAt: true,
-        startsAt: true,
-        endsAt: true,
-        timeZone: true,
-        unofficial: true,
-        location: true,
-        school: true,
-        eventOrder: true,
-        resultStatusesSummary: true,
-        relayResultsSummary: true,
-        psychSheetSummary: true,
-        heatSheetSummary: true,
-        finalsHeatSheetSummary: true,
-        entriesSheetSummary: true,
-        signupRelayPreferences: true,
-        finalRoster: true,
-        relayDrafts: true,
-        relayPrelimsFinals: true,
-        swims: { select: { id: true } },
-      },
-    }),
+    loadMeet(param),
   ])
   if (!meet) notFound()
 
@@ -91,19 +128,10 @@ export default async function MeetRelaysPage({
   const relaysPath = `${meetPath}/relays`
   if (meet.slug && param !== meet.slug) redirect(relaysPath)
 
-  const now = new Date()
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  yesterday.setHours(0, 0, 0, 0)
-  const lastActiveDate = new Date(meet.endsAt ?? meet.startsAt ?? meet.createdAt)
-  lastActiveDate.setHours(0, 0, 0, 0)
-  const meetHasEnded = lastActiveDate <= yesterday
+  const meetHasEnded = hasEnded(meet)
   const [, seasonAthletes] = await Promise.all([
     deleteEndedMeetRelayDrafts(meet, meetHasEnded),
-    prisma.athlete.findMany({
-      where: { seasons: { has: meet.season } },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      select: { id: true, slug: true, firstName: true, lastName: true, preferredName: true, gender: true },
-    }),
+    loadSeasonAthletes(meet.season),
   ])
   const relayLineups = buildRelayLineups(meet, seasonAthletes)
   // Staff build relays until the meet ends; anyone can view lineups once a relay exists.
@@ -118,7 +146,7 @@ export default async function MeetRelaysPage({
     />
   )
 
-  const eventOrder = resolveSignupEventOptions(meet.eventOrder).filter((option) => option.isRelay)
+  const eventOrder = relayEventOrder(meet)
 
   if (!canBuild) {
     // Event order supplies the event numbers; only events with a lineup are shown.

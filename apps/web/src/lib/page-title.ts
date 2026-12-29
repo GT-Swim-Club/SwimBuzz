@@ -18,10 +18,10 @@ function whereParam(param: string) {
   return isCuid(param) ? { OR: [{ id: param }, { slug: param }] } : { slug: param }
 }
 
-/** "<prefix> · <name>" when there's a prefix (e.g. "Relays · War Eagle 2024"). */
+/** "<prefix> - <name>" when there's a prefix (e.g. "Relays - War Eagle 2024"). */
 function titled(name: string | null, fallback: string, prefix?: string): Metadata {
   if (!name) return { title: fallback }
-  return { title: prefix ? `${prefix} · ${name}` : name }
+  return { title: prefix ? `${prefix} - ${name}` : name }
 }
 
 export async function meetPageMetadata(param: string, prefix?: string): Promise<Metadata> {
